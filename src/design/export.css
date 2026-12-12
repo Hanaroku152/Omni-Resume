@@ -1,0 +1,223 @@
+@media screen {
+  .pdf-review {
+    width: min(1000px, 94vw);
+    height: min(860px, 92dvh);
+    max-width: none;
+    max-height: none;
+    margin: auto;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--fine);
+    border-radius: 20px;
+    box-shadow: var(--popover-shadow);
+    overflow: hidden;
+    padding: 0;
+  }
+  .pdf-review::backdrop {
+    background: #17141160;
+  }
+  .pdf-shell {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    font-size: 13px;
+  }
+  .pdf-shell :is(header, footer, nav, h3),
+  .pdf-shell :is(header, footer, nav, aside) button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .pdf-shell header,
+  .pdf-shell footer {
+    padding: 14px 20px;
+  }
+  .pdf-shell header {
+    border-bottom: 1px solid var(--fine);
+  }
+  .pdf-shell h2 {
+    font-size: 17px;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .pdf-shell header span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted-ink);
+  }
+  .pdf-shell header button {
+    margin-left: auto;
+  }
+  .pdf-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 296px;
+    min-height: 0;
+  }
+  .pdf-view {
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    background: var(--canvas);
+    border-right: 1px solid var(--fine);
+  }
+  .pdf-stage {
+    min-height: 0;
+    overflow: auto;
+    padding: 16px;
+    overscroll-behavior: contain;
+    display: grid;
+    justify-items: center;
+  }
+  .pdf-page {
+    margin-block: auto;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px #1817140c,
+      0 4px 18px #18171419;
+    background: white;
+  }
+  .pdf-page .resume-paper,
+  .pdf-page .paper-row {
+    box-shadow: none !important;
+    animation: none !important;
+    outline: none !important;
+  }
+  .pdf-page .paper-row {
+    background: none !important;
+  }
+  .pdf-page
+    :is(.drag-actions, .picture-delete, .picture-resize, .picture-page) {
+    display: none !important;
+  }
+  .pdf-page .floating-picture {
+    outline: none !important;
+  }
+  .pdf-shell nav {
+    padding: 8px;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .pdf-shell :is(header, nav, footer, aside) button {
+    background: var(--surface);
+    border: 1px solid var(--fine);
+    border-radius: 9px;
+    padding: 8px;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .pdf-shell :is(header, nav, footer, aside) button:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .pdf-shell :is(header, nav, footer, aside) button:hover:enabled:not([aria-disabled="true"]),
+  .pdf-shell nav button[aria-pressed="true"] {
+    background: var(--selected);
+    color: var(--accent-text);
+  }
+  .pdf-shell aside {
+    min-height: 0;
+    overflow: auto;
+    padding: 20px;
+    line-height: 1.65;
+    overscroll-behavior: contain;
+  }
+  .pdf-shell h3 {
+    font-size: 14px;
+    margin: 0 0 6px;
+  }
+  .pdf-shell h3:not(:first-child) {
+    padding-top: 18px;
+    margin-top: 18px;
+    border-top: 1px solid var(--fine);
+  }
+  .pdf-shell aside p,
+  .pdf-shell aside small {
+    color: var(--muted-ink);
+    margin: 4px 0 8px;
+  }
+  .pdf-shell aside small {
+    display: block;
+    font-size: 12px;
+    margin-top: 16px;
+  }
+  .pdf-shell aside ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .pdf-shell aside li {
+    padding: 10px 0;
+  }
+  .pdf-shell aside li button {
+    margin-top: 6px;
+    padding: 5px 10px;
+  }
+  .pdf-warn {
+    color: var(--accent-text);
+  }
+  .pdf-ok svg {
+    color: #41836a;
+  }
+  .pdf-shell footer {
+    justify-content: flex-end;
+    border-top: 1px solid var(--fine);
+  }
+  .pdf-shell footer button {
+    padding: 10px 15px;
+    font-size: 13px;
+  }
+  .pdf-review .pdf-shell footer button.primary {
+    background: var(--brand-action);
+    box-shadow: inset 0 1px #fff3, var(--brand-shadow);
+    color: white;
+  }
+  .pdf-review .pdf-shell footer button.primary:hover {
+    filter: brightness(1.045);
+    color: white;
+  }
+  @media (max-width: 720px) {
+    .pdf-review {
+      width: 96vw;
+      height: 96dvh;
+      border-radius: 15px;
+    }
+    .pdf-body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) 30%;
+    }
+    .pdf-shell :is(header, footer) {
+      padding: 10px;
+    }
+    .pdf-shell aside {
+      padding: 12px 16px;
+    }
+    .pdf-shell h3:not(:first-child) {
+      margin-top: 8px;
+      padding-top: 8px;
+    }
+    .pdf-shell footer button {
+      padding: 9px;
+      font-size: 12px;
+    }
+    .pdf-shell nav {
+      gap: 6px;
+      font-size: 12px;
+    }
+    .pdf-view {
+      border: 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pdf-review[open] {
+      animation: editor-reveal var(--motion-panel) var(--ease-out);
+    }
+  }
+}
+@media print {
+  .pdf-review,
+  .pdf-review::backdrop {
+    display: none !important;
+  }
+}

@@ -1,0 +1,192 @@
+@media screen {
+  .versions {
+    margin: auto;
+    width: min(750px, 94vw);
+    max-height: 90dvh;
+    overflow: auto;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--fine);
+    border-radius: 20px;
+    padding: 0;
+    box-shadow: var(--popover-shadow);
+    font-size: 13px;
+  }
+  .versions::backdrop {
+    background: #17141750;
+  }
+  .versions > div {
+    padding: 22px;
+  }
+  .versions :is(header, footer, button, .version-intro),
+  .draft-alert {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .versions h2 {
+    font-size: 18px;
+    margin: 0 auto 0 0;
+  }
+  .versions p,
+  .versions h3 {
+    margin: 0;
+  }
+  .versions button,
+  .draft-alert button {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--fine);
+    border-radius: 10px;
+    padding: 8px 11px;
+    white-space: nowrap;
+    cursor: pointer;
+    justify-content: center;
+  }
+  .versions button:hover,
+  .draft-alert button:hover {
+    background: var(--subtle);
+  }
+  .versions button.primary {
+    background: var(--brand-fill);
+    color: white;
+  }
+  .versions button.primary:hover {
+    background: var(--brand-hover);
+  }
+  .version-intro {
+    justify-content: space-between;
+    margin: 14px 0;
+    line-height: 1.6;
+  }
+  .version-intro p,
+  .versions time,
+  .versions small,
+  .version-empty {
+    color: var(--muted-ink);
+    font-size: 12px;
+  }
+  .version-empty {
+    text-align: center;
+    padding: 54px 0;
+    border-top: 1px solid var(--fine);
+  }
+  .version-grid {
+    display: grid;
+    grid-template-columns: 175px minmax(0, 1fr);
+    gap: 14px;
+    height: clamp(300px, 50dvh, 490px);
+  }
+  .version-grid nav,
+  .version-text {
+    overflow: auto;
+  }
+  .version-grid nav button {
+    width: 100%;
+    align-items: flex-start;
+    flex-direction: column;
+    background: none;
+    border-color: transparent;
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .version-grid button[aria-pressed="true"] {
+    color: var(--accent-text);
+    background: var(--selected);
+  }
+  .version-grid section {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 6px;
+    overflow-wrap: anywhere;
+  }
+  .version-text {
+    flex: 1;
+    background: var(--surface);
+    border-radius: 12px;
+    border: 1px solid var(--fine);
+    padding: 16px;
+    line-height: 1.75;
+    white-space: pre-wrap;
+  }
+  .version-text p + p {
+    margin-top: 7px;
+  }
+  .versions footer {
+    justify-content: flex-end;
+    padding-top: 6px;
+  }
+  .draft-alert {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--popover-shadow);
+    padding: 10px 14px;
+    border-radius: 15px;
+    z-index: 1200;
+    width: max-content;
+    max-width: 94vw;
+    flex-wrap: wrap;
+    font-size: 13px;
+    border: 1px solid var(--selection-edge);
+  }
+  @media (max-width: 610px) {
+    .versions > div {
+      padding: 14px;
+    }
+    .version-grid {
+      grid-template-columns: 100%;
+      grid-template-rows: auto minmax(0, 1fr);
+      height: 57dvh;
+    }
+    .version-grid nav {
+      display: flex;
+    }
+    .version-grid nav button {
+      width: auto;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .versions[open] {
+      animation: version-in 170ms var(--ease-out);
+    }
+    @keyframes version-in {
+      from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.99);
+      }
+    }
+  }
+}
+@media print {
+  .versions,
+  .draft-alert {
+    display: none !important;
+  }
+}
+@media screen {
+  .version-text [data-kind="name"] {
+    font-weight: 650;
+    font-size: 17px;
+  }
+  .version-text [data-kind="section"] {
+    font-weight: 650;
+    color: var(--accent-text);
+    border-bottom: 1px solid var(--fine);
+    margin-top: 14px;
+  }
+  .version-text [data-kind="entry"] {
+    font-weight: 600;
+  }
+  .version-text [data-kind="bullet"] {
+    padding-left: 1em;
+    text-indent: -1em;
+  }
+  .version-text [data-kind="bullet"]::before {
+    content: "• ";
+  }
+}

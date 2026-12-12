@@ -1,0 +1,132 @@
+@media screen {
+  .studio :is(.block-menu, .selection-tools, .columns-menu, .file-menu) {
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--fine);
+    border-radius: 14px;
+    box-shadow: var(--popover-shadow);
+  }
+  .studio .block-menu {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(268px, calc(100vw - 16px));
+    max-height: calc(100dvh - 16px);
+    padding: 7px;
+    gap: 2px;
+  }
+  .studio .block-menu button,
+  .studio .columns-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    padding: 9px 10px;
+    font-size: 13px;
+    line-height: 18px;
+    height: auto;
+    border-radius: 8px;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .studio .block-menu button:first-child {
+    grid-column: 1/-1;
+  }
+  .studio .block-menu button svg {
+    color: var(--muted-ink);
+    flex: none;
+  }
+  .studio .block-menu button:nth-child(n + 8) {
+    background: var(--subtle);
+  }
+  .studio .selection-tools {
+    padding: 5px;
+    gap: 2px;
+  }
+  .studio .selection-tools button:not(.color-trigger) {
+    border-radius: 8px;
+    color: var(--text);
+  }
+  .studio .selection-tools select {
+    background: var(--subtle);
+    color: var(--text);
+    border-radius: 8px;
+    width: 95px;
+    height: 31px;
+  }
+  .studio .selection-tools select option {
+    background: var(--surface);
+    color: var(--text);
+  }
+  .studio .selection-tools i {
+    border-color: var(--fine);
+    height: 16px;
+  }
+  .studio .selection-tools .columns-menu {
+    right: auto;
+    width: 164px;
+    padding: 6px;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+  }
+  .studio
+    :is(.block-menu, .selection-tools, .columns-menu, .file-menu)
+    button:not(.color-trigger):is(
+      :hover:enabled,
+      :focus-visible,
+      [aria-expanded="true"]
+    ) {
+    background: var(--selected);
+    color: var(--accent-text);
+  }
+  .studio .block-menu button:is(:hover, :focus-visible) svg {
+    color: inherit;
+  }
+  .studio .file-menu button {
+    border-radius: 9px;
+  }
+  .studio .file-menu button svg {
+    flex: none;
+  }
+  .studio .file-menu button:disabled {
+    opacity: 0.5;
+  }
+  .studio .link-dialog label {
+    color: var(--muted-ink);
+    font-size: 13px;
+  }
+  .studio .link-dialog label input {
+    width: 100%;
+    min-width: 0;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--fine);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .studio .link-dialog label input:focus {
+    border-color: var(--selection-edge);
+    outline: 2px solid var(--selected);
+  }
+  .studio .link-dialog .primary {
+    border-radius: 10px;
+    padding: 10px 16px;
+    background: var(--brand-fill);
+    color: white;
+  }
+  @media (max-width: 480px) {
+    .studio .selection-tools {
+      max-width: calc(100vw - 16px);
+      justify-content: center;
+      row-gap: 4px;
+    }
+    .studio .selection-tools i {
+      display: none;
+    }
+    .studio .selection-tools select {
+      width: 88px;
+    }
+    .studio .selection-tools .color-control {
+      margin-left: 0;
+    }
+  }
+}

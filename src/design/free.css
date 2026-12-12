@@ -1,0 +1,229 @@
+@media screen {
+  .studio .free-studio .free-library-tabs {
+    margin: 0 14px 2px;
+    padding: 3px;
+    gap: 3px;
+    border-radius: 11px;
+    border: 1px solid var(--fine);
+    background: var(--group);
+  }
+  .studio .free-studio .free-library-tabs button {
+    padding: 7px 4px;
+    border: none;
+    border-radius: 8px;
+    color: var(--muted-ink);
+    font-size: 12px;
+    background: transparent;
+  }
+  .studio .free-library-tabs button span {
+    font-size: 11px;
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .studio
+    .free-studio
+    :is(.free-library-tabs, .free-mobile-nav)
+    button[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--accent-text);
+    box-shadow: var(--shadow);
+    font-weight: 600;
+  }
+  .studio .free-side-scroll .free-inserts button {
+    min-height: 44px;
+    border-radius: 11px;
+    font-size: 13px;
+    padding: 9px 12px;
+    gap: 10px;
+  }
+  .studio .free-inserts button svg {
+    width: 17px;
+    height: 17px;
+    flex: none;
+    stroke-width: 1.8;
+  }
+  .studio .free-side-scroll .free-icons button {
+    background: transparent;
+    color: var(--text);
+    border-color: transparent;
+    border-radius: 10px;
+  }
+  .studio .free-icons button span,
+  .studio .free-detail-preview summary span,
+  .studio .free-actions-list small {
+    color: var(--muted-ink);
+    font-size: 11px;
+  }
+  .studio
+    .free-side-scroll
+    :is(.free-icons, .free-inserts, .free-actions-list)
+    button:hover:enabled {
+    background: var(--selected);
+    color: var(--accent-text);
+  }
+  .studio .free-actions-list button:not(.danger) > svg {
+    color: var(--accent-text);
+  }
+  .studio .free-export-list button > svg {
+    width: 28px;
+    height: 28px;
+    background: var(--subtle);
+    padding: 6px;
+    border-radius: 8px;
+  }
+  .studio .free-export-list button {
+    padding: 8px 6px;
+  }
+  .studio .free-export-list strong {
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .studio .free-side-scroll .free-detail-preview {
+    margin-top: 10px;
+    margin-bottom: 4px;
+  }
+  .studio .free-detail-preview .free-detail-viewport {
+    border-radius: 11px;
+    border: 1px solid var(--fine);
+  }
+  .studio .free-side-scroll .free-object-list > div {
+    padding: 4px;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+  }
+  .studio .free-side-scroll .free-object-list > div:hover {
+    background: var(--subtle);
+  }
+  .studio .free-side-scroll .free-object-list > div.selected {
+    background: var(--selected);
+    border-color: var(--selection-edge);
+  }
+  .studio .free-object-list > div button {
+    background: transparent;
+    gap: 9px;
+    font-size: 13px;
+    height: 32px;
+    color: var(--text);
+    border-radius: 7px;
+  }
+  .studio .free-object-list > div button:not(.free-object-name) {
+    width: 30px;
+    color: var(--muted-ink);
+  }
+  .studio .free-object-list > div button:not(.free-object-name):hover {
+    background: var(--surface);
+    color: var(--accent-text);
+  }
+  .studio .free-object-list .layer-symbol {
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    border-radius: 7px;
+    width: 25px;
+    height: 25px;
+    flex: none;
+    color: var(--muted-ink);
+  }
+  .studio .free-object-list [data-hidden] .free-object-name {
+    opacity: 0.55;
+  }
+  .studio .free-object-list [data-locked] button:last-child,
+  .studio .free-object-list .selected .layer-symbol,
+  .studio .free-object-list .selected .free-object-name {
+    color: var(--accent-text);
+  }
+  .studio .free-main .free-toolbar {
+    padding: 0;
+    border: none;
+    min-height: 30px;
+    background: transparent;
+    gap: 4px;
+  }
+  .studio .free-main .free-toolbar i {
+    height: 16px;
+    background: var(--fine);
+  }
+  .studio .free-main .free-toolbar button[aria-pressed="true"] {
+    background: var(--selected);
+    color: var(--accent-text);
+  }
+  .studio .free-check {
+    color: var(--muted-ink);
+    font-size: 12px;
+    cursor: pointer;
+    gap: 6px;
+  }
+  .studio .free-check input {
+    accent-color: var(--brand-fill);
+    margin: 0;
+  }
+  .studio .free-main .free-check {
+    padding: 6px;
+    margin: 0;
+    border-radius: 7px;
+  }
+  .studio .free-main .free-check:hover {
+    background: var(--subtle);
+  }
+  .studio .free-main .free-check:has(:checked) {
+    color: var(--text);
+  }
+  .studio .free-main .free-canvas-scroll {
+    padding-top: 36px;
+    background: var(--canvas);
+  }
+  .studio .free-main .free-toolbar .free-guides {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .studio .free-canvas-host.with-grid::after {
+    opacity: var(--grid-opacity, 0.6);
+    background-image: radial-gradient(
+      circle at 1px 1px,
+      #68625952 0.8px,
+      transparent 1.1px
+    );
+  }
+  .studio .free-mobile-nav {
+    background: var(--panel);
+    border-color: var(--fine);
+    padding: 7px 8px calc(7px + env(safe-area-inset-bottom));
+    gap: 3px;
+  }
+  .studio .free-mobile-nav button {
+    border: 0;
+    background: transparent;
+    color: var(--muted-ink);
+    padding: 7px 2px;
+    min-height: 36px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+    border-radius: 10px;
+  }
+  .studio .free-studio .free-mobile-nav button[aria-pressed="true"] {
+    background: var(--selected);
+    box-shadow: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .studio
+      .free-studio
+      :is(
+        .free-object-list > div,
+        .free-check,
+        .free-inserts button,
+        .free-icons button,
+        .free-mobile-nav button,
+        .free-library-tabs button
+      ) {
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+    }
+  }
+}

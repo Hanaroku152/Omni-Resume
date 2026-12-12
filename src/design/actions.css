@@ -1,0 +1,214 @@
+@media screen {
+  .quick-actions {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+    margin-right: auto;
+    position: relative;
+  }
+  .studio .preview-toolbar .quick-actions button {
+    width: auto;
+    height: 28px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--text);
+    --control-bg: transparent;
+    --control-border: transparent;
+  }
+  .quick-actions button svg,
+  .icon-picker label svg {
+    width: 15px;
+    height: 15px;
+    stroke-width: 1.8;
+    flex: none;
+  }
+  .studio .preview-toolbar .quick-actions button:hover:enabled,
+  .studio .preview-toolbar .quick-actions button[aria-pressed="true"] {
+    background: var(--selected);
+    --control-bg: var(--selected);
+    color: var(--accent-text);
+  }
+  .action-tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    padding: 3px 5px 3px 12px;
+    font-size: 12px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--popover-shadow);
+    border-radius: 10px;
+    border: 1px solid var(--fine);
+  }
+  .studio:has(.action-tip) :is([data-edit], [data-simple]) {
+    cursor: copy;
+  }
+  .studio:has(.action-tip) :is([data-edit], [data-simple]):hover {
+    outline: 1px solid var(--selection-edge);
+    outline-offset: 1px;
+  }
+  .icon-picker {
+    padding: 0;
+    width: min(660px, 94vw);
+    max-height: 85dvh;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--fine);
+    border-radius: 17px;
+    box-shadow: var(--popover-shadow);
+    text-align: left;
+  }
+  .icon-picker::backdrop {
+    background: #18151144;
+  }
+  .icon-picker > div {
+    padding: 18px;
+  }
+  .icon-picker header,
+  .icon-picker label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-picker header {
+    justify-content: space-between;
+    font-size: 16px;
+  }
+  .icon-picker p {
+    font-size: 12px;
+    color: var(--muted-ink);
+    margin: 6px 0 16px;
+  }
+  .icon-picker label {
+    background: var(--surface);
+    border-radius: 9px;
+    border: 1px solid var(--fine);
+    padding: 0 10px;
+  }
+  .icon-picker label:focus-within {
+    outline: 2px solid var(--ring);
+  }
+  .studio .preview-toolbar .icon-picker label input:focus-visible { outline: none; }
+  .studio .icon-picker label input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    color: var(--text);
+    outline: none;
+    border: none;
+    padding: 10px 0;
+  }
+  .icon-picker .icon-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 14px;
+    align-content: start;
+    height: clamp(145px, 45dvh, 382px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .studio .preview-toolbar .icon-grid button {
+    height: 70px;
+    min-width: 0;
+    border-radius: 12px;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 11px;
+    border: 1px solid var(--fine);
+    background: var(--surface);
+    --control-bg: var(--surface);
+    --control-border: var(--fine);
+  }
+  .icon-grid button > span {
+    font-size: 21px;
+    line-height: 1;
+    background: #fff;
+    padding: 3px;
+    border-radius: 6px;
+  }
+  .icon-grid [data-company-icon] {
+    margin: 0 !important;
+  }
+  .studio .preview-banner {
+    flex-wrap: wrap;
+    background: var(--selected);
+    color: var(--text);
+    border-color: var(--fine);
+  }
+  .studio .preview-banner span {
+    min-width: min(180px, 100%);
+  }
+  .studio .preview-banner button {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--fine);
+  }
+  @container (max-width:550px) {
+    .quick-actions > button > span {
+      display: none;
+    }
+    .studio .preview-toolbar .quick-actions > button {
+      padding: 0 6px;
+    }
+  }
+  @container (max-width:350px) {
+    .studio .preview-toolbar:has(.quick-actions) .zoom-control {
+      flex-wrap: wrap;
+      gap: 2px;
+    }
+    .studio
+      .preview-toolbar:has(.quick-actions)
+      .zoom-control
+      input[type="range"] {
+      max-width: 72px;
+    }
+  }
+  .icon-picker :is(nav,.mark-tools) {
+    display:flex; gap:4px; margin-top:12px; align-items:center; flex-wrap:wrap;
+    font-size:12px; color:var(--muted-ink);
+  }
+  .icon-picker .mark-tools {border-top:1px solid var(--fine);padding-top:10px}
+  .mark-tools > span {margin-left:auto}
+  .studio .preview-toolbar .icon-picker button {border-radius:8px}
+  .studio .preview-toolbar .icon-picker button:is([aria-pressed=true],:hover,:focus-visible) {
+    background:var(--surface);box-shadow:inset 0 0 0 1px var(--fine);
+    color:var(--brand-fill);
+  }
+  .icon-grid small {font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+  .icon-grid.is-gray button > span {filter:grayscale(1)}
+  .icon-grid img {width:1em;height:1em;display:block;object-fit:contain}
+  .icon-grid > p {grid-column:1/-1;text-align:center;padding:32px 0}
+  .icon-picker [role=alert]{color:var(--text)}
+  .studio .simple-editor .field-entry .block-gutter > div {flex-direction:column}
+  @media (max-width: 560px) {
+    .icon-picker .mark-tools button span { display:none; }
+    .studio .preview-toolbar .icon-picker .mark-tools button { padding-inline:5px; }
+    .icon-picker .mark-tools {gap:2px;}
+    .icon-picker > div {padding:14px;}
+    .icon-picker .icon-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}
+@media screen and (max-width: 355px) {
+  .icon-picker .mark-tools > span { font-size:0; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .icon-picker[open],
+  .action-tip {
+    animation: editor-reveal var(--motion-color) var(--ease-out);
+  }
+}
+@media screen {
+  .studio .preview-toolbar .icon-grid button [data-company-icon] svg {
+    width: 100%;
+    height: 100%;
+  }
+}

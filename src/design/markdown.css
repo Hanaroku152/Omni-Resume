@@ -1,0 +1,101 @@
+@media screen {
+  .studio .markdown-pane {
+    --md-title: #964825;
+    --md-code: #146b5a;
+    --md-link: #235ea3;
+    --md-em: #72448f;
+  }
+  .studio.is-dark .markdown-pane {
+    --md-title: #ffbb92;
+    --md-code: #8edac1;
+    --md-link: #8ec6ff;
+    --md-em: #d7aff4;
+  }
+  .md-colors {
+    position: absolute;
+    top: 0;
+    box-sizing: border-box;
+    pointer-events: none;
+    user-select: none;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    tab-size: 2;
+    visibility: hidden;
+    color: var(--text);
+  }
+  .md-colors mark {
+    background: none;
+    color: inherit;
+    padding: 0;
+    font: inherit;
+  }
+  .md-colors .md-heading,
+  .md-colors .md-marker {
+    color: var(--md-title);
+  }
+  .md-colors .md-code {
+    color: var(--md-code);
+    background: var(--subtle);
+    border-radius: 4px;
+  }
+  .md-colors .md-link {
+    color: var(--md-link);
+  }
+  .md-colors .md-strong {
+    color: var(--md-em);
+  }
+  .studio .markdown-pane .markdown-editor {
+    position: relative;
+    z-index: 1;
+  }
+  .studio .markdown-pane .markdown-numbers {
+    order: -1;
+    border-right: 1px solid var(--fine);
+  }
+  .studio .markdown-pane:focus-within .md-colors [data-current] {
+    background: color-mix(in srgb, var(--selected) 55%, transparent);
+    border-radius: 5px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--selected) 55%, transparent);
+  }
+  @media (forced-colors: none) {
+    .markdown-pane[data-colored]:not([data-composing]) .md-colors {
+      visibility: visible;
+    }
+    .studio
+      .markdown-pane[data-colored]:not([data-composing])
+      .markdown-editor {
+      background: transparent;
+      color: transparent;
+      caret-color: var(--accent-text);
+    }
+  }
+}
+@media screen {
+  .studio .editor-footer:has(.md-status) {
+    padding: 9px 14px;
+  }
+  .md-status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+    gap: 4px;
+  }
+  .md-status label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 12px;
+  }
+  .md-status input {
+    margin: 0;
+    accent-color: var(--brand-fill);
+  }
+}
+@media screen and (max-width: 900px) {
+  .md-status label {
+    display: none;
+  }
+}

@@ -1,0 +1,176 @@
+.template-maker {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.maker-object-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+}
+.resume-paper.has-template-art .row-section,
+.measure-host.has-template-art .row-section {
+  border-bottom-color: transparent;
+  border-left: 0;
+  box-shadow: none;
+  padding-left: 0;
+  background-color: transparent;
+  background-image: var(--template-section-art, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.resume-paper.has-template-art .row-section .ink {
+  background: transparent;
+  color: inherit;
+  clip-path: none;
+}
+.template-page-decoration {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.row-header {
+  text-align: var(--header-align, center) !important;
+}
+.user-template-entry {
+  position: relative;
+  margin-bottom: 14px;
+}
+.user-template-entry .template-card {
+  margin-bottom: 0;
+}
+.user-template-actions {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  display: flex;
+  gap: 3px;
+}
+.user-template-actions button {
+  border: 0;
+  padding: 4px;
+  background: transparent;
+  color: #796b5c;
+}
+.user-template-entry .template-name {
+  padding-right: 50px;
+}
+@media (max-width: 700px) {
+  .user-template-entry {
+    width: 100%;
+  }
+}
+
+.template-region-art {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.template-region-art > svg {
+  display: block;
+  overflow: visible;
+}
+.has-template-art > .paper-row {
+  position: relative;
+  z-index: 1;
+}
+.maker-zone-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.maker-zone-outline {
+  fill: none;
+  stroke: #ff9c50;
+  stroke-width: 1.2;
+  stroke-dasharray: 6 4;
+}
+.region-workshop {
+  min-height: 0;
+}
+.region-workshop .maker-save-controls {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #fbfaf8;
+}
+.maker-save-line {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.maker-save-line input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  font-weight: 600;
+}
+.maker-save-line .primary {
+  width: 100%;
+}
+.maker-area-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 9px;
+  margin-top: 18px;
+}
+.maker-area-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 11px;
+  min-width: 0;
+}
+.maker-area-controls input {
+  width: 100%;
+}
+.maker-overflow-note {
+  display: block;
+  margin-top: 10px;
+  color: #936442;
+  font-size: 10px;
+}
+.maker-new {
+  margin-top: 10px;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: #8f7963;
+  font-size: 11px;
+}
+.maker-toolbar-fields {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.maker-toolbar-fields select {
+  height: 28px;
+  padding-block: 2px;
+  max-width: 106px;
+}
+.studio.is-dark .region-workshop .maker-save-controls {
+  background: #252522;
+}
+.studio.is-dark .maker-overflow-note {
+  color: #d5ad80;
+}
+.region-workshop .free-properties-heading h2 {
+  font-size: 16px;
+}
+
+.has-region-template .row-name {
+  display: flex;
+  align-items: center;
+  justify-content: var(--header-align, center);
+}
+
+.has-region-template .row-header > .ink {
+  text-align: inherit;
+}

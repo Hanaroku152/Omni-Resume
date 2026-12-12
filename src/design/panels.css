@@ -1,0 +1,476 @@
+@media screen {
+  .studio .file-menu {
+    width: min(268px, calc(100vw - 28px));
+    max-height: min(72dvh, 560px);
+    overflow: auto;
+    background: var(--surface);
+    color: var(--text);
+    padding: 6px;
+  }
+  .studio .file-menu button {
+    width: 100%;
+    padding: 9px 10px;
+    text-align: left;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    --control-bg: transparent;
+  }
+  .studio .file-menu button span {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .studio .file-menu button svg {
+    color: var(--accent-text);
+  }
+  .studio .file-menu button:hover {
+    --control-bg: var(--subtle);
+  }
+  .menu-caption {
+    padding: 8px 10px 5px;
+    font-size: 11px;
+    color: var(--muted-ink);
+    font-weight: 600;
+  }
+  .menu-caption:not(:first-child) {
+    border-top: 1px solid var(--fine);
+    margin-top: 5px;
+    padding-top: 12px;
+  }
+  .file-wrap > button svg {
+    transition: transform var(--motion-panel) var(--ease-out);
+  }
+  .file-wrap > button[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .studio .modal-backdrop .modal {
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 18px;
+    border: 1px solid var(--fine);
+    box-shadow: var(--popover-shadow);
+  }
+  .studio .modal-heading {
+    align-items: center;
+  }
+  .studio .modal-heading h2 {
+    margin: 0;
+    font-size: 17px;
+  }
+  .studio .modal-heading > button {
+    background: var(--group);
+    color: var(--muted-ink);
+    border-radius: 50%;
+    width: 26px;
+    height: 26px;
+  }
+  .modal-heading > button svg {
+    width: 15px;
+  }
+  .studio .type-panel .settings-caption {
+    font-size: 13px;
+    margin: 12px 0 10px;
+    color: var(--text);
+  }
+  .type-panel .type-grid + .settings-caption {
+    border-top: 1px solid var(--fine);
+    padding-top: 15px;
+    margin-top: 18px;
+  }
+  .studio .type-panel .page-settings {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    gap: 10px 14px;
+  }
+  .studio .type-panel .type-grid {
+    gap: 6px 10px;
+    align-items: center;
+  }
+  .studio .type-grid > span {
+    padding-bottom: 2px;
+    color: var(--muted-ink);
+  }
+  .studio .type-grid > span:not(:first-child) {
+    text-align: center;
+  }
+  .studio .type-panel :is(.type-row strong, .number-label) {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text);
+  }
+  .studio .type-panel .type-row input {
+    text-align: center;
+  }
+  .studio .type-panel :is(input, select),
+  .studio
+    .free-side-scroll
+    :is(
+      input:not([type="range"], [type="checkbox"], [type="color"]),
+      select,
+      textarea
+    ) {
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--fine);
+    border-radius: var(--unit);
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+  }
+  .studio .type-panel :is(input, select) {
+    height: 28px;
+    font-size: 12px;
+    padding: 3px 5px;
+  }
+  .studio .type-panel .page-settings .number-label {
+    gap: 5px;
+  }
+  .studio .type-panel .page-settings input {
+    width: 58px;
+    flex-basis: 58px;
+  }
+  .studio .type-panel .page-settings select {
+    max-width: 61%;
+    flex: 1;
+  }
+  .studio .markdown-pane {
+    background: var(--surface);
+    border-top: 1px solid var(--fine);
+  }
+  .studio .markdown-pane .markdown-editor {
+    background: transparent;
+    color: var(--text);
+    caret-color: var(--accent-text);
+    font-family: "Anthropic Mono", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+    padding-inline: 12px 14px;
+    tab-size: 2;
+  }
+  .studio .markdown-pane .markdown-numbers {
+    background: var(--panel);
+    color: var(--muted-ink);
+    width: 4.5ch;
+  }
+  .studio .markdown-numbers > div {
+    padding: 0;
+  }
+  .studio .markdown-numbers span {
+    padding-right: 7px;
+  }
+  .studio .markdown-pane:focus-within .markdown-numbers [data-current] {
+    background: var(--selected);
+    box-shadow: inset 2px 0 var(--selection-edge);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .studio .markdown-editor::selection {
+    background: color-mix(in srgb, var(--selection-edge) 30%, transparent);
+  }
+  .studio
+    :is(
+      .free-left,
+      .free-right,
+      .free-properties-heading,
+      .agent-panel,
+      .agent-head,
+      .agent-paste,
+      .agent-side
+    ) {
+    background: var(--panel);
+    border-color: var(--fine);
+    color: var(--text);
+  }
+  .studio .free-properties-heading {
+    padding: 15px 16px;
+    border-bottom: 1px solid var(--fine);
+  }
+  .studio .free-properties-heading h2 {
+    font-size: 15px;
+    color: var(--text);
+    margin: 0;
+  }
+  .studio .free-side-scroll {
+    padding-inline: 15px;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  .studio .free-side-scroll section {
+    border-color: var(--fine);
+    padding-block: 16px;
+  }
+  .studio .free-side-scroll h3 {
+    color: var(--text);
+    margin-bottom: 10px;
+  }
+  .studio .free-side-scroll :is(p, .free-property-grid label) {
+    color: var(--muted-ink);
+  }
+  .studio .free-side-scroll .free-property-grid {
+    gap: 10px;
+  }
+  .studio
+    .free-side-scroll
+    button:not(.primary, .active, [aria-pressed="true"]) {
+    border-radius: var(--unit);
+    --control-border: var(--fine);
+  }
+  .studio .free-inserts button:not(.active) {
+    background: var(--surface);
+    --control-bg: var(--surface);
+    color: var(--text);
+    border-color: var(--fine);
+  }
+  .studio .free-inserts button svg {
+    color: var(--accent-text);
+  }
+  .studio .free-inserts button:hover {
+    background: var(--selected);
+    --control-bg: var(--selected);
+  }
+  .studio .agent-panel .agent-head {
+    padding: 13px 14px 8px;
+    gap: 8px;
+    border: 0;
+  }
+  .studio .agent-head b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .studio .agent-head > svg {
+    color: var(--accent-text);
+  }
+  .studio .agent-tools button {
+    border-radius: var(--unit);
+    padding: 6px;
+    color: var(--muted-ink);
+  }
+  .studio .agent-tools button:hover {
+    background: var(--subtle);
+    --control-bg: var(--subtle);
+  }
+  .studio .agent-panel .agent-tabs {
+    margin: 6px 14px 8px;
+    background: var(--group);
+    padding: 3px;
+    border-radius: var(--button);
+    border: 0;
+  }
+  .studio .agent-tabs.segments button[role="tab"] {
+    flex: 1;
+    color: var(--muted-ink);
+    border: 0;
+    border-radius: var(--unit);
+    padding: 6px 0;
+  }
+  .studio .agent-tabs.segments button[aria-selected="true"] {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .studio .agent-panel .agent-log,
+  .studio .agent-panel .agent-paste {
+    padding: 10px 14px 14px;
+    gap: 12px;
+  }
+  .studio .agent-panel .agent-empty {
+    padding: 14px 0;
+    gap: 8px;
+    color: var(--muted-ink);
+  }
+  .agent-empty strong {
+    font-size: 17px;
+    color: var(--text);
+  }
+  .agent-empty p {
+    margin: 0 0 10px;
+    line-height: 1.7;
+    font-size: 13px;
+  }
+  .studio .agent-panel .agent-chips {
+    display: grid;
+    gap: 8px;
+  }
+  .studio .agent-panel .agent-chips button {
+    --control-bg: var(--surface);
+    --control-border: var(--fine);
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+    justify-content: space-between;
+    border: 1px solid var(--fine);
+    border-radius: var(--button);
+    padding: 11px;
+    font-size: 12px;
+  }
+  .agent-chips svg {
+    color: var(--muted-ink);
+  }
+  .studio .agent-panel .agent-chips button:hover {
+    --control-bg: var(--selected);
+    background: var(--selected);
+  }
+  .studio .agent-panel .agent-msg {
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 13px;
+  }
+  .studio .agent-panel .agent-msg.user {
+    border-radius: 14px 14px 4px 14px;
+    background: var(--selected);
+    padding: 9px 13px;
+  }
+  .studio .agent-panel .agent-msg.assistant {
+    background: transparent;
+    padding: 4px;
+    max-width: 100%;
+  }
+  .studio .agent-panel .agent-input,
+  .studio .agent-panel .agent-paste textarea {
+    background: var(--surface);
+    border-radius: 14px;
+    border: 1px solid var(--fine);
+    padding: 12px;
+    box-shadow: var(--shadow);
+    color: var(--text);
+  }
+  .studio .agent-panel .agent-input {
+    margin: 10px 12px 14px;
+    gap: 6px;
+  }
+  .studio .agent-panel .agent-input:focus-within {
+    border-color: var(--selection-edge);
+  }
+  .studio .agent-panel .agent-input textarea {
+    font-size: 13px;
+    min-width: 0;
+    line-height: 1.65;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    border: none;
+    padding: 0;
+  }
+  .studio .agent-panel .agent-input button {
+    border-radius: 50%;
+    background: var(--brand-fill);
+    --control-bg: var(--brand-fill);
+    color: white;
+  }
+  .studio .agent-panel .agent-paste-hint,
+  .studio .agent-panel .agent-paste-count {
+    font-size: 12px;
+    color: var(--muted-ink);
+  }
+  .studio .agent-panel .agent-notice {
+    border-radius: var(--button);
+    padding: 9px;
+    background: var(--subtle);
+    color: var(--text);
+    font-size: 12px;
+  }
+  .studio .edge-tab {
+    background: var(--surface);
+    color: var(--muted-ink);
+    border: 1px solid var(--fine);
+    box-shadow: var(--shadow);
+  }
+  .studio .edge-tab:hover {
+    color: var(--accent-text);
+    background: var(--selected);
+  }
+  @media (max-width: 490px) {
+    .studio .type-panel .page-settings {
+      grid-template-columns: 1fr;
+    }
+    .studio .file-menu {
+      position: fixed;
+      inset: 94px 12px auto auto;
+    }
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .studio :is(.editor-panel, .free-left, .edge-left) {
+    --enter-x: -9px;
+  }
+  .studio :is(.library-panel, .free-right, .edge-right) {
+    --enter-x: 9px;
+  }
+  .studio
+    :is(.editor-panel, .library-panel, .free-left, .free-right, .edge-tab) {
+    animation: sidebar-in var(--motion-panel) var(--ease-out);
+  }
+  @keyframes sidebar-in {
+    from {
+      opacity: 0;
+      translate: var(--enter-x) 0;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  .studio .agent-panel .agent-msg:last-child {
+    animation: editor-reveal var(--motion-panel) var(--ease-out);
+  }
+  .studio .agent-chips button,
+  .studio .free-side-scroll button {
+    transition:
+      background-color var(--motion-color),
+      border-color var(--motion-color);
+  }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  .file-wrap > button svg,
+  .studio .edge-tab {
+    transition: none;
+  }
+}
+@media screen {
+  .studio {
+    --assistant-width: clamp(260px, 23vw, 336px);
+  }
+  .studio .type-panel .page-settings {
+    margin-bottom: 18px;
+  }
+  .studio .type-panel > .primary {
+    background: var(--brand-fill);
+    border-color: var(--brand-fill);
+    border-radius: var(--button);
+  }
+  .studio .type-panel > .primary:hover {
+    background: var(--brand-hover);
+  }
+  .studio .markdown-pane .markdown-numbers {
+    width: 5.8ch;
+  }
+  .studio .markdown-pane .markdown-numbers span {
+    line-height: 26px;
+  }
+  .studio .markdown-pane .markdown-editor:focus {
+    outline: none;
+  }
+  .studio .markdown-pane:focus-within {
+    box-shadow: inset 0 1px var(--selection-edge);
+  }
+  .studio .agent-panel .agent-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    line-height: 1.6;
+  }
+  .studio .agent-notice input {
+    flex: none;
+    margin: 3px 0 0;
+    accent-color: var(--brand-fill);
+  }
+  .studio .agent-panel .agent-paste textarea {
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .studio .agent-panel .agent-input textarea:focus-visible {
+    outline: none;
+  }
+}
+@media screen and (min-width: 901px) {
+  .studio .library-panel.agent-side {
+    width: var(--assistant-width);
+    min-width: var(--assistant-width);
+  }
+}

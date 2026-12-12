@@ -1,0 +1,3 @@
+# Keep all resumes local. Use RESUME_FOLDER for a separate private repository.
+*
+!.gitignore

@@ -1,0 +1,269 @@
+{
+  "version": 2,
+  "name": "后端与 Agent 开发 · 示例简历",
+  "template": "blue",
+  "lines": [
+    {
+      "id": "sample-1",
+      "kind": "name",
+      "text": "花绿青"
+    },
+    {
+      "id": "sample-2",
+      "kind": "text",
+      "text": "电话：123 4567 8910 | 邮箱：[hello@example.com](mailto:hello@example.com)"
+    },
+    {
+      "id": "sample-3",
+      "kind": "blank",
+      "text": ""
+    },
+    {
+      "id": "sample-4",
+      "kind": "section",
+      "text": "教育背景"
+    },
+    {
+      "id": "sample-5",
+      "kind": "entry",
+      "text": ":tju:天津大学（985工程） <span data-resume-role=\"separator\">|</span> 软件工程 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">本科</span> | 202X - 202X"
+    },
+    {
+      "id": "sample-6",
+      "kind": "bullet",
+      "text": "**获奖经历：** 20XX 年某高校学科竞赛 · X 等奖"
+    },
+    {
+      "id": "sample-7",
+      "kind": "blank",
+      "text": ""
+    },
+    {
+      "id": "sample-8",
+      "kind": "section",
+      "text": "实习经历"
+    },
+    {
+      "id": "sample-9",
+      "kind": "entry",
+      "text": ":tiktok:明日抖动 <span data-resume-role=\"separator\">|</span> 创作者服务 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发实习生</span> | 202X - 202X"
+    },
+    {
+      "id": "sample-10",
+      "kind": "bullet",
+      "text": "**素材库跨端同步：** 负责创作者工作台的素材变更接口，排查手机端删除素材后，网页端重连仍显示旧缩略图的问题"
+    },
+    {
+      "id": "sample-11",
+      "kind": "bullet",
+      "text": "**漏同步修复：** 复现批量删除时多条记录更新时间相同、翻页漏读的情况。将时间戳游标改为工作区内递增的变更序号，保留删除记录，游标过期时引导客户端重新拉取快照",
+      "depth": 1
+    },
+    {
+      "id": "sample-12",
+      "kind": "bullet",
+      "text": "**重复提交与写冲突：** 用请求 ID 去重超时重试，按素材版本号校验更新，阻止离线草稿覆盖新版本。与客户端联调，补充断网重连、跨端删除和并发改名等 **24 组回归用例**",
+      "depth": 1
+    },
+    {
+      "id": "sample-13",
+      "kind": "bullet",
+      "text": "**素材预览加速：** 通过浏览器请求记录定位到缩略图未生成时列表会回退加载原图。改为上传后优先生成小图，未就绪时返回占位图并批量查询状态。同一相册冷启动、首屏 24 张预览全部加载后，**图片传输量由 8.6 MB 降至 1.9 MB**"
+    },
+    {
+      "id": "sample-14",
+      "kind": "bullet",
+      "text": "**批量导出：** 将转码结果按批次和素材 ID 落库，提供失败明细查询和单项重试接口。打包时复用已成功的转码文件，用故障注入验证单个素材超时后仅重跑失败项"
+    },
+    {
+      "id": "sample-15",
+      "kind": "blank",
+      "text": ""
+    },
+    {
+      "id": "sample-16",
+      "kind": "section",
+      "text": "项目经历"
+    },
+    {
+      "id": "sample-17",
+      "kind": "entry",
+      "text": ":book:拾页 <span data-resume-role=\"separator\">|</span> 课程资料问答助手 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发</span> | 202X - 202X"
+    },
+    {
+      "id": "sample-18",
+      "kind": "bullet",
+      "text": "**讲义解析：** 为解决复习时搜到公式却找不到符号定义的问题，用 PyMuPDF 提取文本块和页内坐标，按章节切分讲义。对跨页公式保留前后段落，点击回答中的引用可跳转到原页并高亮对应段落"
+    },
+    {
+      "id": "sample-19",
+      "kind": "bullet",
+      "text": "**检索与评测：** 整理 120 道课后题，逐题标注参考段落。分析纯向量检索漏召回的样例后，引入 BM25 匹配算法名和课程缩写，用 RRF 合并两路排名。相同题集上，**前五条结果命中参考段落的题数由 82 道增至 101 道**"
+    },
+    {
+      "id": "sample-20",
+      "kind": "bullet",
+      "text": "**版本与引用：** 针对新版讲义插页后旧答案引用错位的问题，将引用绑定到文件版本和段落 ID。按页比对内容摘要，复用未变更页面的向量并重建页码映射，历史回答仍可回看原版讲义"
+    },
+    {
+      "id": "sample-22",
+      "kind": "entry",
+      "text": ":bilibili:EchoFrame <span data-resume-role=\"separator\">|</span> 高并发视频平台 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">个人开源（100+ Stars）</span> | [github.com/blackirlsama/EchoFrame](https://github.com/blackirlsama/EchoFrame)"
+    },
+    {
+      "id": "sample-23",
+      "kind": "bullet",
+      "text": "**高并发实时弹幕链路：** 针对热门房间的弹幕扇出瓶颈，采用**推存分离架构**。推送侧基于 Netty WebSocket 攒批广播，存储侧用 RocketMQ 削峰，按播放时间将弹幕写入 Redis ZSet，支持按时间段回放。**单机同房间 10,000 个连接、每秒发送 1,000 条弹幕时，P95 延迟为 69 ms**"
+    },
+    {
+      "id": "fb23d64a-7439-4e0e-8b8d-27d02e76ca85",
+      "kind": "bullet",
+      "text": "**大文件上传：** 基于 MinIO 实现视频分片上传，记录已完成的分片，弱网中断后仅重传缺失或失败的分片。通过文件指纹识别重复视频，命中时复用已有对象，实现秒传并减少重复存储"
+    },
+    {
+      "id": "860a2f59-2d8e-46cc-a042-3ad2503bc6ba",
+      "kind": "bullet",
+      "text": "**缓存一致性：** 以 MySQL 为唯一事实源，业务请求只写数据库，通过 Canal 订阅 Binlog 异步更新 Redis，避免业务层同步双写，缩短请求链路并实现数据库与缓存的最终一致"
+    },
+    {
+      "id": "sample-24",
+      "kind": "bullet",
+      "text": "**创作者 Agent：** 面向视频评论与弹幕分析，按用途组织上下文，固定静态前缀提高 Prompt Cache 复用率，达到长度阈值后异步生成结构化摘要。通过 Skill 编排工具调用，结合 Embedding 分桶召回与 Rerank 筛选代表性反馈，生成**可追溯至原始评论和弹幕的视频分析报告**"
+    },
+    {
+      "id": "sample-26",
+      "kind": "blank",
+      "text": ""
+    },
+    {
+      "id": "sample-27",
+      "kind": "section",
+      "text": "技能及优势"
+    },
+    {
+      "id": "6025e6ce-7477-4f85-a6f3-eb985c43f4d9",
+      "kind": "bullet",
+      "text": "**编程语言：**填写熟悉的编程语言及相关经验。"
+    },
+    {
+      "id": "ccf5bd0d-1fcc-4fca-b6db-c3273a1e5023",
+      "kind": "bullet",
+      "text": "**后端开发：**填写使用过的框架和工程实践。"
+    },
+    {
+      "id": "57ea99b3-8b19-4cbd-b35e-e30ccf17d40e",
+      "kind": "bullet",
+      "text": "**数据库：**填写熟悉的数据库与数据建模经验。"
+    },
+    {
+      "id": "7b778acb-bf76-4b0c-9002-d222d98aba08",
+      "kind": "bullet",
+      "text": "**系统设计：**填写系统设计与性能优化经验。"
+    },
+    {
+      "id": "e191405c-b986-4488-a587-a568e7ecd142",
+      "kind": "bullet",
+      "text": "**工程工具：**填写常用开发、测试和协作工具。"
+    },
+    {
+      "id": "9d13dca9-84a7-4a38-aa0a-88d526749794",
+      "kind": "bullet",
+      "text": "**计算机基础：**填写与目标岗位相关的基础知识。"
+    },
+    {
+      "id": "7ad18814-c71c-4071-a58f-e2a23b3c99fd",
+      "kind": "bullet",
+      "text": "**人工智能：**填写相关技术与实践经验。"
+    },
+    {
+      "id": "94c4e047-cfc5-443b-afa1-395798cedee0",
+      "kind": "bullet",
+      "text": "**其他技能：**填写其他与岗位相关的能力。"
+    }
+  ],
+  "settings": {
+    "headerAlign": "center",
+    "top": 40,
+    "bottom": 40,
+    "left": 39,
+    "right": 39,
+    "color": "#171717",
+    "accent": "#0756a5",
+    "font": "serif",
+    "lineHeight": 1.65,
+    "bodyLetterSpacing": 0.3,
+    "bodyTypographyVersion": 4,
+    "types": {
+      "name": {
+        "size": 22,
+        "before": 0,
+        "after": 2
+      },
+      "section": {
+        "size": 16,
+        "before": 1,
+        "after": 1
+      },
+      "entry": {
+        "size": 13,
+        "before": 3,
+        "after": 3
+      },
+      "text": {
+        "size": 12,
+        "before": 0,
+        "after": 0
+      },
+      "bullet": {
+        "size": 11.6,
+        "before": 4,
+        "after": 0
+      },
+      "ordered": {
+        "size": 11,
+        "before": 1,
+        "after": 1
+      },
+      "h4": {
+        "size": 14,
+        "before": 4,
+        "after": 2
+      },
+      "h5": {
+        "size": 13,
+        "before": 3,
+        "after": 2
+      },
+      "h6": {
+        "size": 12,
+        "before": 2,
+        "after": 2
+      }
+    },
+    "justify": true,
+    "bodyLineHeight": 1.65,
+    "layeredTypography": true,
+    "titleLetterSpacing": 0.15,
+    "bulletBeforeHeadingGap": 0,
+    "customCss": ".flow-row.row-bullet { --bullet-indent:14px; --bullet-marker-size:17.778px; color:#465465; }"
+  },
+  "pictures": [],
+  "freeform": {
+    "version": 1,
+    "source": "",
+    "pages": [
+      {
+        "id": "sample-page",
+        "width": 794,
+        "height": 1123,
+        "background": "#ffffff",
+        "canvas": {
+          "version": "7.4.0",
+          "objects": []
+        }
+      }
+    ],
+    "base": "flow",
+    "sourceDesign": {}
+  }
+}

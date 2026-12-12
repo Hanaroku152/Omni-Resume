@@ -1,0 +1,147 @@
+@media screen {
+  .studio .simple-editor {
+    padding: 12px 14px 76px 30px;
+    scroll-padding-block: 24px;
+    scrollbar-gutter: stable;
+  }
+  .studio .simple-editor .edit-field {
+    margin-bottom: 6px;
+    border-radius: 7px;
+    outline: none;
+    caret-color: var(--accent-text);
+  }
+  .studio
+    .simple-editor
+    .edit-field:not(.field-name, .field-section, .field-entry)
+    .simple-input {
+    line-height: 1.8;
+    color: color-mix(in srgb, var(--text) 89%, var(--panel));
+    overflow-wrap: anywhere;
+  }
+  .studio .simple-editor .simple-input strong {
+    color: var(--text);
+  }
+  .studio .simple-editor .field-name {
+    margin-bottom: 1px;
+  }
+  .studio .simple-editor .field-section {
+    margin-top: 22px;
+    padding-bottom: 4px;
+    border-radius: 0;
+  }
+  .studio .simple-editor .field-section .simple-input {
+    font-size: 15px;
+    letter-spacing: 0.025em;
+  }
+  .studio .simple-editor .field-entry {
+    margin-top: 10px;
+    padding-block: 5px;
+    margin-bottom: 5px;
+  }
+  .studio .simple-editor .simple-entry {
+    font-size: 13px;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .simple-editor .simple-entry > .entry-cell:not(:last-child) {
+    border-color: var(--fine);
+  }
+  .simple-editor .simple-entry > .entry-cell:nth-child(2):last-child {
+    flex: 0 1 auto;
+    max-width: 45%;
+  }
+  .studio
+    .simple-editor
+    .simple-entry
+    > .entry-cell:last-child:not(:first-child) {
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .studio .simple-editor .field-bullet::after {
+    content: "";
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    left: 2px;
+    top: 12px;
+    background: var(--muted-ink);
+    pointer-events: none;
+  }
+  .studio .simple-editor .field-bullet[data-depth="1"]::after {
+    left: 18px;
+  }
+  .studio .simple-editor .field-bullet .simple-input {
+    padding-left: 15px;
+  }
+  .studio .simple-editor .field-bullet[data-depth="1"] .simple-input {
+    padding-left: 31px;
+  }
+  .studio
+    .simple-editor
+    .edit-field:is(:hover, .hovered):not(.active, :focus-within, .drop-target) {
+    background: var(--subtle);
+    box-shadow: 0 0 0 4px var(--subtle);
+    outline: none;
+  }
+  .studio
+    .simple-editor
+    .edit-field:is(.active, :focus-within):not(.drop-target) {
+    --row-highlight: color-mix(in srgb, var(--selected) 62%, var(--panel));
+    background: var(--row-highlight);
+    box-shadow: 0 0 0 4px var(--row-highlight);
+    border-radius: 6px;
+    outline: none;
+  }
+  .studio .simple-editor .block-gutter {
+    left: -27px;
+    top: 4px;
+    width: 24px;
+  }
+  .studio .simple-editor .block-gutter button {
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    border-radius: 6px;
+    color: var(--muted-ink);
+  }
+  .studio .simple-editor .block-gutter button:is(:hover, :focus-visible) {
+    background: var(--brand-fill);
+    color: white;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .studio .simple-editor .edit-field:not(.moving-block, .drop-target) {
+      transition:
+        background-color 120ms ease,
+        box-shadow 120ms ease;
+    }
+  }
+
+  .studio
+    .simple-editor
+    .simple-entry:has(> .entry-cell:nth-child(2):last-child) {
+    gap: 6px;
+    font-size: 12.5px;
+  }
+  .studio
+    .simple-editor
+    .simple-entry
+    > .entry-cell:first-child:nth-last-child(2) {
+    padding-right: 0;
+    border-right: none;
+  }
+  .studio .simple-editor .field-bullet.active::after {
+    background: var(--accent-text);
+  }
+  .studio
+    .simple-editor
+    .edit-field:focus-within:not(.active):not(.drop-target),
+  .studio .simple-editor .edit-field.active:focus-within:not(.drop-target) {
+    box-shadow:
+      0 0 0 4px var(--row-highlight),
+      0 0 0 5px color-mix(in srgb, var(--selection-edge) 56%, transparent);
+  }
+}

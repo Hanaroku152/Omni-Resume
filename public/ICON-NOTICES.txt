@@ -1,0 +1,192 @@
+标识归相应院校、组织和品牌所有。仅供识别。收录不代表关联或背书，使用前请确认各方品牌规范。
+校徽基于 China Universities Dataset 的 logos 目录，按 logo_url 对应的编号选取，等比缩小并优化 PNG。另含编辑器已有的天津大学校徽。
+https://github.com/damitheswitch/china-universities-dataset
+MIT License
+
+Copyright (c) 2026
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+院校名称补充目录 cn-universities 0.1.0
+https://github.com/roy-tian/cn-universities
+MIT License
+
+Copyright (c) 2026 Roy Tian
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+# 数据来源与规范化说明
+
+**中文** | [English](NOTICE_en.md)
+
+## 数据与来源
+
+`data/universities.jsonl` 收录全国高等学校 3,240 所：普通高校 2,952 所（本科 1,412 所、专科 1,540 所）、成人高校 244 所、军队院校 44 所。数据来自以下公开信息：
+
+| 内容           | 来源                                                                                                                                                                                        |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 学校名单及各列 | 教育部《全国高等学校名单》（截至 2026 年 6 月 17 日），附件 1《全国普通高等学校名单》、附件 2《全国成人高等学校名单》；原始 xlsx 不随仓库保存，导入时从官网下载                             |
+| 985 标记       | 教育部“985 工程”学校名单（39 所），[原文](https://www.moe.gov.cn/srcsite/A22/s7065/200612/t20061206_128833.html)，摘录于 `scripts/designations.ts`                                          |
+| 211 标记       | 教育部“211 工程”学校名单（112 所），[原文](https://www.moe.gov.cn/srcsite/A22/s7065/200512/t20051223_82762.html)，摘录于 `scripts/designations.ts`                                          |
+| “双一流”标记   | 教研函〔2022〕1 号附件 1《第二轮“双一流”建设高校及建设学科名单》（147 所），[原文](https://www.moe.gov.cn/srcsite/A22/s7065/202202/t20220211_598710.html)，摘录于 `scripts/designations.ts` |
+| 军队院校       | 见下文[军队院校](#军队院校)，整理于 `scripts/military.ts`                                                                                                                                   |
+
+教育部名单不含港澳台地区高校，也不含军队院校；后者由本包另行整理收录。
+
+## 断代
+
+`DATA_VERSION` 为教育部名单标题中的截止日期 `2026-06-17`，此后新设、更名、合并或撤销的普通高校与成人高校均未收录。军队院校按 2026 年 11 月能查到的公开信息整理。“双一流”采用第二轮（2022 年公布）名单；第三轮名单公布后应更新 `scripts/designations.ts` 并发布新版本。
+
+“985 工程”“211 工程”是已结束的建设项目，名单不再变动；本包按惯例保留这两项身份标记。
+
+## 对源数据的规范化
+
+1. **单元格去掉首尾空白**（源表中江西师范高等专科学校的主管部门带尾随空格），其余文字照录：校名中的半角括号（“太原钢铁(集团)有限公司职工钢铁学院”）不改写，主管部门的不同写法（`江苏省` 与 `江苏省教育厅`）也不合并。
+2. **省份**取自名单的分省标题（“北京市（92所）”），`provinceCode` 按 GB/T 2260 映射为两位省级代码，与 `cn-divisions` 一致。不从学校标识码（第 3–4 位）截取，因为有两所学校的标识码与所在省不符：四川省的吉利学院为 `4111012802`，河北省的成人高校海关管理干部学院为 `4231051332`。标识码前缀也不能区分办学类型：普通高校中有 15 所以 `42`（通常是成人高校的前缀）开头、6 所以 `36` 开头，而不是 `41`，请以 `type` 为准。
+3. **办学性质**由“备注”列推出：
+
+   | 备注                                                                   | `ownership` | 学校数 |
+   | ---------------------------------------------------------------------- | ----------- | -----: |
+   | （空）                                                                 | `公办`      |  2,338 |
+   | 民办                                                                   | `民办`      |    842 |
+   | 中外合作办学及内地与港澳合作办学                                       | `中外合作`  |     14 |
+   | 境外高等教育机构在海南自由贸易港设立的实施理工农医类学科专业教育的学校 | `中外合作`  |      2 |
+
+   备注原文保留在 `remark` 中，可据此区分海南的两所学校。
+
+4. **成人高校**名单没有“所在地”和“办学层次”两列，`location` 与 `level` 记为 `null`，不作推断。
+5. **985 / 211 / “双一流”** 按校名逐一匹配到普通高校与军队院校，每个名称都必须命中恰好一所学校，否则导入失败。名单校名与现行校名不一致的情况：
+
+   | 名单     | 名单校名                   | 本包记为                                   |
+   | -------- | -------------------------- | ------------------------------------------ |
+   | 211      | 中国矿业大学               | 中国矿业大学、中国矿业大学（北京）         |
+   | 211      | 中国石油大学               | 中国石油大学（北京）、中国石油大学（华东） |
+   | 211      | 中国地质大学               | 中国地质大学（北京）、中国地质大学（武汉） |
+   | “双一流” | 上海体育学院               | 上海体育大学（2023 年更名）                |
+   | 985、211 | 国防科学技术大学           | 国防科技大学（2017 年更名）                |
+   | 211      | 第二军医大学、第四军医大学 | 海军军医大学、空军军医大学（2017 年更名）  |
+
+   因此 985 为 39 所，211 为 115 所（112 个名称中 3 个各对应两所学校），“双一流”为 147 所，与官方名单一致。
+
+以上规则在 `scripts/import-moe.ts` 中实现，重新导入（`npm run import:moe -- --regular=<xlsx> --adult=<xlsx>`）时自动应用。
+
+## 军队院校
+
+教育部名单不含军队院校，国防部也没有发布过文字版的完整名录（2017 年 6 月 29 日例行记者会公布的 43 所名单以图片形式展示），因此本包据公开资料整理，权威性不及教育部名单。
+
+- **名单**：以 2017 年国防部公布的 43 所（军委直属 2 所、军兵种 35 所、武警 6 所）为基础，计入此后的变动：2018 年公安海警学院转为武警海警学院；2024 年战略支援部队撤销，所属两校改为军事航天部队航天工程大学、网络空间部队信息工程大学；2025 年组建陆军兵种大学、信息支援部队工程大学、联勤保障部队工程大学。结果为解放军 37 所、武警 7 所，与维基百科“中华人民共和国军事院校列表”截至 2025 年的名单一致，并用 2026 年北京、陕西等省公布的军队院校招生计划核对了校名。
+- **校名**用招生计划中的通用简称，不带“中国人民解放军”前缀，武警院校写作“武警××”（如“武警工程大学”）；`getUniversityByName()` 也接受带前缀的全称。
+- **`code`** 为 `null`：军队院校没有教育部学校标识码，高考招生代码属于另一套体系，不收录。
+- **`authority`** 为隶属：`中央军委`（国防大学、国防科技大学）、`陆军`、`海军`、`空军`、`火箭军`、`军事航天部队`、`网络空间部队`、`信息支援部队`、`联勤保障部队`、`武警部队`。
+- **`location`** 为校本部所在地，`province` 与 `provinceCode` 由此确定；**`ownership`** 记 `公办`。
+- **`level`** 按 2026 年招生口径记录：
+
+  | `level` | 学校数 | 依据                                                                                                                                                                                    |
+  | ------- | -----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `本科`  |     22 | 2026 年面向普通高中毕业生招收生长军官本科学员（国防部口径 22 所：军委直属 1、陆军 5、海军 5、空军 4、火箭军 1、军事航天部队 1、网络空间部队 1、信息支援部队 1、联勤保障部队 1、武警 2） |
+  | `专科`  |      4 | 军士（警士）院校：海军军士学院、空军通信士官学校、火箭军士官学校、武警警士学院                                                                                                          |
+  | `null`  |     18 | 以任职教育、研究生教育或接续培养为主，不直接从高中招生，如国防大学、各军种指挥学院、飞行学院、解放军医学院                                                                              |
+
+  `null` 不表示没有学历教育；不少本科院校也开展军士职业技术教育（专科）。
+
+- **更名**：2026 年 9 月起全军“士官学校”陆续更名为“军士学院”，武警为“警士学院”。武警警士学院（原武警士官学校，2026 年 10 月揭牌）和海军军士学院（原海军士官学校）已按新名收录；空军通信士官学校、火箭军士官学校的新校名未查证，暂用原名，`remark` 中有注明。同期组建的“陆军工程大学作战支援军士学院”等是所属院校的二级学院，不单独收录。
+- **`remark`** 为本包注记（如更名说明），与教育部名单的“备注”列无关。
+
+## id 分配
+
+`id` 是包内编号，不来自教育部。首次导入按名单顺序（先普通高校、后成人高校，各按序号）从 1 开始分配，军队院校随后按 `scripts/military.ts` 的顺序编为 3197–3240。此后每次导入，以学校的键（学校标识码；军队院校为校名）为准：
+
+- 键已在数据中的学校沿用原 `id`，即使校名、主管部门等发生变化；军队院校更名时在 `MILITARY_RENAMES` 中登记旧名 → 新名，`id` 随之沿用；
+- 从名单中消失的学校记入 `scripts/retired-ids.tsv`（`id`、标识码（军队院校为空）、校名、首次缺席的名单日期），其 `id` 保留给该学校；
+- 同一学校重新出现时取回原 `id`，并从 `retired-ids.tsv` 中移除；
+- 从未出现过的学校取历史最大 `id` 之后的值。
+
+因此 `id` 与学校永久一一对应，一个 `id` 不会分给另一所学校，种子 SQL 按 `id` upsert 也不会与 `code` 的唯一约束冲突。学校升格或合并时若换了新的标识码（或军队院校更名未登记），会被视为撤销旧校、新增新校。
+
+## 许可
+
+- **代码**：MIT，见 [LICENSE](LICENSE)。
+- **数据**：学校名单及各项身份是政府机构发布的公开事实信息，本汇编同样以 MIT 许可发布。不保证适用于任何特定用途；用于招生、认证等正式场合时，请以教育部、国防部及各军队院校的官方发布为准。
+
+Lobe Icons 1.107.0 https://github.com/lobehub/lobe-icons
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Simple Icons https://github.com/simple-icons/simple-icons (CC0)
+https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md
+
+补充校徽经等比缩放并转为 PNG，来源 https://github.com/Magicdover/China-Universities-2026
+MIT License
+
+Copyright (c) 2026 Magicdover
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+外交学院标识来源 https://www.cfau.edu.cn/images/logo.png （仅展示左侧校徽）

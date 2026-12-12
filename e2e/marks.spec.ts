@@ -1,0 +1,59 @@
+import { test, expect } from "@playwright/test";
+test("local library embeds and replaces a logo without losing the title", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const field = page.locator(".field-entry").first();
+  const before = await field.locator(".simple-entry").innerText();
+  const open = async () => {
+    await field.hover();
+    await field.locator(".entry-logo-trigger").click();
+  };
+  await open();
+  const search = page.getByLabel("搜索图标");
+  await search.fill("pku");
+  await page.getByRole("button", { name: "北京大学", exact: true }).click();
+  const logo = page.locator(".resume-paper [data-inline-logo]").first();
+  await expect(logo).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(field.locator(".simple-entry")).toHaveText(before, {
+    useInnerText: true,
+  });
+  await open();
+  await search.fill("小大");
+  await page.getByRole("button", { name: "灰度" }).click();
+  await page.getByRole("button", { name: "MiniMax", exact: true }).click();
+  await expect(logo).toHaveAttribute("alt", /MiniMax/);
+  await page.reload();
+  await expect(logo).toHaveAttribute("alt", /MiniMax/);
+  await page.getByRole("button", { name: "导出 PDF", exact: true }).click();
+  await expect(
+    page.locator(".pdf-review [data-inline-logo]").first(),
+  ).toHaveAttribute("alt", /MiniMax/);
+  await page.keyboard.press("Escape");
+  await open();
+  await page.getByRole("button", { name: "移除行首图标" }).click();
+  await expect(logo).toHaveCount(0);
+  await expect(field.locator(".simple-entry")).toHaveText(before, {
+    useInnerText: true,
+  });
+});
+test("library fits a narrow viewport and accepts local files", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator(".simple-entry").first().click();
+  await page.getByRole("button", { name: "图标库", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 780 });
+  const dialog = page.locator(".icon-picker");
+  await expect(dialog).toBeVisible();
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog
+    .locator("input[type=file]")
+    .setInputFiles("src/assets/wecom.png");
+  await expect(page.locator("[data-inline-logo]").first()).toHaveAttribute(
+    "alt",
+    /上传图片/,
+  );
+});

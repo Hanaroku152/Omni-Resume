@@ -1,0 +1,294 @@
+import { test, expect } from "@playwright/test";
+
+test("header stays fixed while the editor resizes, toolbar ordering and typography settings", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "我的简历", exact: true });
+  const before = await toggle.boundingBox();
+  const handle = page.getByRole("separator", {
+    name: "调整编辑区宽度",
+    exact: true,
+  });
+  const initialWidth = await page
+    .locator(".editor-panel")
+    .evaluate((el) => el.getBoundingClientRect().width);
+  await handle.focus();
+  await handle.press("ArrowRight");
+  await handle.press("ArrowRight");
+  expect(
+    await page
+      .locator(".editor-panel")
+      .evaluate((el) => el.getBoundingClientRect().width),
+  ).toBeGreaterThan(initialWidth);
+  expect((await toggle.boundingBox())!.x).toBeCloseTo(before!.x, 1);
+  await expect(page.locator(".editor-hint")).toHaveCount(0);
+  expect(
+    await page
+      .locator(".source-toolbar button[aria-label]")
+      .evaluateAll((els) =>
+        els.slice(0, 9).map((el) => el.getAttribute("aria-label")),
+      ),
+  ).toEqual([
+    "间距与字号",
+    "主题颜色",
+    "正文颜色",
+    "撤销",
+    "重做",
+    "上传证件照",
+    "上传校徽",
+    "自定义 CSS",
+    "正文两端对齐",
+  ]);
+  await page.getByRole("button", { name: "间距与字号", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "间距与字号", exact: true });
+  // The settings panel now includes typography and entry style controls.
+  await expect(dialog.locator(".page-settings > *")).toHaveCount(12);
+  const rows = await dialog
+    .locator(".page-settings > *")
+    .evaluateAll((els) => [
+      ...new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))),
+    ]);
+  expect(rows).toHaveLength(6);
+  await page.screenshot({ path: "../clean-typography.png" });
+  await dialog.getByLabel("简历字体", { exact: true }).selectOption("sans");
+  await expect(page.locator(".resume-paper").first()).toHaveCSS(
+    "font-family",
+    /Noto Sans SC/,
+  );
+  await page.getByRole("button", { name: "关闭窗口", exact: true }).click();
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(page.locator(".resume-paper").first()).toHaveCSS(
+    "font-family",
+    /Noto Serif SC/,
+  );
+  await page.getByRole("button", { name: "重做", exact: true }).click();
+  await expect(page.locator(".resume-paper").first()).toHaveCSS(
+    "font-family",
+    /Noto Sans SC/,
+  );
+  await page.screenshot({ path: "../clean-toolbar.png" });
+});
+
+test("whiteboard creates a clean document while preserving the current resume", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const original = await page.getByLabel("简历名称").inputValue();
+  await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
+  await expect(page.getByLabel("简历名称")).toHaveValue("空白简历");
+  await expect(page.locator(".resume-paper")).toHaveCount(1);
+  await expect(page.locator(".floating-picture")).toHaveCount(0);
+  await expect(page.locator(".resume-paper")).toHaveText("");
+  await expect(page.locator(".mini-blank")).toHaveText("");
+  const row = page.locator("[data-simple]").first();
+  await row.fill("从白板写起");
+  await expect(page.locator(".resume-paper")).toContainText("从白板写起");
+  await page.getByRole("button", { name: "我的简历", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: original }).click();
+  await expect(page.getByLabel("简历名称")).toHaveValue(original);
+  await expect(page.locator(".resume-paper")).toContainText("花绿青");
+});
+
+test("free mode has no footer and all page and export actions remain on the right", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "自由模式", exact: true }).click();
+  await expect(page.locator(".free-canvas-host")).toBeVisible();
+  await expect(
+    page.locator(".free-footer,.free-zoom,.free-empty-selection"),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("自由纸张颜色", { exact: true })).toHaveCount(0);
+  const right = page.locator(".free-right");
+  await expect(
+    right.getByRole("button", { name: /^可编辑备份/ }),
+  ).toBeVisible();
+  await expect(right.getByRole("button", { name: /^本页 PNG/ })).toBeVisible();
+  await right.getByRole("button", { name: "新增自由页", exact: true }).click();
+  await expect(right.getByLabel("当前自由页")).toHaveValue("1");
+  await right.getByLabel("当前自由页").selectOption("0");
+  await expect(page.locator(".free-page-label")).toContainText("第 1 页");
+  await page.screenshot({ path: "../clean-free-sidebar.png" });
+});
+
+test("toolbar steppers, template previews and theme geometry", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const spacing = page
+    .locator(".source-toolbar")
+    .getByLabel("行距", { exact: true });
+  const before = Number(await spacing.inputValue());
+  await page.getByRole("button", { name: "增加行距" }).click();
+  expect(Number(await spacing.inputValue())).toBeCloseTo(before + 0.05);
+  await page.getByRole("button", { name: "减少行距" }).click();
+  expect(Number(await spacing.inputValue())).toBeCloseTo(before);
+  await expect(page.locator(".sample-body")).toHaveCount(6);
+  await expect(page.locator(".mini-blank")).toBeEmpty();
+  await page.evaluate(() => document.fonts.ready);
+  const cropped = await page
+    .locator(".sample-sheet")
+    .evaluateAll(
+      (sheets) =>
+        sheets.filter((el) => el.scrollHeight > el.clientHeight + 1).length,
+    );
+  expect(cropped).toBe(0);
+  for (const width of [1500, 1280, 1100, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const toolbar = page.locator(".source-toolbar");
+    const measure = () =>
+      toolbar.evaluate((el) => [
+        el.clientWidth,
+        el.scrollWidth,
+        el.clientHeight,
+      ]);
+    const [available, content, height] = await measure();
+    expect(content).toBeLessThanOrEqual(available + 1);
+    await page.locator(".theme-toggle").click();
+    expect(await measure()).toEqual([available, content, height]);
+  }
+});
+
+test("segmented controls respect keyboard navigation and motion preferences", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const tabs = page.getByRole("tablist", { name: "模板与内容" });
+  const first = tabs.getByRole("tab", { name: "整套模板" });
+  const last = tabs.getByRole("tab", { name: "拼接内容" });
+  await first.press("ArrowRight");
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.locator(".segment-mark")).toHaveCSS(
+    "animation-name",
+    "segment-slide",
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await last.press("Home");
+  await expect(first).toBeFocused();
+  await expect(tabs.locator(".segment-mark")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await page.locator(".file-wrap > button").click();
+  await expect(page.locator(".file-menu")).toHaveCSS("animation-name", "none");
+});
+
+test("panel navigation keeps drafts local and highlights the current Markdown line", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
+  const source = page.getByLabel("Markdown 简历内容");
+  await source.press("Control+Home");
+  await source.press("ArrowDown");
+  await expect(page.locator(".markdown-numbers [data-current]")).toHaveText(
+    "2",
+  );
+  await page.getByRole("button", { name: "排版助手", exact: true }).click();
+  await page.getByRole("tab", { name: "对话", exact: true }).click();
+  const example = page.locator(".agent-chips button").first();
+  await example.click();
+  const input = page.getByLabel("告诉助手你想怎么排");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue(await example.innerText());
+  await expect(page.locator(".agent-msg")).toHaveCount(0);
+  await page.getByRole("button", { name: "关闭排版助手" }).click();
+  await page.locator(".file-wrap > button").click();
+  await expect(page.getByRole("group", { name: "文件操作" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".file-menu")).toHaveCount(0);
+});
+
+test("template hover is temporary and only a click persists the selection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1500, height: 950 });
+  await page.goto("/");
+  const sheet = page.locator(".resume-paper").first();
+  const choice = page.locator(".style-choice").nth(1);
+  const stored = () =>
+    page.evaluate(() => localStorage.getItem("diyjobresume.docs.v1"));
+  await expect(sheet).toHaveClass(/template-blue/);
+  const before = await stored();
+  await choice.hover();
+  await expect(sheet).toHaveClass(/template-black/);
+  await expect(choice).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveClass(/template-blue/);
+  await page.mouse.move(1, 1);
+  await choice.hover();
+  await expect(sheet).toHaveClass(/template-black/);
+  await page.mouse.move(1, 1);
+  await expect(sheet).toHaveClass(/template-blue/);
+  expect(await stored()).toBe(before);
+  await choice.click();
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(async () => JSON.parse((await stored())!).items[0].doc.template)
+    .toBe("black");
+});
+
+test("zoom feedback follows manual and automatic sizing on narrow screens", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const fit = page.locator(".zoom-value");
+  const slider = page.getByRole("slider", { name: "预览缩放" });
+  await expect(fit).toHaveAttribute("data-auto-fit", "true");
+  const initial = Number(await slider.inputValue());
+  await page.getByRole("button", { name: "放大预览" }).click();
+  await expect(fit).toHaveAttribute("data-auto-fit", "false");
+  await expect(slider).toHaveValue(String(initial + 10));
+  await fit.click();
+  await expect(slider).toHaveValue(String(initial));
+  for (const width of [980, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(fit).toHaveAttribute("data-auto-fit", "true");
+    const positions = await page
+      .locator(".source-toolbar select")
+      .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().top));
+    expect(positions).toHaveLength(2);
+    expect(positions[0]).toBeCloseTo(positions[1], 0);
+    for (const selector of [
+      ".zoom-control",
+      ".source-toolbar",
+      ".paper-workspace",
+    ]) {
+      await expect
+        .poll(() =>
+          page
+            .locator(selector)
+            .evaluate((el) => el.scrollWidth - el.clientWidth),
+        )
+        .toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("document title stays visible across header breakpoints", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const title = page.getByLabel("简历名称", { exact: true });
+  await title.fill("后端工程师 · 校园招聘 · 项目经历补充版");
+  for (const width of [320, 390, 600, 601, 700, 701, 900, 901, 1121, 1500]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect(title).toBeVisible();
+    const fits = await page.locator(".app-header").evaluate((el) => {
+      const [brand, doc, actions] = [
+        ".brand",
+        ".doc-switch",
+        ".header-actions",
+      ].map((s) => el.querySelector(s)!.getBoundingClientRect());
+      return (
+        el.scrollWidth <= el.clientWidth + 1 &&
+        brand.right <= doc.left &&
+        (doc.bottom <= actions.top || doc.right <= actions.left)
+      );
+    });
+    expect(fits, String(width)).toBe(true);
+  }
+});

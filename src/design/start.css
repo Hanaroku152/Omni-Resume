@@ -1,0 +1,194 @@
+@media screen {
+  .studio .contact-popover {
+    background: var(--surface);
+    border-color: var(--fine);
+    color: var(--text);
+  }
+  .studio .contact-popover span {
+    color: var(--muted-ink);
+  }
+  .studio .contact-popover a {
+    color: var(--accent-text);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .starter-hint,
+  .studio .starter-hint button,
+  .studio .doc-menu .start-from-template {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .studio .editor-footer:has(.starter-hint) {
+    padding: 9px 16px 9px 30px;
+  }
+  .starter-hint {
+    justify-content: space-between;
+  }
+  .studio .starter-hint button,
+  .studio .doc-menu .start-from-template {
+    justify-content: center;
+    border: 0;
+    border-radius: 9px;
+    padding: 8px 12px;
+    color: var(--accent-text);
+    background: var(--selected);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .studio .doc-menu .start-from-template {
+    width: 100%;
+    margin-top: 8px;
+  }
+  .studio .starter-hint button:hover,
+  .studio .doc-menu .start-from-template:hover {
+    color: #fff;
+    background: var(--brand-fill);
+  }
+  .start-resume {
+    margin: auto;
+    padding: 0;
+    width: min(690px, 94vw);
+    border-radius: 20px;
+    border: 1px solid var(--fine);
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--popover-shadow);
+    max-height: 92dvh;
+  }
+  .start-resume::backdrop {
+    background: #17141160;
+  }
+  .start-resume form {
+    padding: 20px;
+    display: grid;
+    gap: 18px;
+    font-size: 13px;
+  }
+  .start-resume :is(header, footer, label) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .start-resume h2,
+  .start-resume p {
+    margin: 0;
+  }
+  .start-resume h2 {
+    font-size: 18px;
+  }
+  .start-resume header button {
+    display: grid;
+    place-items: center;
+    border: 0;
+    padding: 7px;
+    border-radius: 50%;
+    background: var(--group);
+    color: var(--text);
+  }
+  .start-resume input {
+    min-width: 0;
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--fine);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .start-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .studio .start-grid button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 9px;
+    padding: 12px 4px 8px;
+    border-radius: 12px;
+    background: var(--bar);
+    border: 1px solid var(--fine);
+    font-size: 12px;
+    color: var(--text);
+  }
+  .studio .start-grid button:hover {
+    background: var(--subtle);
+  }
+  .studio .start-grid button[aria-pressed="true"] {
+    background: var(--selected);
+    border-color: var(--selection-edge);
+    color: var(--accent-text);
+  }
+  .studio .start-grid .sample-sheet {
+    container-type: inline-size;
+    width: 90px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: var(--sheet-ratio) !important;
+    background: white;
+    box-shadow: var(--shadow);
+    padding: 0;
+    text-align: left;
+    margin: 0;
+  }
+  .studio .start-grid .sheet-blank {
+    aspect-ratio: var(--sheet-ratio) !important;
+  }
+  .start-grid button svg {
+    position: absolute;
+    right: 7px;
+    top: 7px;
+    border-radius: 50%;
+    background: var(--brand-fill);
+    color: white;
+    stroke-width: 3;
+    padding: 2px;
+  }
+  .start-resume p {
+    font-size: 12px;
+    color: var(--muted-ink);
+    line-height: 1.5;
+  }
+  .start-resume footer .primary {
+    border-radius: 10px;
+    padding: 10px 18px;
+    border: none;
+    background: var(--brand-fill);
+    color: white;
+    white-space: nowrap;
+  }
+  @media (max-width: 560px) {
+    .start-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .start-resume form {
+      padding: 14px;
+      gap: 12px;
+    }
+    .start-resume footer {
+      position: sticky;
+      bottom: 0;
+      background: var(--panel);
+      padding-block: 10px;
+    }
+    .studio .contact-popover {
+      position: fixed;
+      top: 94px;
+      left: 12px;
+      right: auto;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .start-resume[open] {
+      animation: editor-reveal 170ms var(--ease-out);
+    }
+  }
+}
+@media print {
+  .start-resume,
+  .start-resume::backdrop {
+    display: none !important;
+  }
+}

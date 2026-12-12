@@ -1,0 +1,184 @@
+@media screen {
+  .studio .app-header .brand small {
+    display: none;
+  }
+  .studio .app-header .brand > span {
+    font-family: "Anthropic Serif", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  .studio .app-header .brand {
+    gap: 7px;
+  }
+  .studio .app-header .brand-mark {
+    width: 24px;
+    height: 24px;
+    color: var(--text);
+    flex: none;
+  }
+  .studio .app-header .header-actions button.primary {
+    background: var(--brand-action);
+    border: 0;
+    color: #fff;
+    border-radius: var(--button);
+    gap: 6px;
+    font-weight: 600;
+    padding-block: 0;
+    box-shadow: inset 0 0 0 1px #74260933, inset 0 1.5px 0 #ffffff38, var(--brand-shadow);
+  }
+  .studio .app-header .header-actions button.primary:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    .studio .app-header .header-actions button.primary:hover:enabled {
+      filter: brightness(1.045);
+    }
+  }
+  .studio .app-header .header-actions button.primary:active:enabled {
+    filter: brightness(.94);
+    box-shadow: inset 0 1px 3px #64220852, inset 0 0 0 1px #7625063d;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .studio .app-header .header-actions button.primary {
+      transition: filter var(--motion-color), box-shadow var(--motion-color), scale var(--motion-press) var(--ease-out);
+    }
+    .studio .app-header .header-actions button.primary:active:enabled {
+      scale: .98;
+    }
+  }
+  .studio .app-header .doc-switch {
+    border-color: var(--fine);
+    padding-left: 8px;
+  }
+  .studio .doc-switch .document-name {
+    padding: 0 6px;
+    height: 32px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--text);
+    background: transparent;
+    text-overflow: ellipsis;
+  }
+  .studio .doc-switch .document-name:hover {
+    background: var(--subtle);
+  }
+  .studio .doc-switch .document-name:focus {
+    background: var(--surface);
+    border-color: var(--selection-edge);
+    text-overflow: clip;
+  }
+  .studio .app-header .doc-toggle small {
+    background: var(--group);
+    color: var(--muted-ink);
+    font-variant-numeric: tabular-nums;
+    min-width: 17px;
+    padding: 3px 4px;
+  }
+  .studio .app-header .doc-toggle[aria-expanded="true"] > svg {
+    transform: rotate(180deg);
+  }
+  .studio .editor-panel .editor-footer {
+    color: var(--muted-ink);
+    background: var(--panel);
+    border-color: var(--fine);
+    padding-inline: 30px;
+  }
+  .studio .editor-panel .history-buttons button,
+  .studio .library-panel .library-heading-row .icon-button {
+    color: var(--muted-ink);
+    border-radius: 8px;
+  }
+  .studio .library-panel:not(.agent-side) .library-heading h2 {
+    font-size: 15px;
+  }
+  .studio
+    .library-scroll
+    .template-card.style-choice:not(.active, [data-trial], :hover) {
+    border-color: transparent;
+    background: transparent;
+  }
+  .studio .mobile-nav {
+    background: var(--panel);
+    border-color: var(--fine);
+    gap: 4px;
+    padding: 7px 10px calc(7px + env(safe-area-inset-bottom));
+  }
+  .studio .mobile-nav button {
+    color: var(--muted-ink);
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    white-space: nowrap;
+  }
+  .studio .mobile-nav button.active {
+    color: var(--accent-text);
+    background: var(--selected);
+    font-weight: 600;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .studio .doc-toggle > svg {
+      transition: transform 160ms var(--ease-out);
+    }
+    .studio .mobile-nav button,
+    .studio .doc-switch .document-name {
+      transition:
+        background-color 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
+    }
+  }
+  @media (max-width: 600px) {
+    .studio .app-header {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .studio .app-header .doc-switch {
+      width: min(100%, 235px);
+      padding-left: 0;
+      border-left: none;
+      gap: 0;
+      border-radius: 10px;
+      background: var(--subtle);
+    }
+    .studio .app-header .doc-switch .document-name {
+      display: block;
+      flex: 1;
+      min-width: 0;
+      max-width: none;
+      font-size: 12px;
+      padding-inline: 9px 2px;
+    }
+    .studio .app-header .doc-toggle {
+      width: 32px;
+      justify-content: center;
+    }
+    .studio .app-header .brand-mark {
+      width: 21px;
+      height: 21px;
+    }
+    .studio .app-header .header-actions {
+      grid-column: 1 / -1;
+    }
+  }
+}
+@media screen {
+  .studio .app-header .doc-switch .document-name:not(:hover, :focus) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text);
+  }
+  @media (min-width: 1121px) {
+    .studio .app-header .doc-switch .document-name {
+      width: clamp(156px, 15vw, 240px);
+    }
+  }
+  @media (min-width: 601px) and (max-width: 900px) {
+    .studio .app-header .doc-switch .document-name {
+      display: block;
+      width: clamp(86px, calc(100vw - 525px), 160px);
+    }
+  }
+}

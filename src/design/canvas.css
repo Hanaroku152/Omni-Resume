@@ -1,0 +1,160 @@
+@media screen {
+  .studio .preview-toolbar:has(.quick-actions, .free-toolbar) {
+    background: var(--panel);
+    padding-block: 8px 10px;
+    box-shadow: 0 1px 3px #24180006;
+  }
+  .studio .preview-toolbar:has(.quick-actions, .free-toolbar) .zoom-control {
+    margin-bottom: 9px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--fine);
+  }
+  .studio .preview-toolbar .quick-actions {
+    gap: 2px;
+  }
+  .studio .preview-toolbar .quick-actions > button {
+    border-radius: 8px;
+    font-weight: 500;
+  }
+  .studio .preview-toolbar .quick-actions > button svg {
+    color: var(--muted-ink);
+  }
+  .studio
+    .preview-toolbar
+    .quick-actions
+    > button:is(:hover, [aria-pressed="true"])
+    svg {
+    color: var(--accent-text);
+  }
+  .studio .preview-toolbar .zoom-control button.zoom-value[data-auto-fit] {
+    width: 68px;
+    gap: 5px;
+    border-radius: 8px;
+    background: var(--subtle);
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .studio
+    .preview-toolbar
+    .zoom-control
+    button.zoom-value:is([data-auto-fit="true"], [data-auto-fit]:hover) {
+    color: var(--accent-text);
+    background: var(--selected);
+  }
+  .studio
+    .preview-toolbar:has(.quick-actions, .free-toolbar)
+    .zoom-control
+    input[type="range"] {
+    height: 4px;
+    background: linear-gradient(
+      to right,
+      var(--brand-fill) var(--zoom-fill),
+      var(--group) var(--zoom-fill)
+    );
+  }
+  .studio
+    .preview-toolbar:has(.quick-actions, .free-toolbar)
+    .zoom-control
+    input[type="range"]::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 1px #2714001c,
+      0 2px 4px #27140024;
+  }
+  .studio .preview-panel .paper-workspace {
+    padding-top: 36px;
+    gap: 44px;
+  }
+  .studio
+    :is(.paper-workspace .page-frame, .free-canvas-scroll .free-page-frame) {
+    box-shadow:
+      0 0 0 1px #1b160d0d,
+      0 2px 4px #2418000a,
+      0 9px 26px #24180012;
+  }
+  .studio.is-dark
+    :is(.paper-workspace .page-frame, .free-canvas-scroll .free-page-frame) {
+    box-shadow:
+      0 2px 5px #0002,
+      0 12px 32px #0004;
+  }
+  .studio .paper-workspace .page-frame .resume-paper {
+    box-shadow: none;
+  }
+  .studio :is(.page-frame .page-caption, .free-page-frame .free-page-label) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    top: -26px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 17px;
+    white-space: nowrap;
+    color: var(--muted-ink);
+  }
+  @container (max-width:420px) {
+    .studio .preview-toolbar .zoom-control button.zoom-value[data-auto-fit] {
+      width: 46px;
+    }
+    .zoom-value[data-auto-fit] svg {
+      display: none;
+    }
+    .studio
+      .preview-toolbar:has(.quick-actions, .free-toolbar)
+      .zoom-control
+      input[type="range"] {
+      min-width: 36px;
+      max-width: 20%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .studio .zoom-value[data-auto-fit] {
+      transition:
+        background-color 150ms ease,
+        color 150ms ease;
+    }
+    .studio .zoom-value[data-auto-fit] svg {
+      transition: transform 150ms ease;
+    }
+    .studio .zoom-value[data-auto-fit]:hover svg {
+      transform: scaleX(1.14);
+    }
+  }
+}
+@media screen {
+  @container (max-width: 410px) {
+    .studio .preview-toolbar .source-toolbar .toolbar-extras {
+      display: contents;
+    }
+    .studio .preview-toolbar .source-toolbar {
+      column-gap: 4px;
+    }
+    .studio .preview-toolbar .source-toolbar .step-field {
+      flex: 1 0 28%;
+    }
+    .studio .preview-toolbar .source-toolbar .step-field .number-label {
+      flex: 1;
+      justify-content: space-between;
+    }
+    .studio .preview-toolbar .source-toolbar .toolbar-extras > .select-shell,
+    .studio .preview-toolbar .source-toolbar .paper-mode {
+      flex: 1 0 45%;
+    }
+    .studio .preview-toolbar .source-toolbar .paper-mode .select-shell,
+    .studio .preview-toolbar .source-toolbar .select-shell select {
+      width: 100%;
+    }
+    .studio .preview-toolbar .source-toolbar .select-shell select {
+      padding-left: 10px;
+      font-size: 12px;
+      max-width: none;
+    }
+  }
+}
+@media screen {
+  @container (max-width: 460px) {
+    .source-toolbar .toolbar-media [data-hint]::after {
+      right: 0;
+      left: auto;
+    }
+  }
+}

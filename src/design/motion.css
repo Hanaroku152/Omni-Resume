@@ -1,0 +1,78 @@
+@media screen {
+  .studio .segments {
+    position: relative;
+    isolation: isolate;
+  }
+  .studio .segments button[role="tab"][aria-selected] {
+    position: relative;
+    --control-bg: transparent;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    transition: color var(--motion-color);
+  }
+  .segments .segment-mark {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: var(--shadow);
+    background: var(--surface);
+    transform-origin: left center;
+  }
+  .studio .segments button[aria-selected="false"]:hover {
+    color: var(--text);
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .segments .segment-mark.from-neighbour {
+    animation: segment-slide var(--motion-panel) var(--ease-out);
+  }
+  .studio
+    :is(.file-menu, .doc-menu, .contact-popover, .block-menu, .columns-menu) {
+    animation: editor-reveal var(--motion-color) var(--ease-out);
+  }
+  .studio .modal-backdrop .modal {
+    animation: editor-reveal var(--motion-panel) var(--ease-out);
+  }
+  .studio .template-card.active .template-name svg {
+    animation: template-check var(--motion-panel) var(--ease-out);
+  }
+  @keyframes segment-slide {
+    from {
+      transform: translateX(var(--shift)) scaleX(var(--stretch));
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes editor-reveal {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+  @keyframes template-check {
+    from {
+      opacity: 0;
+      scale: 0.76;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  .studio
+    :is(.segments, .modal, .block-menu, .selection-tools, .mobile-nav)
+    :is(button, input, select) {
+    transition: none;
+  }
+}
