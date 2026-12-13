@@ -12,7 +12,7 @@ import { PAGE } from "./flow";
 import type { ExportIssue } from "./productTools";
 
 export function ExportReview({
-  issues,
+  issues, onReview,
   onClose,
   onLocate,
   onContinue,
@@ -23,7 +23,7 @@ export function ExportReview({
   name,
   long,
 }: {
-  issues: ExportIssue[];
+  issues: ExportIssue[]; onReview?:()=>void;
   onClose: () => void;
   onLocate: (issue: ExportIssue) => void;
   onContinue: () => void;
@@ -164,6 +164,7 @@ export function ExportReview({
                 ))}
               </ul>
             )}
+            {onReview && <button className="export-eval" onClick={onReview}>✦ 投递前，要不要让我帮你看看？ 简历评测 →</button>}
             <h3>保存为 PDF</h3>
             <p>
               在打印窗口中选择「另存为 PDF」，缩放设为
@@ -172,7 +173,7 @@ export function ExportReview({
             {size !== "A4" && (
               <p>请核对打印窗口中的纸张尺寸，避免分页或裁切。</p>
             )}
-            <small>检查仅在本机进行。最终分页以浏览器打印预览为准。</small>
+            <small>最终分页以浏览器打印预览为准。</small>
           </aside>
         </div>
         <footer>
