@@ -86,10 +86,9 @@ export function abilityScale(f: Facts) {
     });
     const peak = Math.max(0, ...cases);
     if (!peak) return 0;
-    const sustained =
-      lines.filter((l) => l.entry != null && pct(l) >= 80).length >= 2;
+    // One well-evidenced project can reach the same ceiling as a portfolio.
     const limit = peak >= 30 ? 50 : 20;
-    return Math.min(limit, peak + (sustained ? 5 : 0));
+    return Math.min(limit, peak);
   }
   return (label: string, base: number, lines: Evidence[]) => {
     let lift = 0;
