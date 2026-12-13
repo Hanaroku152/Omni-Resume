@@ -163,4 +163,5 @@ test-results/
 /release/
 /eval-reports/runs/
 /eval-reports/latest.json
+/eval-reports/baseline.json
 /eval-reports/*.tmp
