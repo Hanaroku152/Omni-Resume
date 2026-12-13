@@ -1,3 +1,4 @@
+import { hasPlaceholder } from "./placeholders";
 import { PAGE, defaultSettings } from "./flow";
 import type { Resume, Settings } from "./flow";
 
@@ -73,6 +74,7 @@ export function activeDensity(settings: Settings): Density | "custom" {
 }
 
 export interface ExportIssue {
+  placeholderLines?: number;
   message: string;
   lineId?: string;
   page?: number;
@@ -85,10 +87,11 @@ export function checkContent(
   const issues: ExportIssue[] = [];
   if (!doc.lines.some((l) => l.kind !== "blank" && l.text.trim()))
     issues.push({ message: "简历正文为空，请先填写内容。" });
-  const placeholders = doc.lines.filter((l) => /\[填写[^\]]*\]/.test(l.text));
+  const placeholders = doc.lines.filter(l => hasPlaceholder(l.text));
   if (placeholders.length)
     issues.push({
-      message: `还有 ${placeholders.length} 处内容保留“填写…”提示，请替换为自己的经历。`,
+      placeholderLines: placeholders.length,
+      message: `${placeholders.length} 行含示例信息或填写提示，请在投递前替换。`,
       lineId: placeholders[0].id,
     });
   for (const p of doc.pictures) {
