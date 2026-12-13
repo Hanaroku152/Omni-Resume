@@ -8,6 +8,8 @@ type Props = {
   busy: boolean;
   summary: string;
   error: string;
+  stale: boolean;
+  onMinimize: () => void;
   onStop: () => void;
   onRetry: () => void;
   onBack: () => void;
@@ -20,6 +22,8 @@ export function ReviewProgress({
   busy,
   summary,
   error,
+  onMinimize,
+  stale,
   onStop,
   onRetry,
   onBack,
@@ -33,14 +37,16 @@ export function ReviewProgress({
   const completed = tasks.filter(
     (t) => t.state === "完成" || t.state === "复用",
   ).length;
-  const percent = done ? 100 : Math.round((100 * completed) / total);
+  const percent = done
+    ? 100
+    : Math.min(100, Math.round((100 * completed) / Math.max(1, total)));
   const active = tasks.find((t) => t.state === "执行中");
   const label =
     active?.id === "JD"
       ? "正在阅读岗位要求"
       : active?.id === "synthesis"
         ? "正在整理报告"
-        : active?.id === "M3"
+        : active?.id.startsWith("P:") ? active.title : active?.id === "M3"
           ? "正在检查版面与可读性"
           : active?.id === "M5"
             ? "正在比对岗位要求"
@@ -49,7 +55,7 @@ export function ReviewProgress({
               : "正在审阅简历";
   const focus = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    focus.current?.focus();
+    if (focus.current?.closest("dialog[open]")) focus.current.focus();
   }, [busy]);
   return (
     <section
@@ -158,14 +164,19 @@ export function ReviewProgress({
         >
           <div style={{ width: percent + "%" }} />
         </div>
-        {(!busy || percent > 0) && <b>{percent}%</b>}
       </div>
+      {busy && total > 1 && (
+        <p>
+          已完成 {completed} / {total} 组审阅
+        </p>
+      )}
+      {stale && <p role="status">简历已更新，本次报告对应评测开始时的版本。</p>}
       {!busy && (
         <p>
           {partial
             ? failed.every((t) => t.id === "M3")
               ? "视觉审阅未完成，已用本地排版检查。可查看报告或重试。"
-              : failed.find((t) => t.reason)?.reason ||
+              : failed.every(t=>t.id.startsWith("P:") || t.id==="M3") ? "部分批注未完成，评分已保留。可查看报告或重试。" : failed.find((t) => t.reason)?.reason ||
                 "可重试或先查看不含总分的报告。"
             : summary}
         </p>
@@ -173,7 +184,12 @@ export function ReviewProgress({
       {error && <p role="alert">{error}</p>}
       <div className="oe-progress-actions">
         {busy ? (
-          <button onClick={onStop}>停止请求</button>
+          <>
+            <button onClick={onStop}>停止请求</button>
+            <button className="oe-background" onClick={onMinimize}>
+              后台运行
+            </button>
+          </>
         ) : (
           <>
             <button onClick={onBack}>返回设置</button>
