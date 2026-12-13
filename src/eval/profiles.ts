@@ -37,7 +37,7 @@ export const stages: Record<string, { hint: string; focus: RegExp }> = {
     focus: /实现|搭建|设计|验证|测试/,
   },
   日常实习: {
-    hint: "说明接手任务后如何实现、联调和验证。",
+    hint: "结合具体任务说明个人实现和验证过程，不预设团队分工。",
     focus: /实现|联调|开发|交付|回归/,
   },
   暑期实习: {
@@ -96,7 +96,7 @@ export const vocabulary: Record<string, RegExp> = {
   数据质量: /清洗|校验|去重|缺失值/,
 };
 export const policy = {
-  version: "9.7",
+  version: "9.11",
   longLine: 120,
   bodyPt: 8.5,
   minLineRatio: 1.2,
@@ -310,8 +310,6 @@ export function inferTarget(lines: string[], documentName = ""): Target {
         ? "社招"
         : /暑期|转正实习/.test(intent)
           ? "暑期实习"
-          : /首次实习/.test(intent)
-            ? "首次实习"
-            : "日常实习";
+          : "日常实习";
   return { roles, stage, needs: [] };
 }
