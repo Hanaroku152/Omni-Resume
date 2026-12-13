@@ -1,4 +1,4 @@
-import { pointRole } from "./structure";
+import { pointRole, contradictsBaseline, unsupportedDivision } from "./structure";
 import { observing, beginCall } from "./loop";
 import { placeholder, tonePrompt } from "./tone";
 import { quickReview, groups } from "./skills";
@@ -49,7 +49,8 @@ export type Packet = Omit<Prepared, "entries"> & {
 };
 export function verify(packet: Packet, raw: unknown): Comment[] {
   if (!Array.isArray(raw)) throw Error("模型结果格式异常");
-  return packet.entries.map(({ entry, points }) => {
+  return packet.entries.map((item) => {
+    const {entry, points} = item;
     const rows = raw.filter((x) => x?.entry === entry);
     const row = rows[0];
     if (
@@ -62,7 +63,9 @@ export function verify(packet: Packet, raw: unknown): Comment[] {
       typeof row.note !== "string" ||
       !row.note.trim() ||
       placeholder(row.note) ||
-      row.note.length > 400
+      row.note.length > 400 ||
+      (item.kind === "项目" && unsupportedDivision(row.note, [item])) ||
+      contradictsBaseline(row.note, points.find(p => p.includes(row.quote)) ?? "")
     )
       return {
         entry,
