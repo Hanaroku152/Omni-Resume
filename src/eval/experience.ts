@@ -184,16 +184,13 @@ export function workScore(records: WorkRecord[], stage: string) {
         : stage === "社招" && allInterns
           ? 20
           : 0;
-  const additional = rest.reduce(
-    (sum, w, i) =>
-      sum +
-      Math.round(
-        (i ? 15 : 21) *
-          (w.merit / 100) *
-          (strong(w) ? 1 : w.relevant ? 0.38 : 0),
-      ),
-    0,
-  );
+  const additional = rest.reduce((sum, w, i) => {
+    if (!w.relevant) return sum;
+    // Avoid a cliff just below the strong-work threshold.
+    const evidence = Math.min(1, w.match / 14, w.quality / 30, w.merit / 75);
+    const factor = 0.38 + 0.62 * evidence ** 2;
+    return sum + Math.round((i ? 15 : 21) * (w.merit / 100) * factor);
+  }, 0);
   const peak =
     (excellent(best) ? 10 : strong(best) && best.depth >= 10 ? 5 : 0) +
     (excellent(best) && best.merit === 100 && /暑期|转正导向/.test(best.type)
