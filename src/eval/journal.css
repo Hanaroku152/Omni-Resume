@@ -1389,7 +1389,7 @@ li::marker {
       transform 0.28s cubic-bezier(0.22, 0.8, 0.24, 1),
       opacity 0.18s;
   }
-  .axisHalo.tracking { transition: none; }
+  .axisHalo.tracking, .timeDragging .axisHalo { transition: none; }
   .radarData circle {
     transition:
       r 0.2s,
@@ -1736,17 +1736,36 @@ main .questions li strong.keyPhrase {
   }
 }
 
-.goalLegend {display:flex;justify-content:center;gap:22px;font-size:14px;color:#526986}
-.goalLegend span::before {content:"";display:inline-block;width:26px;border-top:2px solid #1d304c;margin:0 8px 4px 0}
-.goalLegend span+span::before {border-top:2px dashed #367995}
-.scoreHero .nextStep {margin-top:22px;padding:16px 0 0;border-top:1px solid #d9e1e9;overflow-wrap:anywhere}
+.timePanel {max-width:390px;margin:8px auto 0;text-align:center;color:#526986;font-size:14px}
+.timeSummary {display:flex;align-items:center;justify-content:center;gap:12px;font-variant-numeric:tabular-nums}
+.timeSummary b {font-size:20px;color:#1d304c}
+.timeSummary span:last-child,.timeLabels button[aria-pressed=true] {font-weight:700;color:var(--phase)}
+.timeBar {margin:0 calc(12.5% - 12px);position:relative;display:flex;align-items:center;height:42px}
+.timeBar::before {content:"";position:absolute;inset:calc(50% - 6px) 12px;border-radius:12px;background:radial-gradient(circle at 33.333% 50%,#fff 2px,transparent 2.5px),radial-gradient(circle at 66.667% 50%,#fff 2px,transparent 2.5px),linear-gradient(90deg,var(--phase) var(--progress),#dce4eb var(--progress))}
+.timeBar input {position:relative;appearance:none;background:transparent;width:100%;height:40px;margin:0;cursor:pointer;touch-action:pan-y}
+.timeBar input::-webkit-slider-thumb {appearance:none;width:24px;height:24px;background:white;border:3px solid var(--phase);border-radius:50%;box-shadow:0 2px 6px #182f4933}
+.timeBar input::-moz-range-thumb {width:18px;height:18px;background:white;border:3px solid var(--phase);border-radius:50%}
+.timeLabels {display:grid;grid-template-columns:repeat(4,1fr)}
+.timeLabels button {font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:4px 0 10px}
+.scoreHero .nextStep .basisLabel {display:block;margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:14px;font-weight:700;line-height:1.5;color:#526986}
+.scoreHero .nextStep + .scoreReason{margin:0}
+.scoreHero .dimensionPage:has(> .nextStep) > h3{margin-bottom:0}
+.scoreHero .nextStep + .scoreReason .readingPoint:first-child{margin-top:6px;padding-top:0}
+.scoreHero .visualVerdict.flagged strong{color:#925907}
+.scoreHero .nextStep > strong span{white-space:nowrap}
+@media(max-width:510px){.scoreHero .nextStep > strong{flex-wrap:wrap;row-gap:4px}.scoreHero .nextStep > strong span{font-size:13px}}
+.gradeLine b[data-gain]:not([data-gain=""])::after {content:attr(data-gain);position:absolute;font-size:clamp(10px,2.4cqw,13px);margin-left:3px;color:#247e78}
+@media(prefers-reduced-motion:no-preference){.scoreTrack i {transition:width .32s ease-out}}
+.scoreHero .nextStep > strong::before {content:"";width:19px;border-top:2px dashed var(--phase);margin-right:8px}
+.scoreHero .nextStep > strong span {margin-left:auto}
+.scoreHero .nextStep {margin:0;padding:16px 0 0;border:0;overflow-wrap:anywhere}
 .scoreHero .nextStep > strong {display:flex;align-items:center;justify-content:space-between;font-size:17px;color:#1d304c;margin-bottom:12px}
 .nextStep > strong span {color:#286780;font-variant-numeric:tabular-nums;font-size:15px}
 .nextStep > b {font-size:15px;background:linear-gradient(transparent 73%,#ffe6a0 73%)}
 .scoreHero .nextStep p {margin:9px 0;color:#455f7d;line-height:1.75;font-size:16px}
 .bonusSummary h3 small {display:block;color:#536885;font-size:13px;line-height:1.65;font-weight:400;margin-top:12px}
 
-.measurements summary {cursor:pointer;font-size:14px;color:#526986;padding-block:10px}
+.scoreHero .measurements{margin-top:16px}.scoreHero .measurements .visualVerdict:last-child{padding-bottom:0}
 
 .scoreScene .scoreGauge.overBase .center b {color:#ffcf62}
 .scoreScene .scoreGauge.decimalScore .center b {font-size:11.5cqw; font-variant-numeric:tabular-nums}
@@ -1755,3 +1774,10 @@ main .questions li strong.keyPhrase {
 .scoreParts {position:absolute;top:100%;width:100%;display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;color:#455f7d;font-size:clamp(12px,3.2cqw,16px);font-variant-numeric:tabular-nums}
 .scoreParts span:nth-child(2) {color:#905800;font-weight:600}
 .scoreParts span:nth-child(3) {width:100%;text-align:center}
+
+.coverAdvice {margin-top:18px;padding:3px 0 3px 15px;border-left:3px solid #eab540;font-size:16px;color:#455f7d;line-height:1.75;overflow-wrap:anywhere}
+.coverAdvice strong {color:#1d304c;margin-right:10px}
+.brief h2 {overflow-wrap:anywhere}
+.timePanel {box-sizing:border-box}
+
+.firstEdits{margin:22px 0 36px;min-width:0}.firstEdits h3{font-size:18px;margin:0 0 10px}.firstEdits button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;width:100%;border:0;border-top:1px solid #dae1e8;background:transparent;padding:13px 0;text-align:left;color:inherit;line-height:1.6;overflow-wrap:anywhere}.firstEdits b{color:#996009}.firstEdits small{color:#415b7a;white-space:nowrap}.firstEdits button:hover span{text-decoration:underline}@media(max-width:560px){.firstEdits button{gap:8px;font-size:14px}.firstEdits small{font-size:12px}}

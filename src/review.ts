@@ -27,6 +27,7 @@ export type ReviewData = {
   sectionLengths: number[];
   entries: Entry[];
   evaluation?: Evaluation & {
+    localLayout?: boolean;
     readings?: import("./eval/synthesis").Synthesis["dimensions"];
     narrative?: import("./eval/synthesis").Narrative;
     diff: ReturnType<typeof compare>;

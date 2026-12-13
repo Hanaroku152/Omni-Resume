@@ -31,6 +31,7 @@ export type Sheet = {
   regions: Region[];
 };
 export type Note = {
+  edit?: {original:string;draft?:string;action:string;order:number};
   title: string;
   review?: string;
   targets?: EvidenceMark[];

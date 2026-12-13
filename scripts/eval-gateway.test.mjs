@@ -68,3 +68,62 @@ it("requires a distinct gateway credential, validates destination and discards f
     app.closeAllConnections();
   }
 });
+
+it("DeepSeek Flash uses high thinking, forwards only the answer, and refuses images", async () => {
+  const origin = "https://demo.invalid",
+    token = "test_access_012345678901234";
+  let body;
+  const app = gateway(
+    {
+      EVAL_ORIGIN: origin,
+      EVAL_ACCESS_TOKEN: token,
+      EVAL_PROVIDER_KEY: "test-only",
+      EVAL_BASE_URL: "https://api.deepseek.com/v1",
+      EVAL_MODELS: "deepseek-flash",
+    },
+    async (_, options) => {
+      body = JSON.parse(options.body);
+      return Response.json({
+        choices: [
+          { message: { content: "{}", reasoning_content: "private-test" } },
+        ],
+      });
+    },
+  );
+  app.listen(0, "127.0.0.1");
+  await once(app, "listening");
+  try {
+    const ask = (content) =>
+      fetch("http://127.0.0.1:" + app.address().port + "/v1/chat/completions", {
+        method: "POST",
+        headers: { Origin: origin, Authorization: "Bearer " + token },
+        body: JSON.stringify({
+          model: "deepseek-flash",
+          messages: [
+            { role: "system", content: "JSON" },
+            { role: "user", content },
+          ],
+        }),
+      });
+    const answer = await (await ask("test")).json();
+    expect(answer.choices[0].message).toEqual({ content: "{}" });
+    expect(body).toMatchObject({
+      thinking: { type: "enabled" },
+      reasoning_effort: "high",
+      max_tokens: 16384,
+    });
+    expect(
+      (
+        await ask([
+          {
+            type: "image_url",
+            image_url: { url: "data:image/png;base64,AAAA" },
+          },
+        ])
+      ).status,
+    ).toBe(400);
+  } finally {
+    app.close();
+    app.closeAllConnections();
+  }
+});

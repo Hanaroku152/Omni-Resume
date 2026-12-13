@@ -18,9 +18,13 @@ export function localEval(): Plugin {
       )
         return;
       const token = randomBytes(32).toString("hex");
-      let local: ReturnType<typeof gateway> | undefined;
+      const gateways = new Map<string, ReturnType<typeof gateway>>();
       server.middlewares.use((req, res, next) => {
-        if (req.url !== "/__local_eval/v1/chat/completions") return next();
+        const text =
+          req.url === "/__local_text/v1/chat/completions" &&
+          server.config.env.VITE_LOCAL_DEEPSEEK === "true";
+        if (!text && req.url !== "/__local_eval/v1/chat/completions")
+          return next();
         const addr = server.httpServer?.address();
         const host =
           addr && typeof addr !== "string" ? "127.0.0.1:" + addr.port : "";
@@ -35,6 +39,8 @@ export function localEval(): Plugin {
           res.writeHead(403).end();
           return;
         }
+        const model = text ? "deepseek-flash" : "MiniMax-M4";
+        let local = gateways.get(model);
         if (!local) {
           try {
             const secret = execFileSync(
@@ -60,7 +66,7 @@ export function localEval(): Plugin {
                   LOCALAPPDATA: process.env.LOCALAPPDATA,
                   OMNI_SECRET_FILE: resolve(
                     server.config.root,
-                    "../.omni-minimax.dpapi",
+                    text ? "../.omni-deepseek.dpapi" : "../.omni-minimax.dpapi",
                   ),
                 },
               },
@@ -69,9 +75,12 @@ export function localEval(): Plugin {
               EVAL_ORIGIN: "http://" + host,
               EVAL_ACCESS_TOKEN: token,
               EVAL_PROVIDER_KEY: secret,
-              EVAL_MODELS: "MiniMax-M4",
-              EVAL_BASE_URL: "https://api.minimax.cn/v1",
+              EVAL_MODELS: model,
+              EVAL_BASE_URL: text
+                ? "https://api.deepseek.com/v1"
+                : "https://api.minimax.cn/v1",
             });
+            gateways.set(model, local);
           } catch {
             res.writeHead(503).end();
             return;

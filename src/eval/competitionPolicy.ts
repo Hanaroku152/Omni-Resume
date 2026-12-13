@@ -6,14 +6,14 @@ export function roleFamily(role: string) {
   if (/agent|大模型应用/i.test(role)) return "agent";
   return "engineering";
 }
-// Work, projects, technical depth, education, research, fit, writing, layout.
+// Work, projects, education, research, fit, writing, layout.
 const stageWeights: Record<string, number[]> = {
-  首次实习: [0, 40, 20, 10, 0, 15, 10, 5],
-  日常实习: [15, 30, 15, 10, 0, 15, 10, 5],
-  暑期实习: [25, 25, 15, 10, 0, 10, 10, 5],
-  应届校招: [30, 20, 15, 10, 0, 10, 10, 5],
-  社招: [45, 10, 15, 5, 0, 10, 10, 5],
-  转岗: [20, 25, 15, 5, 0, 20, 10, 5],
+  首次实习: [0, 60, 10, 0, 15, 10, 5],
+  日常实习: [20, 40, 10, 0, 15, 10, 5],
+  暑期实习: [33, 32, 10, 0, 10, 10, 5],
+  应届校招: [39, 26, 10, 0, 10, 10, 5],
+  社招: [57, 13, 5, 0, 10, 10, 5],
+  转岗: [27, 33, 5, 0, 20, 10, 5],
 };
 export function weightsFor(t: Target) {
   const weights = [...(stageWeights[t.stage] ?? stageWeights.日常实习)];
@@ -30,7 +30,7 @@ export function weightsFor(t: Target) {
     const fromWork = Math.round((research * weights[0]) / pool);
     weights[0] -= fromWork;
     weights[1] -= research - fromWork;
-    weights[4] = research;
+    weights[3] = research;
   }
   return weights;
 }

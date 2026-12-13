@@ -8,7 +8,7 @@ export const rubric = [
     question: "读者能否看出你为谁解决了什么问题？",
   },
   {
-    label: "专业深度",
+    label: "方案取舍",
     weight: 20,
     ids: ["B3", "B4", "M1"],
     question: "为什么用这个方案，它处理了什么约束？",

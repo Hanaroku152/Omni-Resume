@@ -15,6 +15,7 @@ if (report.score) {
     [ev.target.stage, roles, ev.target.tone || "经典"].join(" · "),
   );
   renderCover(intro, metaLine, ev);
+  if(ev.localLayout) add(metaLine,"small","排版含本地检查，视觉审阅未覆盖全部页面");
 
   const heading = document.querySelector("#overview h1");
   heading.innerHTML = "简历<span>评测</span>报告";
@@ -104,10 +105,11 @@ if (report.score) {
         : "本地试算 / 112",
   );
   add(hero, "h2", "竞争力分析").dataset.section = "02";
+  const segments = [];
   const splitScore = add(hero, "div", "", "splitScore");
   for (const [name, items] of [
-    ["履历竞争力", groups.slice(0, 5)],
-    ["简历呈现", groups.slice(5)],
+    ["履历竞争力", groups.slice(0, 4)],
+    ["简历呈现", groups.slice(4)],
   ]) {
     if (!items.some((d) => d.weight)) continue;
     const segment = add(splitScore, "div");
@@ -115,9 +117,11 @@ if (report.score) {
       Math.round(items.reduce((s, g) => s + g.earned, 0) * 10) / 10;
     const max = Math.round(items.reduce((s, g) => s + g.weight, 0) * 10) / 10;
     add(segment, "strong", name);
-    add(segment, "b", earned + " / " + max);
+    const label = add(segment, "b", earned + " / " + max);
     const track = add(segment, "div", "", "scoreTrack");
-    add(track, "i").style.width = (max ? (100 * earned) / max : 0) + "%";
+    const bar = add(track, "i");
+    bar.style.width = (100 * earned) / max + "%";
+    segments.push({label,bar,max,indices:items.map(g=>groups.indexOf(g))});
   }
   if (total == null)
     add(splitScore, "p", "审阅尚未完成或可用信息不足，暂不显示总分。");
@@ -150,8 +154,12 @@ if (report.score) {
   const radar = add(hero, "div", "", "radar");
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  const targets = dimensions.map(d => d.plan?.target ?? d.score);
-  const showGoal = dimensions.length >= 3 && dimensions.some((d,i) => targets[i] > d.score);
+  const horizons = ["当前", "当天", "数周", "数月"];
+  const colors = ["#203958","#4877a6","#247e78","#a76c0d"];
+  const series = horizons.map((_,i)=>dimensions.map(d=>d.plan?.stages[i-1]?.target ?? d.score));
+  const targets = series[3];
+  const showGoal = total != null && dimensions.some(d=>d.plan);
+  let phase = 0;
   const peak = Math.max(100, ...targets);
   const pad = Math.ceil((peak - 100) * 0.96);
   svg.setAttribute(
@@ -192,17 +200,11 @@ if (report.score) {
     row.style.top =
       50 - (100 * Math.cos(angle) * (141 + pad)) / (364 + 2 * pad) + "%";
   });
-  if (showGoal) {
-    draw("polygon", {
-      points: targets.map((n,i) => xy(i,n*.96).join(",")).join(" "),
-      class: "goalOutline", fill: "none", stroke: "#367995",
-      "stroke-width": 1.45, "stroke-dasharray": "4 3",
-      "stroke-linejoin": "round", "pointer-events": "none",
-    });
-    const legend = add(radar,"div","","goalLegend");
-    add(legend,"span","当前表现");
-    add(legend,"span","完成后预估");
-  }
+  const reference = dimensions.length >= 3 && draw("polygon", {
+    points: pts.map(p=>p.join(",")).join(" "), fill:"none", stroke:"#8096ad",
+    "stroke-dasharray":"4 3", "stroke-width":1.25, "pointer-events":"none",
+    class:"goalOutline", visibility:"hidden"
+  });
   const plotGroup = draw("g", { class: "radarData" });
   const outline = pts;
   if (outline.length >= 3) {
@@ -235,7 +237,7 @@ if (report.score) {
 
   pts.forEach(([cx, cy], i) => {
     if (dimensions[i].score != null) {
-      const dotColor = dimensions[i].score > 100 ? "#df9d1c" : "#223752";
+      const dotColor = () => series[phase][i] > 100 ? "#df9d1c" : colors[phase];
       const point = draw("circle", {
         cx,
         cy,
@@ -246,7 +248,7 @@ if (report.score) {
             : dimensions[i].score >= 120
               ? "peak"
               : "",
-        fill: dotColor,
+        fill: dotColor(),
         stroke: "white",
       });
       const title = document.createElementNS(ns, "title");
@@ -257,7 +259,7 @@ if (report.score) {
       function light(on) {
         row.classList.toggle("lit", on);
         point.setAttribute("r", on ? 7 : 4);
-        point.setAttribute("fill", on ? "#edb53e" : dotColor);
+        point.setAttribute("fill", on ? "#edb53e" : dotColor());
       }
       for (const el of [row, point]) {
         el.onmouseenter = el.onfocus = () => light(true);
@@ -277,9 +279,9 @@ if (report.score) {
   let lastIndex;
   const insight = add(hero, "div", "", "insight");
   insight.setAttribute("aria-live", "polite");
-  function selectDimension(index) {
+  function selectDimension(index, refresh = false) {
     const d = dimensions[index];
-    if (index === lastIndex) return;
+    if (!refresh && index === lastIndex) return;
     halo.style.opacity = d.score == null ? "0" : "1";
     const [x, y] = pts[index];
     halo.style.transform = "translate(" + x + "px," + y + "px)";
@@ -292,26 +294,36 @@ if (report.score) {
     insight.replaceChildren();
     const content = add(insight, "div", "", "dimensionPage");
     renderCompetition(content, d);
-    const badge = add(
-      content.querySelector("h3"),
-      "span",
-      d.score + "",
-      "currentValue",
-    );
-    if (d.score > 100) badge.classList.add("highValue");
-    add(badge, "small", " / 150");
+    const score = series[phase][index];
+    const badge = add(content.querySelector("h3"),"span",score,"currentValue");
+    if (score > 100) badge.classList.add("highValue");
+    add(badge,"small"," / 150");
     const kind = ({实习与工作:"工作实践",项目质量:"项目",方向覆盖:"岗位匹配"})[d.label] || d.label;
     const suggestion = ev.readings?.find(r=>r.kind===kind)?.recommendation;
-    if (d.plan || suggestion) {
+    if (phase) {
       const next = add(content,"section","","nextStep");
-      const title = add(next,"strong","下一步");
-      if (d.plan?.target > d.score)
-        add(title,"span",d.score + " → 预计 " + d.plan.target);
-      if (d.plan) {
-        add(next,"b",d.plan.title);
-        for(const step of d.plan.steps) add(next,"p",step);
+      content.querySelector("h3").after(next);
+      next.style.setProperty("--phase",colors[phase]);
+      const heading = add(next,"strong",phase===1?"当天调整后":horizons[phase]+"后预估");
+      add(heading,"span",score > d.score ? "当前 "+d.score+" → "+score+"（累计 +"+(score-d.score)+"）" : "维持 "+score+" 分");
+      const action = d.plan?.stages[phase-1];
+      if (action?.steps.length) {
+        add(next,"b",action.title);
+        for (const text of action.steps) add(next,"p",text);
+      } else {
+        const later = d.plan?.stages.findIndex((p,i)=>i>=phase && p.target>score);
+        const previous=d.plan?.stages.slice(0,phase-1).findLast(p=>p.steps.length);
+        const reason = score > d.score ? (d.label==="视觉排版"?"完成当天的排版调整后，预计分数保持不变。增删经历时，留意正文大小和分页。":previous ? "完成「"+previous.title+"」后，预计本阶段保持这一水平。" : "前期调整的效果延续到本阶段。")
+          : d.label==="教育背景" ? "仅按已列出的教育经历评估，未假设获得新学位。"
+          : d.label==="实习与工作" ? "这一项需要真实岗位中的相关交付，修改措辞或完成个人项目不会直接加分。"
+          : later>=0 ? "需要完成"+horizons[later+1]+"阶段的「"+d.plan.stages[later].title+"」后再评估。"
+          : "现有材料不足以预估这一阶段的额外提升。";
+        add(next,"p",reason);
       }
-      if (suggestion && !d.plan) add(next,"p",suggestion);
+      const basis=add(next,"small",d.label==="视觉排版"?"当前简历 · 排版实测":"当前简历 · 评分依据");
+      basis.className="basisLabel";
+    } else if (suggestion && kind !== "教育背景") {
+      add(add(content,"section","","nextStep"),"p",suggestion);
     }
     emphasizeReport(content);
     if (dir && !reduce && content.animate) {
@@ -339,45 +351,122 @@ if (report.score) {
     const head = bonus.querySelector("h3");
     add(head, "b", extra.score + " / 50");
     add(head, "span", "综合加分 +" + extra.earned);
-    const detail = add(head,"small","基础分 " + report.score.core + "，综合评分 " + total + "。");
+    const detail = add(head,"small","当前基础分 " + report.score.core + "，综合评分 " + total + "。");
 
     if (report.score.raw > total) detail.append("存在阻断项，综合评分上限为 65。");
   }
-  if (peak > 100 && !reduce && "IntersectionObserver" in window) {
-    halo.classList.add("tracking");
-    const shapes = plotGroup.querySelectorAll("polygon");
-    const dots = plotGroup.querySelectorAll("circle");
-    function expand(fraction) {
-      const path = dimensions
-        .map((d, i) => {
-          const pos = xy(
-            i,
-            0.96 * (d.score - Math.max(0, d.score - 100) * (1 - fraction)),
-          );
-          dots[i].setAttribute("cx", pos[0]);
-          dots[i].setAttribute("cy", pos[1]);
-          if (i === lastIndex)
-            halo.style.transform =
-              "translate(" + pos[0] + "px," + pos[1] + "px)";
-          return pos.join(",");
-        })
-        .join(" ");
-      shapes.forEach((el) => el.setAttribute("points", path));
-    }
-    const reveal = new IntersectionObserver((records) => {
-      if (!records.some((e) => e.isIntersecting)) return;
-      reveal.disconnect();
-      const start = performance.now() + 420;
-      function frame(now) {
-        const t = Math.max(0, Math.min(1, (now - start) / 550));
-        expand(1 - (1 - t) ** 3);
-        if (t < 1) requestAnimationFrame(frame);
-        else halo.classList.remove("tracking");
-      }
-      requestAnimationFrame(frame);
+  if (showGoal) {
+    const panel = add(radar,"div","","timePanel");
+    const summary = add(panel,"div","","timeSummary");
+    summary.setAttribute("aria-live","polite");
+    const bar = add(panel,"div","","timeBar");
+    const input = add(bar,"input");
+    input.type = "range";
+    input.min = 0;
+    input.max = 3;
+    input.step = "any";
+    input.value = 0;
+    input.setAttribute("aria-label","提升阶段");
+    const labels = add(panel,"div","","timeLabels");
+    horizons.forEach((name,i)=>{
+      const btn = add(labels,"button",name);
+      btn.type = "button";
+      btn.onclick = () => snap(i);
     });
-    expand(0);
-    reveal.observe(radar);
+
+    const shape = plotGroup.querySelector("polygon");
+    const dots = plotGroup.querySelectorAll("circle");
+    let animation;
+    let position = 0;
+    const valuesText = [...numbers.children].map(btn=>btn.querySelector("b"));
+    function update(next) {
+      phase = next;
+      const forecast = report.score.scenarios[phase];
+      const gain = Math.round((forecast.total-total)*10)/10;
+      panel.style.setProperty("--phase",colors[phase]);
+
+      summary.replaceChildren();
+      add(summary,"span",phase ? (phase===1?"当天调整后预计":horizons[phase]+"后预计") : "当前综合分");
+      add(summary,"b",forecast.total+" / 112");
+      if (phase) add(summary,"span",gain ? "+"+gain : "持平");
+      input.setAttribute("aria-valuetext",horizons[phase]+"，"+forecast.total+" 分");
+      [...labels.children].forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===phase)));
+      segments.forEach(({label,bar,max,indices})=>{
+        const earned = Math.round(indices.reduce((s,i)=>s+forecast.earned[i],0)*10)/10;
+        label.textContent = earned+" / "+max;
+        bar.style.width = (100*earned/max)+"%";
+      });
+      if (reference) reference.setAttribute("visibility",phase?"visible":"hidden");
+      if (shape) shape.setAttribute("stroke",colors[phase]);
+      const values = series[phase];
+
+      values.forEach((n,i)=>{
+        const btn = numbers.children[i];
+        const delta = n - dimensions[i].score;
+        btn.classList.toggle("beyond",n>100);
+
+        const name = dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分，满分 150 分"+(delta?"，提升 "+delta+" 分":"");
+        btn.setAttribute("aria-label",name);
+        dots[i].querySelector("title").textContent = name;
+        dots[i].setAttribute("fill",n>100?"#df9d1c":colors[phase]);
+      });
+      if(lastIndex!=null) selectDimension(lastIndex,true);
+    }
+    function paint(value) {
+      position = value;
+      panel.style.setProperty("--progress",value*100/3+"%");
+      const left = Math.min(2,Math.floor(value));
+      const fraction = value-left;
+      series[left].forEach((start,i)=>{
+        const n = start+(series[left+1][i]-start)*fraction;
+        const [x,y] = pts[i] = xy(i,n*.96);
+        const rounded = Math.round(n);
+        const delta = rounded-dimensions[i].score;
+        if(valuesText[i].textContent!==String(rounded)) valuesText[i].textContent = rounded;
+        const gain = delta ? "+"+delta : "";
+        if(valuesText[i].dataset.gain!==gain) valuesText[i].dataset.gain = gain;
+        dots[i].setAttribute("cx",x);
+        dots[i].setAttribute("cy",y);
+        if(i===lastIndex) halo.style.transform = "translate("+x+"px,"+y+"px)";
+      });
+      if(shape) shape.setAttribute("points",pts.map(p=>p.join(",")).join(" "));
+    }
+    function snap(target) {
+      cancelAnimationFrame(animation);
+      radar.classList.add("timeDragging");
+      const from = position;
+      const start = performance.now();
+      const duration = 115+Math.abs(target-from)*45;
+      if(phase!==target) update(target);
+      function frame(now) {
+        const t = reduce || from===target ? 1 : Math.max(0,Math.min(1,(now-start)/duration));
+        const value = target+(from-target)*Math.pow(1-t,3);
+        input.value = value;
+        paint(value);
+        if(t<1) animation=requestAnimationFrame(frame);
+        else radar.classList.remove("timeDragging");
+      }
+      frame(start);
+    }
+    input.onpointerdown = ()=>{cancelAnimationFrame(animation); radar.classList.add("timeDragging");};
+    input.oninput = ()=>{
+      cancelAnimationFrame(animation);
+      animation=requestAnimationFrame(()=>{
+        const value=input.valueAsNumber;
+        if(phase!==Math.round(value)) update(Math.round(value));
+        paint(value);
+      });
+    };
+    input.onchange = ()=>snap(Math.round(input.valueAsNumber));
+    input.onpointercancel = input.onchange;
+    input.onkeydown = event=>{
+      const next = {Home:0,End:3,ArrowLeft:phase-1,ArrowDown:phase-1,ArrowUp:phase+1,ArrowRight:phase+1,PageUp:phase+1,PageDown:phase-1}[event.key];
+      if(next==null) return;
+      event.preventDefault();
+      snap(Math.max(0,Math.min(3,next)));
+    };
+    update(0);
+    paint(0);
   }
   halo.classList.add("axisHalo");
   if (dimensions.length)
@@ -721,8 +810,18 @@ if (report.sheets) {
         };
       });
     } else if (n.quote) add(card, "q", n.quote);
-    add(card, "span", n.body);
-    noteHelp(card, n);
+    if(n.body!==n.edit?.action) add(card, "span", n.body);
+
+    if(n.edit){
+      const box=add(card,"div","","advice");
+      add(box,"small","修改建议");
+      add(box,"p",n.edit.action);
+      if(n.edit.original!==n.quote){add(box,"small","原文");add(box,"p",n.edit.original);}
+      if(n.edit.draft){
+        add(box,"small","参考改写 · 请核对原意");
+        add(box,"p",n.edit.draft);
+      }
+    } else noteHelp(card,n);
     card.dataset.dimension = dimension(n);
     card.onclick = () => select(k, true);
     card.onkeydown = (e) => {
@@ -734,6 +833,26 @@ if (report.sheets) {
     card.onmouseenter = () => hover(k);
     card.onmouseleave = () => hover(-1);
   });
+
+  const rankedNotes=notes.map((n,i)=>({n,i,rank:n.severity==="优先"?0:n.edit?1+n.edit.order:/^(L3|D1|L2)$/.test(n.rule)?5:/^(C|M5)/.test(n.rule)?6:7}))
+    .filter(({n})=>n.type!=="亮点"&&n.severity!=="参考").sort((a,b)=>a.rank-b.rank);
+  const chosen=new Set();
+  const priorities=rankedNotes.filter(({n})=>{
+    const group=n.edit?"edit"+n.edit.order:/^(L2|D1|D2|L3)$/.test(n.rule)?"layout":n.dimension||n.rule||n.title;
+    if(chosen.has(group))return false;
+    chosen.add(group);return true;
+  }).slice(0,3);
+  if(priorities.length){
+    const list=add($("overview"),"section","","firstEdits");
+    add(list,"h3","本次优先修改");
+    priorities.forEach(({n,i},j)=>{
+      const button=add(list,"button");
+      add(button,"b","0"+(j+1));
+      add(button,"span",n.edit?.action||n.title);
+      add(button,"small","查看批注 →");
+      button.onclick=()=>{select(i,true);panels[i].focus({preventScroll:true});if(innerWidth<=840)side.scrollIntoView({block:"start"})};
+    });
+  }
   if (!sheets.length)
     add(stack, "p", "截图未生成。请检查字体和图片后重新评测。");
   sheets.forEach((sheet, page) => {

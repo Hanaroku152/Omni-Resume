@@ -93,6 +93,13 @@ export class ProviderError extends Error {
     super("请求失败 " + code);
   }
 }
+export function usesThinking(config: AgentConfig) {
+  return (
+    config.model === "deepseek-flash" &&
+    (/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(config.baseUrl) ||
+      /^http:\/\/127\.0\.0\.1:\d+\/__local_text\/v1$/.test(config.baseUrl))
+  );
+}
 export async function requestJudge(
   config: AgentConfig,
   instruction: string,
@@ -127,7 +134,14 @@ export async function requestJudge(
       },
       body: JSON.stringify({
         model: config.model,
-        temperature: 0,
+        ...(usesThinking(config)
+          ? {
+              thinking: { type: "enabled" },
+              reasoning_effort: "high",
+              max_tokens: 16384,
+              response_format: { type: "json_object" },
+            }
+          : { temperature: 0 }),
         messages: [
           { role: "system", content: instruction },
           { role: "user", content: input },
@@ -139,6 +153,8 @@ export async function requestJudge(
   const result = await response.json();
   if (Number.isSafeInteger(result.usage?.total_tokens))
     usage?.(result.usage.total_tokens);
+  if (result.choices?.[0]?.finish_reason === "length")
+    throw new ProviderError(413);
   const content = result.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw Error("缺少回复");
   return JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));

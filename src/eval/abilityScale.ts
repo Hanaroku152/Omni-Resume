@@ -1,3 +1,4 @@
+import { educationRecord } from "./education";
 import { asserted, substantiated } from "./claims";
 import type { Evaluation, Facts } from "./engine";
 
@@ -31,8 +32,6 @@ type Evidence = {
 };
 const pct = (l: Evidence) => (l.max ? (100 * l.earned) / l.max : 0);
 export function abilityScale(r: Evaluation, f: Facts) {
-  const strict = r.target.tone === "mean",
-    soft = r.target.tone === "幼师";
   const tasks = f.entries.map((e) => e.points.map(asserted));
   const checks = (pattern: RegExp) =>
     r.checks.filter(
@@ -40,9 +39,9 @@ export function abilityScale(r: Evaluation, f: Facts) {
     );
   const successful = (pattern: RegExp) =>
     checks(pattern).filter((c) => c.state === "pass").length;
-  function practice(label: string, lines: Evidence[]) {
+  function practice(lines: Evidence[]) {
     // Keep validation, decision and ownership in the same task. Never pool unrelated claims.
-    const depth = label === "专业深度";
+
     const cases = lines.flatMap((l) => {
       if (l.entry == null || pct(l) < 70) return [];
 
@@ -78,14 +77,8 @@ export function abilityScale(r: Evaluation, f: Facts) {
           !(ownership || /实现|设计|构建|开发|重构/.test(t))
         )
           return 0;
-        const mechanism =
-          /基于|采用|通过.{2,20}实现|引入|拆分|替换|重构|改为|改用/.test(t);
-        if (depth && !(change && mechanism)) return 0;
-
-        if (strict && !(ownership && impact && change && validate && compare))
-          return 0;
-        if (!soft && !(ownership || change)) return 0;
-        if (!depth && !impact) return validate && compare ? 20 : 10;
+        if (!(ownership || change)) return 0;
+        if (!impact) return validate && compare ? 20 : 10;
         return (
           10 +
           5 * Number(ownership) +
@@ -114,7 +107,7 @@ export function abilityScale(r: Evaluation, f: Facts) {
         ["211", 85],
         ["985", 100],
       ]).get(band);
-      const edu = f.education || "";
+      const { source: edu, points } = educationRecord(f.education || "");
       const rank = edu.match(
         /(?:专业|年级|排名|专业排名|年级排名)\s*[:：]?\s*前?\s*(\d+(?:\.\d+)?)\s*[%％]/,
       );
@@ -135,32 +128,22 @@ export function abilityScale(r: Evaluation, f: Facts) {
                 : ratio >= 0.9
                   ? 5
                   : 0;
-      const degree = lines[2].reason;
       const foundation =
-        school == null
-          ? (lines[1].max ? (lines[1].earned ? 75 : 60) : 70) +
-            (/博士/.test(degree)
-              ? 15
-              : /硕士|研究生/.test(degree)
-                ? 8
-                : !lines[2].earned
-                  ? -15
-                  : 0)
+        points +
+        (school == null
+          ? lines[1].max
+            ? lines[1].earned
+              ? 75
+              : 60
+            : 70
           : school +
             (band === "985" && /清华大学|北京大学/.test(edu) ? 10 : 0) +
-            (lines[1].max ? (lines[1].earned ? 5 : -10) : 0) +
-            (/博士/.test(degree)
-              ? 15
-              : /硕士|研究生/.test(degree)
-                ? 8
-                : !lines[2].earned
-                  ? -15
-                  : 0);
+            (lines[1].max ? (lines[1].earned ? 5 : -10) : 0));
       return Math.min(150, Math.max(0, foundation + academic));
     }
     if (base < 65) return base;
-    if (["项目质量", "专业深度"].includes(label)) {
-      lift = practice(label, lines);
+    if (label === "项目质量") {
+      lift = practice(lines);
     } else if (label === "科研论文") {
       const paper = lines[0];
       if (paper && base >= 85 && /已发表|已录用/.test(paper.reason)) {

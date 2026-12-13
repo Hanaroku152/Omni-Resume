@@ -119,12 +119,6 @@ export function assessWork(e: Entry, r: Evaluation) {
   const placementLift =
     relevant && owned && quality >= 20 && /暑期|转正导向/.test(type) ? 3 : 0;
   const raw = prestige + team + match + quality + placementLift;
-  const adjust =
-    r.target.tone === "mean"
-      ? -(owned ? 0 : 3) - (measured ? 0 : 3) - (trade ? 0 : 2)
-      : r.target.tone === "幼师" && ownership
-        ? 2
-        : 0;
   const cap = !bullets.length
     ? 0
     : !relevant
@@ -134,7 +128,7 @@ export function assessWork(e: Entry, r: Evaluation) {
         : quality < 30
           ? 85
           : 100;
-  const merit = Math.max(0, Math.min(cap, Math.round(raw + adjust)));
+  const merit = Math.max(0, Math.min(cap, Math.round(raw)));
   const role = best?.role || "目标岗位";
   const summary = !text
     ? "未识别到具体职责。"

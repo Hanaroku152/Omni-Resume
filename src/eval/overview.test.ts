@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readNarrative, readDimensions } from "./synthesis";
+import { readEdits, readNarrative, readDimensions } from "./synthesis";
 const quote = "使用队列异步处理耗时任务";
 const packet = {
   stage: "实习",
@@ -29,6 +29,8 @@ it("rejects ambiguous, fabricated, incomplete or sensitive output", () => {
   for (const bad of [
     { strength: "耗时下降90%" },
     { improvement: data.strength },
+    { improvement: data.strength + "。" },
+    { strength: "具备一定的工程实践能力。" },
     { strength: "你的竞争力卓越，排名第一" },
     { strength: "耗时下降30%" },
     { improvement: "在「耗时」后补充样本量" },
@@ -75,4 +77,51 @@ it("仅采用能定位到同类经历的解读，逐项丢弃无依据的判断"
   ]) {
     expect(readDimensions([{ ...good, ...bad }, good], packet)).toEqual([good]);
   }
+});
+
+it("只接受原句精简和断句，不接受夸大职责、篡改数字或虚构位置", () => {
+  const edit = {
+    entry: 0,
+    point: 0,
+    action: "保留异步方案和耗时变化，分句表述",
+    draft: quote + "。耗时下降30%",
+  };
+  expect(readEdits([edit, edit], packet)).toEqual([edit]);
+  for (const draft of ["主导" + edit.draft, quote + "，耗时下降80%"]) {
+    expect(readEdits([{ ...edit, draft }], packet)[0].draft).toBeUndefined();
+  }
+  expect(
+    readEdits(
+      [
+        { ...edit, point: 5 },
+        { ...edit, action: "补充耗时下降80%的证明" },
+      ],
+      packet,
+    ),
+  ).toEqual([]);
+});
+
+it("不能借用另一段经历的数字发问", () => {
+  const other = "实现日志聚合并优化查询路径";
+  const raw = {
+    ...data,
+    interviews: [
+      row,
+      {
+        ...row,
+        entry: 1,
+        quote: other,
+        questions: ["为什么采用这个方案？", "如何证明耗时降低30%？"],
+      },
+    ],
+  };
+  expect(
+    readNarrative(raw, {
+      ...packet,
+      entries: [
+        ...packet.entries,
+        { ...packet.entries[0], entry: 1, points: [other] },
+      ],
+    }),
+  ).toBeUndefined();
 });

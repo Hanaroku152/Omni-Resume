@@ -1,3 +1,5 @@
+import { usesThinking } from "./judge";
+import { resolveAnchor } from "./anchors";
 import { ReviewProgress } from "./ReviewProgress";
 import { tones } from "./tone";
 import { synthesize, type Synthesis } from "./synthesis";
@@ -80,7 +82,8 @@ export function ReviewPanel({
   const [role, setRole] = useState("");
   const [mode, setMode] = useState("full");
   const ai = mode !== "local",
-    deep = mode === "full";
+    visual = mode === "full",
+    deep = visual || mode === "analysis";
   const [adding, setAdding] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [synthesis, setSynthesis] = useState<Synthesis>();
@@ -96,7 +99,7 @@ export function ReviewPanel({
   const [busy, setBusy] = useState(false);
   const cache = useRef<ReviewCache>(new Map(previous?.cache));
   const incomplete = tasks.some(
-    (t) => t.state === "失败" || t.state === "部分完成",
+    (t) => t.id !== "M3" && (t.state === "失败" || t.state === "部分完成"),
   );
   const [error, setError] = useState("");
   const [comments, setComments] = useState<Comment[] | null>(null);
@@ -113,7 +116,7 @@ export function ReviewPanel({
   }, [input.capture]);
   useEffect(() => {
     let live = true;
-    if (deep && sheets && privateMode && !redacted)
+    if (visual && sheets && privateMode && !redacted)
       void privacyCopy(sheets)
         .then((v) => {
           if (live) setRedacted(v);
@@ -124,11 +127,11 @@ export function ReviewPanel({
     return () => {
       live = false;
     };
-  }, [deep, sheets, privateMode]);
+  }, [visual, sheets, privateMode]);
   const packet = prepare(facts.entries, target);
-  const outbound = privateMode ? redacted : sheets;
+  const outbound = visual ? (privateMode ? redacted : sheets) : [];
   const bundle = evidence(packet, outbound ?? [], facts);
-  const plan = taskPlan(jd, bundle);
+  const plan = taskPlan(jd, bundle, visual);
   const plannedRequests = plan.length + Number(packet.entries.length > 0);
   const send = JSON.stringify(
     deep
@@ -154,6 +157,14 @@ export function ReviewPanel({
     setSettings(next);
     reset();
   }
+  function localProvider(base: string) {
+    if (!import.meta.env.DEV) return "";
+    return base === location.origin + "/__local_text/v1"
+      ? "DeepSeek"
+      : base === location.origin + "/__local_eval/v1"
+        ? "MiniMax"
+        : "";
+  }
   function modelFields(slot: "text" | "vision", secret = false) {
     return (["baseUrl", "model", "apiKey"] as const).map((key, i) => {
       const visual = slot === "vision";
@@ -161,11 +172,13 @@ export function ReviewPanel({
       if (
         import.meta.env.DEV &&
         key === "apiKey" &&
-        settingsValue[slot].baseUrl ===
-          window.location.origin + "/__local_eval/v1"
+        localProvider(settingsValue[slot].baseUrl)
       )
         return (
-          <span key={key}>本机代理 · 密钥由本机保管，请求发往 MiniMax</span>
+          <span key={key}>
+            本机代理 · 密钥由本机保管，请求发往{" "}
+            {localProvider(settingsValue[slot].baseUrl)}
+          </span>
         );
       if (visual && settingsValue.shared && key !== "model") return null;
       return (
@@ -175,7 +188,7 @@ export function ReviewPanel({
             : [
                 "接口地址",
                 settingsValue.shared ? "多模态模型" : "文本模型",
-                "多模态 API Key",
+                settingsValue.shared ? "多模态 API Key" : "文本 API Key",
               ][i]}
           <input
             type={i === 2 ? "password" : "text"}
@@ -200,17 +213,20 @@ export function ReviewPanel({
   async function test() {
     const controller = new AbortController();
     abort.current = controller;
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(
+      () => controller.abort(),
+      usesThinking(config) ? 190000 : 20000,
+    );
     setTesting(true);
     setConnection("正在测试，不发送简历…");
     try {
       if (!(await probe(config, false, controller.signal))) throw Error();
-      if (deep && !(await probe(vision, true, controller.signal))) {
+      if (visual && !(await probe(vision, true, controller.signal))) {
         setConnection("文本已连接，视觉模型未通过图片检查");
         return;
       }
       remember(settingsValue);
-      setConnection(deep ? "文本与图片测试通过" : "文本测试通过");
+      setConnection(visual ? "文本与图片测试通过" : "文本测试通过");
     } catch (e) {
       setConnection(describeFailure(e));
     } finally {
@@ -247,7 +263,14 @@ export function ReviewPanel({
       ai && deep ? rows.find((c) => c.matches)?.matches : undefined,
     );
 
-    if (ai && deep) r.checks.push(...reconcile(r.checks, rows, r.kinds));
+    if (ai && deep)
+      r.checks.push(
+        ...reconcile(
+          r.checks,
+          rows.filter((row) => row.id !== "M3" || row.state !== "unknown"),
+          r.kinds,
+        ),
+      );
     return { r, pageFills };
   }
   function launch() {
@@ -286,6 +309,45 @@ export function ReviewPanel({
       data.findings,
       facts.entries,
     );
+
+    if (deep)
+      synthesis?.edits?.forEach(({ entry, point, action, draft }, order) => {
+        const source = facts.entries[entry];
+        const original = source?.points[point],
+          id = source?.pointIds?.[point];
+        if (
+          !id ||
+          !original ||
+          original !== packet.entries[entry]?.points[point]
+        )
+          return;
+        const note = notes.find(
+          (n) =>
+            !n.edit &&
+            n.type !== "亮点" &&
+            n.severity !== "优先" &&
+            (n.lineId === id || n.targets?.some((t) => t.id === id)),
+        );
+        const edit = { original, action, draft, order };
+        if (note) note.edit = edit;
+        else if (!notes.some((n) => n.lineId === id && n.severity === "优先")) {
+          const ref = resolveAnchor(
+            (sheets ?? []).flatMap((s) => s.regions),
+            { id, exact: original },
+          );
+          notes.push({
+            entry,
+            edit,
+            lineId: id,
+            targets: [ref],
+            title: "调整经历表述",
+            dimension: "表达质量",
+            type: "AI",
+            severity: "建议",
+            body: action,
+          });
+        }
+      });
     if (!deep) last.key += ai ? "comment" : "local";
     const diff = compare(previous?.last, last);
     if (diff && previous?.notes)
@@ -304,6 +366,13 @@ export function ReviewPanel({
           findings: [...data.findings, ...extra],
           evaluation: {
             ...r,
+            localLayout:
+              deep &&
+              (!visual ||
+                tasks.some(
+                  (t) =>
+                    t.id === "M3" && ["失败", "部分完成"].includes(t.state),
+                )),
             readings: deep ? synthesis?.dimensions : undefined,
             narrative: deep ? synthesis?.value : undefined,
             diff,
@@ -349,7 +418,11 @@ export function ReviewPanel({
       ? undefined
       : setTimeout(
           () => controller.abort(),
-          config.model === "MiniMax-M4" ? 95000 : pipeline.timeoutMs,
+          usesThinking(config)
+            ? 190000
+            : config.model === "MiniMax-M4"
+              ? 95000
+              : pipeline.timeoutMs,
         );
     setBusy(true);
     setError("");
@@ -358,6 +431,7 @@ export function ReviewPanel({
       if (deep) {
         const result = await runReview({
           models: { text: config, vision },
+          visual,
           data: bundle,
           sheets: outbound ?? [],
           jd,
@@ -372,7 +446,9 @@ export function ReviewPanel({
         controller.signal.throwIfAborted();
         if (
           packet.entries.length &&
-          result.tasks.every((t) => t.state === "完成" || t.state === "复用")
+          result.tasks.every(
+            (t) => t.id === "M3" || t.state === "完成" || t.state === "复用",
+          )
         ) {
           const task: Task = {
             id: "synthesis",
@@ -433,12 +509,10 @@ export function ReviewPanel({
       setBusy(false);
     }
   }
-  const proxy =
-    import.meta.env.DEV &&
-    config.baseUrl === location.origin + "/__local_eval/v1";
+  const proxy = localProvider(config.baseUrl);
   const destination = proxy ? "本机代理" : config.baseUrl;
   const changedVision =
-    deep &&
+    visual &&
     (vision.baseUrl !== config.baseUrl || vision.model !== config.model);
   const progress = busy || comments !== null;
   return createPortal(
@@ -501,6 +575,9 @@ export function ReviewPanel({
                       }}
                     >
                       <option value="full">完整审阅 · 图文</option>
+                      <option value="analysis">
+                        完整文字分析 · 本地检查排版
+                      </option>
                       <option value="local">仅本地检查</option>
                       <option value="text">仅文字审阅</option>
                     </select>
@@ -509,7 +586,7 @@ export function ReviewPanel({
                     <>
                       {modelFields("text")}
                       {!proxy && modelFields("text", true)}
-                      {deep && (
+                      {visual && (
                         <label>
                           <input
                             type="checkbox"
@@ -525,7 +602,7 @@ export function ReviewPanel({
                           单独配置视觉模型
                         </label>
                       )}
-                      {deep && !settingsValue.shared && modelFields("vision")}
+                      {visual && !settingsValue.shared && modelFields("vision")}
                       <div className="oe-inline">
                         <button type="button" onClick={test}>
                           测试连接
@@ -710,7 +787,7 @@ export function ReviewPanel({
                   </div>
                   <div className="oe-model">
                     <strong>
-                      {deep ? "图文审阅" : ai ? "文字审阅" : "本地检查"}
+                      {visual ? "图文审阅" : ai ? "文字审阅" : "本地检查"}
                     </strong>
                     <button
                       type="button"
@@ -723,7 +800,10 @@ export function ReviewPanel({
                           ?.scrollTo(0, 0);
                       }}
                     >
-                      {ai ? config.model || "配置模型" : "更换服务"}
+                      {ai
+                        ? (config.model || "配置模型") +
+                          (usesThinking(config) ? " · 思考" : "")
+                        : "更换服务"}
                       <Pencil size={13} />
                     </button>
                   </div>
@@ -731,22 +811,29 @@ export function ReviewPanel({
                     <div className="oe-ai">
                       {changedVision && (
                         <p>
-                          视觉 · {vision.model} · {vision.baseUrl}
+                          视觉 · {vision.model} ·{" "}
+                          {localProvider(vision.baseUrl) || vision.baseUrl}
                         </p>
                       )}
                       {!proxy && modelFields("text", true)}
                       <details className="oe-privacy">
                         <summary>
                           <ShieldCheck size={16} />
-                          {deep
-                            ? privateMode
-                              ? "遮盖后发送至 "
-                              : "原图发送至 "
-                            : "文本发送至 "}
-                          {proxy ? "MiniMax（本机代理）" : destination}
+                          {visual && changedVision
+                            ? (privateMode ? "遮盖后图片" : "原图") +
+                              "发往 " +
+                              (localProvider(vision.baseUrl) ||
+                                vision.baseUrl) +
+                              "，文字发往 "
+                            : visual
+                              ? privateMode
+                                ? "遮盖后发送至 "
+                                : "原图发送至 "
+                              : "文本发送至 "}
+                          {proxy ? proxy + "（本机代理）" : destination}
                           <span>发送预览</span>
                         </summary>
-                        {deep ? (
+                        {visual ? (
                           <>
                             <label>
                               <input
@@ -783,7 +870,12 @@ export function ReviewPanel({
                           </>
                         ) : (
                           <p>
-                            仅发送下方文本一次。业务内容仍可能敏感，请检查后再发送。评语独立于本地评分。
+                            {deep
+                              ? "只发送文字，排版在本机检查。含综合解读，预计最多 " +
+                                plannedRequests +
+                                " 次请求。"
+                              : "仅发送下方文本一次，评语独立于本地评分。"}
+                            业务内容仍可能敏感，请检查后再发送。
                           </p>
                         )}
                         <details>
@@ -839,7 +931,7 @@ export function ReviewPanel({
                     !config.baseUrl.trim() ||
                     (!config.apiKey.trim() &&
                       config.baseUrl === "https://api.openai.com/v1") ||
-                    (deep &&
+                    (visual &&
                       (!outbound ||
                         !vision.model.trim() ||
                         !vision.baseUrl.trim()))

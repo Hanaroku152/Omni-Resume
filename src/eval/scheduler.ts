@@ -1,3 +1,5 @@
+import { technicalContext } from "./technical";
+import { usesThinking } from "./judge";
 import { tonePrompt } from "./tone";
 import type { AgentConfig } from "../agent";
 import {
@@ -47,6 +49,8 @@ export function parseGoals(raw: unknown, jd: string): Goal[] {
     .map(({ label, bonus }) => ({ label, bonus }));
 }
 export function describeFailure(e: unknown) {
+  if (e instanceof ProviderError && e.code === 413)
+    return "内容超出模型处理上限，请精简后再试";
   if (e instanceof ProviderError)
     return [401, 403].includes(e.code)
       ? "请检查密钥或模型权限"
@@ -67,7 +71,7 @@ export async function fingerprint(value: unknown) {
     v.toString(16).padStart(2, "0"),
   ).join("");
 }
-export function taskPlan(jd: string, data: Input): Task[] {
+export function taskPlan(jd: string, data: Input, visual = true): Task[] {
   const match = !!(
     jd.trim() ||
     data.text.roles.length ||
@@ -75,11 +79,14 @@ export function taskPlan(jd: string, data: Input): Task[] {
   );
   return [
     ...(jd.trim() ? [{ id: "JD", title: "独立解析岗位" }] : []),
-    ...groups.filter((g) => g.id !== "M5" || match),
+    ...groups.filter(
+      (g) => (visual || g.id !== "M3") && (g.id !== "M5" || match),
+    ),
   ].map(({ id, title }) => ({ id, title, state: "排队", reuse: 0, ms: 0 }));
 }
 export async function runReview(options: {
   models: Models;
+  visual?: boolean;
   data: Input;
   sheets: Sheet[];
   jd: string;
@@ -92,7 +99,7 @@ export async function runReview(options: {
   const { models, data, sheets, cache, signal, timeout, progress } = options;
   const request = options.request ?? requestJudge;
   const jd = mask(options.jd.trim()),
-    tasks = taskPlan(jd, data),
+    tasks = taskPlan(jd, data, options.visual),
     emit = () => {
       if (!signal.aborted) progress(tasks.map((t) => ({ ...t })));
     };
@@ -112,10 +119,10 @@ export async function runReview(options: {
     const focus = stages[data.text.stage as keyof typeof stages]?.hint;
     const prompt = blind
       ? jdPrompt
-      : tonePrompt(data.text.tone) +
+      : tonePrompt("经典") +
         instructionFor(group) +
-        (id === "M6" && focus
-          ? "请针对当前求职阶段审阅责任范围。" +
+        (!visual && focus
+          ? "按当前求职阶段理解任务范围。" +
             focus +
             "实习侧重可确认的个人实现，校招侧重从问题到交付，社招侧重决策及影响，转岗侧重能力迁移。不要跨阶段要求。"
           : "") +
@@ -125,19 +132,20 @@ export async function runReview(options: {
     const context = target
       ? {
           ...data.text,
+          tone: undefined,
           entries: undefined,
           jobEvidence: goals,
           abilities: abilityNames(data.text),
         }
       : {
           stage: data.text.stage,
-          roles: [],
+          ...technicalContext(data.text.roles),
           requirements: [],
         };
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
-    const timer = setTimeout(cancel, timeout);
+    const timer = setTimeout(cancel, usesThinking(model) ? 190000 : timeout);
     task.state = "执行中";
     emit();
     const reuse = new Map<number, Decision>();
@@ -161,6 +169,7 @@ export async function runReview(options: {
           : visual
             ? [
                 data.visual,
+                data.text.roles,
                 sheets.map((s) => [s.image, s.regions.map((r) => r.id)]),
               ]
             : target
@@ -209,7 +218,13 @@ export async function runReview(options: {
         ? JSON.stringify({ jd })
         : visual
           ? [
-              { type: "text", text: JSON.stringify(data.visual) },
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ...data.visual,
+                  roles: data.text.roles,
+                }),
+              },
               ...sheets.map((s) => ({
                 type: "image_url",
                 image_url: { url: s.image },

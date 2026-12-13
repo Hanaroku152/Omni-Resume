@@ -49,7 +49,8 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await expect(badge.locator("div").first()).toBeVisible();
   await badge.locator("summary").press("Escape");
   await expect(badge.locator("div").first()).not.toBeVisible();
-  await expect(first.locator(".brief h2")).toHaveText(/^你是.*竞争.*候选人$/);
+  await expect(first.locator(".brief h2")).not.toContainText("候选人");
+  await expect(first.locator(".coverAdvice")).toBeVisible();
   await expect(first.locator("#appendix,footer,.runSummary")).toHaveCount(0);
   await expect(first.locator(".interview")).toBeVisible();
   const scene = first.locator(".scoreScene");
@@ -65,8 +66,12 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
     ),
   ).toBe(true);
   await expect(
-    first.locator("#overview button, .interview button"),
+    first.locator("#overview .brief button, .interview button"),
   ).toHaveCount(0);
+  const moves=first.locator("#overview .firstEdits button");
+  await expect(moves).toHaveCount(3);
+  await moves.first().click();
+  await expect(first.locator(".marginCard.chosen")).toBeInViewport();
   await expect(first.locator("#overview")).not.toContainText("定位问题");
   await first.locator('nav a[href="#scorehead"]').click();
   await expect(first.locator(".scores")).toBeInViewport();
@@ -90,14 +95,32 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await expect(first.locator(".radar .referenceRing")).toHaveCount(1);
   await expect(first.locator(".radarData polygon")).toHaveAttribute("stroke-width", "1.25");
   await expect(first.locator("#scorehead")).not.toContainText("data-resume-role");
-  await expect(first.locator(".goalOutline")).toHaveAttribute("stroke-dasharray","4 3");
-  await expect(first.locator(".goalLegend")).toContainText("完成后预估");
-  await expect(insight.locator(".nextStep")).toContainText("预计");
+  const slider = first.getByRole("slider",{name:"提升阶段"});
+  const outline = first.locator(".goalOutline");
+  await expect(slider).toHaveValue("0");
+  await expect(first.locator(".timePanel small")).toHaveCount(0);
+  await expect(outline).toBeHidden();
+  const current = await first.locator(".scores b").allTextContents();
+  const initial = await first.locator(".splitScore").textContent();
+  const coverScore = await scene.locator(".center b").textContent();
+  await slider.press("ArrowRight");
+  await expect(insight.locator(".nextStep")).toContainText("当天");
+  await first.locator(".timeLabels button").last().click();
+  await expect(slider).toHaveValue("3");
+  await expect(outline).toBeVisible();
+  await expect(insight.locator(".nextStep")).toHaveCount(1);
+  await expect(insight.locator(".nextStep")).toContainText("数月");
+  await expect.poll(()=>first.locator(".scores b").allTextContents()).not.toEqual(current);
+  await expect(first.locator(".splitScore")).not.toHaveText(initial!);
+  await expect(scene.locator(".center b")).toHaveText(coverScore!);
+  await slider.press("Home");
+  await expect.poll(()=>first.locator(".scores b").allTextContents()).toEqual(current);
+  await expect(outline).toBeHidden();
   await expect(first.locator(".radar radialGradient")).toHaveCount(1);
   await expect(first.locator(".scores .beyond").first()).toBeVisible();
   expect(axes).not.toContain("科研论文");
   expect(axes).toContain("岗位匹配");
-  expect(axes).toContain("专业深度");
+  expect(axes).not.toContain("专业深度");
   expect(axes).not.toContain("加分能力");
   expect(axes).not.toContain("附加分");
   await expect(first.locator(".bonusSummary h3")).toHaveText(/^附加能力.*综合加分 \+\d/);
@@ -112,8 +135,11 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
     await expect(insight.locator(".scoreReason")).not.toContainText(
       /建议|补充|改写参考|可以先|调大字号|［/,
     );
-    if (axes[i] === "视觉排版")
+    if (axes[i] === "视觉排版") {
       await expect(insight.locator(".visualVerdict")).toHaveCount(5);
+      await expect(insight.locator(".visualVerdict").last()).toBeVisible();
+      await expect(insight.locator("details,summary")).toHaveCount(0);
+    }
     if (axes[i] === "教育背景") await expect(insight).toContainText("985");
     if (axes[i] === "项目质量")
       await expect(insight.locator(".keyPhrase").first()).toBeVisible();
@@ -130,6 +156,20 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
     "true",
   );
   await first.setViewportSize({ width: 390, height: 844 });
+  await slider.scrollIntoViewIfNeeded();
+  const bounds = (await slider.boundingBox())!;
+  await first.mouse.move(bounds.x+12,bounds.y+bounds.height/2);
+  await first.mouse.down();
+  await first.mouse.move(bounds.x+bounds.width*.45,bounds.y+bounds.height/2);
+  const between=Number(await slider.inputValue());
+  expect(between).toBeGreaterThan(1);
+  expect(between).toBeLessThan(2);
+  await first.mouse.move(bounds.x+bounds.width-12,bounds.y+bounds.height/2,{steps:8});
+  await first.mouse.up();
+  await expect(slider).toHaveValue("3");
+  await expect(insight.locator(".nextStep")).toContainText("数月");
+  const raised = first.locator('.gradeLine b[data-gain^="+"]').first();
+  await expect.poll(()=>raised.evaluate(el=>getComputedStyle(el,"::after").content)).toMatch(/\+\d+/);
   await expect
     .poll(() =>
       first.evaluate(
@@ -270,6 +310,7 @@ test("image consent sends isolated inputs and verifies qualitative judgements", 
     const content = route.request().postDataJSON().messages[1].content;
     prompts.push(route.request().postDataJSON().messages[0].content);
     const visual = Array.isArray(content);
+    expect(JSON.parse(visual?content[0].text:content).roles[0]).toBe("Agent 开发");
     kinds.push(
       visual ? "image" : JSON.parse(content).synthesis ? "summary" : "text",
     );
@@ -311,7 +352,8 @@ test("image consent sends isolated inputs and verifies qualitative judgements", 
   expect(kinds).toHaveLength(0);
   await d.locator(".oe-main").click();
   await expect(d.getByText(/已核对 16/)).toBeVisible();
-  for (const p of prompts) expect(p).toContain("mean 模式");
+  expect(prompts.filter(p=>p.includes("mean 模式"))).toHaveLength(1);
+  expect(prompts.filter(p=>p.includes("经典模式"))).toHaveLength(prompts.length-1);
   expect(kinds.sort()).toEqual([
     "image",
     "summary",
@@ -356,6 +398,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
     );
     expect(model).toBe(image ? "vision-only" : "text-only");
     if (kind === "jd") expect(Object.keys(json)).toEqual(["jd"]);
+    if(kind==="summary"){expect(json.candidateContext).not.toHaveProperty("level");expect(json.dimensionsToReview.every((d:any)=>!Object.hasOwn(d,"score"))).toBe(true);}
     if (image && fail) {
       fail = false;
       await route.fulfill({ status: 429, body: "limit" });
@@ -378,6 +421,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
                 evidenceIds: ["0.0"],
               },
             ],
+            edits:[{entry:0,point:0,action:"保留主要职责，将实现细节留给面试。"}],
             interviews: [
               {
                 entry: 0,
@@ -443,17 +487,18 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   await d.getByText("完成", { exact: true }).click();
   await d.locator(".oe-main").click();
   await expect(d.getByText("仅重试未完成任务")).toBeVisible();
-  expect(calls).toHaveLength(7);
+  expect(calls).toHaveLength(8);
   await d.getByText("仅重试未完成任务").click();
   await expect(d.getByText(/已核对 16/)).toBeVisible();
-  expect(calls).toHaveLength(9);
+  expect(calls).toHaveLength(10);
   const [tab] = await Promise.all([
     page.waitForEvent("popup"),
     d.locator(".oe-main").click(),
   ]);
   await expect(tab.locator(".standing")).toHaveText(/^预估(前|第|低于)/);
   await expect(tab.locator(".brief")).not.toContainText("非真实排名");
-  await expect(tab.locator(".brief h2")).toHaveText(/^你是.*竞争.*候选人$/);
+  await expect(tab.locator(".brief h2")).not.toContainText("候选人");
+  await expect(tab.locator(".coverAdvice")).toBeVisible();
   await expect(tab.locator(".brief p").first()).toHaveText("测试岗位分析");
   await tab.locator(".scores button").first().click();
   await expect(tab.locator(".insight")).toContainText(
@@ -478,10 +523,10 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   const again = await enter();
   await again.locator(".oe-main").click();
   await expect(again.getByText(/已核对 16/)).toBeVisible();
-  expect(calls).toHaveLength(9);
+  expect(calls).toHaveLength(10);
 });
 
-test("failed image review withholds total, cancellation preserves the previous attempt", async ({
+test("failed image review falls back to local layout, cancellation preserves the previous attempt", async ({
   page,
 }) => {
   let images = 0;
@@ -525,8 +570,8 @@ test("failed image review withholds total, cancellation preserves the previous a
     page.waitForEvent("popup"),
     d.getByText("查看报告", { exact: true }).click(),
   ]);
-  await expect(tab.locator(".scoreGauge .center b")).toHaveText("—");
-  await expect(tab.locator(".quality")).toContainText("部分完成");
+  await expect(tab.locator(".scoreGauge .center b")).toHaveText(/\d/);
+  await expect(tab.locator(".coverMeta")).toContainText("排版含本地检查");
 });
 test("migrates old assistant keys to memory and clears them on reload", async ({
   page,
@@ -553,4 +598,27 @@ test("migrates old assistant keys to memory and clears them on reload", async ({
   ).not.toContain("test-key-in-memory");
   await page.reload();
   await expect(await open()).toHaveValue("");
+});
+
+test("full text analysis sends no screenshot and still synthesizes", async({page})=>{
+  let summary=false,images=0;
+  await page.route("https://analysis.invalid/**",async route=>{
+    const value=route.request().postDataJSON().messages[1].content;
+    if(typeof value!=="string"){images++;await route.abort();return;}
+    const data=JSON.parse(value);
+    if(data.synthesis)summary=true;
+    const reviews=data.entries.map((e:{points:string[]},index:number)=>({index,state:"pass",quote:e.points[0].slice(0,8),note:"原文"}));
+    await route.fulfill({json:{choices:[{message:{content:JSON.stringify({reviews})}}]}});
+  });
+  await page.goto("/");
+  await page.getByRole("button",{name:"简历评测"}).click();
+  const d=page.locator(".oe-dialog");
+  await d.getByLabel("评测设置").click();
+  await d.getByLabel("评测方式").selectOption("analysis");
+  await d.getByLabel("接口地址",{exact:true}).fill("https://analysis.invalid/v1");
+  await d.getByText("完成",{exact:true}).click();
+  await d.locator(".oe-main").click();
+  await expect(d.getByText("报告已就绪")).toBeVisible();
+  expect(images).toBe(0);
+  expect(summary).toBe(true);
 });

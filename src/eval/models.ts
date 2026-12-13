@@ -19,6 +19,22 @@ export function settings(): Settings {
           apiKey: "",
         }
       : loadAgentConfig();
+  if (
+    import.meta.env.DEV &&
+    import.meta.env.VITE_LOCAL_DEEPSEEK === "true" &&
+    text.baseUrl === window.location.origin + "/__local_eval/v1"
+  )
+    return (
+      memory ?? {
+        text: {
+          baseUrl: window.location.origin + "/__local_text/v1",
+          model: "deepseek-flash",
+          apiKey: "",
+        },
+        vision: text,
+        shared: false,
+      }
+    );
   return (
     memory ?? {
       text,
@@ -44,7 +60,7 @@ export async function probe(
   signal: AbortSignal,
 ) {
   const prompt = visual
-    ? '识别输入图片的实际颜色。只输出 JSON 对象，字段 ok 为 true，字段 color 为 red 或 blue。'
+    ? "识别输入图片的实际颜色。只输出 JSON 对象，字段 ok 为 true，字段 color 为 red 或 blue。"
     : '测试连通性。仅输出 JSON {"ok":true}';
   let input: unknown = "ping";
   if (visual) {

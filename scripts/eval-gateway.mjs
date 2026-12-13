@@ -104,20 +104,36 @@ export function gateway(env, send = fetch) {
         return finish(400);
       const m4 =
         body.model === "MiniMax-M4" && url.hostname === "api.minimax.cn";
+      const flash =
+        body.model === "deepseek-flash" && url.hostname === "api.deepseek.com";
+      if (flash && body.messages.some((m) => typeof m.content !== "string"))
+        return finish(400);
+      const cancel = new AbortController();
+      res.once("close", () => cancel.abort());
       const upstream = await send(
         url.href.replace(/\/+$/, "") + "/chat/completions",
         {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(m4 ? 90000 : 42000),
+          signal: AbortSignal.any([
+            cancel.signal,
+            AbortSignal.timeout(flash ? 180000 : m4 ? 90000 : 42000),
+          ]),
           headers: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + key,
           },
           body: JSON.stringify({
             model: body.model,
-            temperature: 0,
-            max_tokens: m4 ? 8192 : 4096,
+            ...(flash ? {} : { temperature: 0 }),
+            max_tokens: flash ? 16384 : m4 ? 8192 : 4096,
+            ...(flash
+              ? {
+                  thinking: { type: "enabled" },
+                  reasoning_effort: "high",
+                  response_format: { type: "json_object" },
+                }
+              : {}),
             ...(m4 ? { reasoning_effort: "low" } : {}),
             messages: body.messages.map(({ role, content }) => ({
               role,
@@ -140,7 +156,13 @@ export function gateway(env, send = fetch) {
             : 502,
         );
       const result = await upstream.json();
-      return finish(200, { choices: result.choices, usage: result.usage });
+      return finish(200, {
+        choices: result.choices?.map(({ message, finish_reason }) => ({
+          message: { content: message?.content },
+          finish_reason,
+        })),
+        usage: result.usage,
+      });
     } catch (err) {
       return finish(err?.name === "TimeoutError" ? 504 : 502);
     } finally {

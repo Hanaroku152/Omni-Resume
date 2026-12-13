@@ -4,11 +4,14 @@ import { portrait } from "./portrait";
 import { standing } from "./standing";
 import { paperSignals } from "./research";
 import { profiles } from "./profiles";
+import { educationRecord } from "./education";
+import { strategy } from "./strategy";
+import { writing } from "./writing";
 import { improvement } from "./improvement";
 import { grade } from "./grade";
 import { asserted } from "./claims";
 import type { Evaluation, Facts } from "./engine";
-import { weightsFor, roleFamily, schoolBands } from "./competitionPolicy";
+import { weightsFor, schoolBands } from "./competitionPolicy";
 
 const round = (v: number) => Math.round(v * 10) / 10;
 type Line = {
@@ -129,7 +132,6 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
   const work: Line[] = [],
     projects: Line[] = [],
     oss: Line[] = [];
-  const depthEvidence: Line[] = [];
   const seen = new Set<string>();
   f.entries.forEach((e, i) => {
     const text = e.points.map(asserted).join("。");
@@ -180,68 +182,18 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     const live = /上线|投产|日活|日均|团队使用|真实用户|生产环境|落地至/.test(
       text,
     );
-    const strict = r.target.tone === "mean",
-      mentor = r.target.tone === "幼师";
     const action = /负责|设计|实现|重构|开发/.test(text);
     const decision = /取舍|权衡|替代|放弃|改为|对比|相比|改用/.test(text);
-    const boundary =
-      /失败|降级|回滚|超时|异常|消融|误差|重试|恢复|冲突|隔离/.test(text);
     const context = rate("B2") === 1;
     const owned = lead || (action && decision && context);
     const responsibility =
-      agency * (owned ? 1 : action ? (mentor ? 1 : strict ? 0.6 : 0.8) : 0.5);
-    // Require stronger design evidence only for claims of technical depth.
-    if (kind === "工作实践" || kind === "项目") {
-      const basic = method > 0 && action;
-      const supported = trade || boundary || tested;
-      const strong = e.points.some((p) => {
-        const claim = asserted(p);
-        return (
-          /改为|对比|替代|改用|权衡|取舍/.test(claim) &&
-          /超时|失败|回滚|异常|重试|对照|实测|回归|冲突|压测|降低|降至|漏读/.test(
-            claim,
-          )
-        );
-      });
-      const judgment = strong
-        ? 1
-        : supported
-          ? strict
-            ? 0.55
-            : mentor
-              ? 1
-              : 0.8
-          : basic && mentor
-            ? 1
-            : strict
-              ? 0
-              : 0.5;
-      depthEvidence.push({
-        ...row(
-          title,
-          100,
-          method * (60 + 40 * judgment),
-          strong ? "取舍与验证" : supported ? "实现与约束" : "实现过程",
-        ),
-        entry: i,
-      });
-    }
+      agency * (owned ? 1 : action ? 0.8 : 0.5);
     const complexity = method * Math.min(1, 0.35 + 0.22 * depth);
     const comparison =
       /(?:由|从).{0,18}\d.{0,10}(?:降至|提升至|提高至|缩短至|到)|对照组|故障注入|回归用例|基准测试|A\s*\/\s*B/i.test(
         text,
       );
-    const delivery =
-      result *
-      (comparison || (tested && live)
-        ? 1
-        : tested || live
-          ? strict
-            ? 0.8
-            : 1
-          : mentor && action
-            ? 0.8
-            : 0.65);
+    const delivery = result * (comparison || tested || live ? 1 : 0.65);
     const pr = /(?:\bPR\s*#?\d+|\/pull\/\d+)/i.test(text);
     const community = kind === "开源贡献" || /社区贡献|开源贡献/.test(e.title);
     const personal = /个人开源|开源项目|github\.com|[0-9]+\+?\s*stars/i.test(
@@ -350,10 +302,10 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
           "技术贡献",
           contextual ? 4 : 0,
           contextual
-            ? /核心模块|架构重构|核心功能/.test(text)
-              ? 4
-              : /拼写|错别字|typo/i.test(text)
-                ? 1
+            ? /拼写|错别字|typo|仅修改文档/i.test(text)
+              ? 1
+              : /核心模块|架构重构|核心功能/.test(text)
+                ? 4
                 : /修复|优化|实现|新增/.test(text)
                   ? 3
                   : /测试|适配/.test(text)
@@ -433,17 +385,13 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     ["B2", "B3", "B4", "M1"],
   );
 
-  const depth = base.dimensions[1];
-  group(
-    "专业深度",
-    ranked(depthEvidence).slice(0, 3),
-    depth.question,
-    depth.ids,
-    depthEvidence.length === 0,
-  );
-  const education = f.education ?? "";
+  const {
+    source: education,
+    degree,
+    points,
+  } = educationRecord(f.education ?? "");
   const band = schoolBands.find(([re]) => re.test(education));
-  const degree = education.match(/博士|硕士|研究生|本科|学士|专科/);
+
   const major = education.match(
     /计算机(?:科学与技术)?|软件工程|人工智能|信息安全|数据科学|电子信息|网络工程|通信工程|自动化|数学与应用数学|统计学/,
   );
@@ -468,18 +416,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
       major ? 2 : 0,
       tech ? (major?.[0] ?? "未见相关专业说明") : "自定义方向不推断专业相关性",
     ),
-    row(
-      "学历",
-      1,
-      degree
-        ? /博士|硕士|研究生/.test(degree[0])
-          ? 1
-          : degree[0] === "专科"
-            ? 0.5
-            : 0.8
-        : 0,
-      degree?.[0] ?? "未识别学历",
-    ),
+    row("学历", 1, degree ? (points + 25) / 45 : 0, degree || "未识别学历"),
     row(
       "学业表现",
       1,
@@ -494,6 +431,15 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     [],
     !education.trim(),
   );
+  // Paper evidence is already weighted on the radar for research-oriented roles.
+  const portfolio = /产品|设计|运营|市场|策划|内容|用户研究/.test(
+    r.target.roles[0] || "",
+  );
+  const caps = weights[3]
+    ? { 开源贡献: 20, 科研论文: 0, 竞赛荣誉: 14, 独立产品: 10, 其他成就: 6 }
+    : portfolio
+      ? { 开源贡献: 8, 科研论文: 8, 竞赛荣誉: 10, 独立产品: 18, 其他成就: 6 }
+      : { 开源贡献: 18, 科研论文: 12, 竞赛荣誉: 10, 独立产品: 6, 其他成就: 4 };
   const awards = (f.awards ?? "")
     .split("\n")
     .filter(
@@ -516,16 +462,19 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
             ? 6
             : 4
           : 2;
-    return row("竞赛或荣誉", 30, pts, "竞赛与荣誉", s);
+    const shared = /成员|团队|队员/.test(s) && !/负责|独立|主导|队长/.test(s);
+    return row("竞赛或荣誉", 30, shared ? pts * 0.75 : pts, "竞赛与荣誉", s);
   });
-  const prizePoints = Math.min(30, sum(prizes, "earned"));
+  const prizePoints = Math.min(
+    30,
+    ranked(prizes).reduce((s, p, i) => s + p.earned / 2 ** i, 0),
+  );
   group(
     "科研论文",
     topPaper ? [topPaper] : [],
     "结合发表状态、个人贡献和实验依据。",
   );
   const extras: Line[] = [];
-  const family = roleFamily(r.target.roles[0] ?? "");
   const contributions = oss
     .filter((c) => c.earned > 0)
     .map((c) => {
@@ -533,43 +482,48 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
         (p) => p.earned,
       );
       const accepted = acceptance === 2;
-      const community =
-        stars >= 2 ? 32 : stars >= 1.5 ? 15 : stars >= 1 ? 6 : stars ? 3 : 0;
-      const patch = accepted
-        ? tech === 4
-          ? 25
-          : tech >= 3
-            ? 16
-            : tech >= 2
-              ? 10
-              : 6
-        : acceptance
-          ? Math.min(13, 3 + tech * 2 + maintenance)
-          : tech;
-      const value = Math.min(
-        50,
-        Math.max(community, patch) +
-          (maintenance === 2 ? (accepted || stars >= 1.5 ? 10 : 4) : 0),
-      );
-      return { ...c, max: 50, earned: value };
+      const sustained = maintenance === 2;
+      // Repository reach is not the contributor's impact.
+      const owner = c.parts![0].max === 0;
+      const points = owner
+        ? Math.min(8, stars * 2 + (sustained ? 4 : 0))
+        : accepted
+          ? (tech <= 1 ? 2 : tech === 2 ? 4 : tech === 3 ? 6 : 7) +
+            (sustained && tech >= 3
+              ? 5
+              : maintenance === 1 && tech >= 3
+                ? 1
+                : 0)
+          : acceptance
+            ? Math.max(1, tech)
+            : Math.min(2, tech);
+      return { ...c, max: 18, earned: points };
     })
+    .filter((c) => c.earned > 0)
     .sort((a, b) => b.earned - a.earned)
-    .filter((c, i, arr) => arr.findIndex((v) => v.name === c.name) === i)
+    .filter(
+      (c, i, arr) =>
+        arr.findIndex((v) => v.name.toLowerCase() === c.name.toLowerCase()) ===
+        i,
+    )
     .slice(0, 3);
   if (contributions.length) {
-    const accumulated = contributions.reduce(
-      (acc, c, i) => acc + c.earned * [1, 0.75, 0.5][i],
+    const accepted = contributions.filter((c) => c.parts![1].earned === 2);
+    const ceiling = accepted.some((c) => c.earned >= 11)
+      ? 18
+      : accepted.length
+        ? 10
+        : 8;
+    const combined = contributions.reduce(
+      (s, c, i) => s + c.earned / 2 ** i,
       0,
-    );
-    const significant = contributions.some(
-      (c) => c.parts![1].earned === 2 || c.parts![2].earned >= 1.5,
     );
     extras.push(
       row(
         "开源贡献",
-        50,
-        Math.min(significant ? 50 : 25, Math.round(accumulated)),
-        "社区贡献与维护",
+        caps.开源贡献,
+        (caps.开源贡献 * Math.min(ceiling, combined)) / 18,
+        "按贡献强度递减累计，仓库热度不代表个人贡献",
         undefined,
         contributions,
       ),
@@ -577,15 +531,23 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
   }
   if (prizePoints)
     extras.push(
-      row("竞赛荣誉", 30, prizePoints, "获奖记录", undefined, ranked(prizes)),
+      row(
+        "竞赛荣誉",
+        caps.竞赛荣誉,
+        (caps.竞赛荣誉 * prizePoints) / 30,
+        "按赛事范围和个人分工计分",
+        undefined,
+        prizes,
+      ),
     );
-  if (!weights[4] && topPaper?.earned) {
-    const limit = family === "engineering" ? 20 : 25;
+  if (caps.科研论文 && topPaper?.earned) {
+    const status = topPaper.parts![0].earned;
+    const limit = status === 20 ? 100 : status >= 18 ? 90 : status ? 50 : 25;
     extras.push(
       row(
         "科研论文",
-        limit,
-        Math.round((limit * topPaper.earned) / 100),
+        caps.科研论文,
+        (caps.科研论文 * Math.min(limit, topPaper.earned)) / 100,
         topPaper.reason,
         undefined,
         [topPaper],
@@ -601,14 +563,23 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
   const patent = distinctions.find(
     (t) => /专利/.test(t) && /授权|获批|ZL\s*\d{8}/i.test(t),
   );
-  if (patent) extras.push(row("技术专利", 8, 8, "已列出授权信息", patent));
+
   const community = distinctions.find(
     (t) =>
       /技术社区|技术分享|技术博客|技术大会|技术文章/.test(t) &&
       /受邀|主讲|阅读量.{0,6}\d|\d+[万千k+]*\s*(次阅读|人参加|名听众)/i.test(t),
   );
-  if (community)
-    extras.push(row("技术社区影响力", 6, 6, "技术分享与传播", community));
+  if (community || patent)
+    extras.push(
+      row(
+        "其他成就",
+        caps.其他成就,
+        caps.其他成就 *
+          ((patent?.length ? 0.6 : 0) + (community?.length ? 0.4 : 0)),
+        "授权专利与社区传播",
+        [patent, community].filter(Boolean).join("、"),
+      ),
+    );
   // Count external adoption separately only when the same project has not
   // already earned community credit. Traffic, benchmarks and stars are not users.
   const adoptedProduct = projects.find((project) => {
@@ -625,10 +596,29 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
       )
     );
   });
-  if (adoptedProduct)
-    extras.push(row("独立产品", 10, 10, "有真实使用记录", adoptedProduct.name));
-  const extraScore = Math.min(50, sum(extras, "earned"));
-  const extraPoints = round((extraScore * (266 - extraScore)) / 900);
+  if (adoptedProduct) {
+    const evidence = f.entries[adoptedProduct.entry!].points
+      .map(asserted)
+      .join("。");
+    const sustained =
+      /(?:留存|复购|续费).{0,10}[1-9]\d*|持续运营.{0,5}[1-9]\d*个月/.test(
+        evidence,
+      );
+    extras.push(
+      row(
+        "独立产品",
+        caps.独立产品,
+        caps.独立产品 * (sustained ? 1 : 0.5),
+        sustained
+          ? "有使用和持续运营记录"
+          : "有使用数据，未见持续运营或留存记录",
+        adoptedProduct.name,
+      ),
+    );
+  }
+  const extraScore = sum(extras, "earned");
+  const extraPoints =
+    extraScore === 50 ? 12 : Math.min(11.9, round((extraScore * 12) / 50));
   const extra = extraPoints
     ? {
         label: "附加能力",
@@ -636,6 +626,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
         weight: 12,
         score: extraScore,
         lines: extras,
+        caps,
       }
     : null;
   const must = r.abilities.filter((a) => a.sources.includes("JD 要求"));
@@ -667,7 +658,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
       max,
     );
   const fit: Line[] = [];
-  const remainingFit = weights[5] - (bonus.length ? 2 : 0);
+  const remainingFit = weights[4] - (bonus.length ? 2 : 0);
   function fitPart(
     name: string,
     items: A,
@@ -710,39 +701,70 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
   );
   for (const idx of [4, 5]) {
     const d = base.dimensions[idx];
-    const lines = d.breakdown.map((b) => {
-      const selected = b.items
-        .map((it) => r.checks[it.index])
-        .sort(
-          (a, b) => Number(a.state === "pass") - Number(b.state === "pass"),
-        )[0];
-      return row(
-        selected.title,
-        b.units * 100,
-        b.value * b.units,
-        selected.note,
-        selected.quote,
-      );
-    });
+    const lines =
+      idx === 4
+        ? writing(r, f)
+        : d.breakdown.map((b) => {
+            const selected = b.items
+              .map((it) => r.checks[it.index])
+              .sort(
+                (a, b) =>
+                  Number(a.state === "pass") - Number(b.state === "pass"),
+              )[0];
+            return row(
+              selected.title,
+              b.units * 100,
+              b.value * b.units,
+              selected.note,
+              selected.quote,
+            );
+          });
     group(
       idx === 4 ? "表达质量" : "视觉排版",
       lines,
       d.question,
       d.ids,
-      d.score === null,
+      d.score === null || !lines.length,
     );
   }
   const denominator = round(groups.reduce((n, g) => n + g.weight, 0));
-  const core =
-    base.total === null
-      ? null
-      : round((sum(groups, "earned") * 100) / denominator);
-  const raw = core === null ? null : compositeScore(core, extraPoints);
-  const total =
-    raw === null ? null : r.blockers.length ? Math.min(65, raw) : raw;
+  const planned = groups.map((g) => ({
+    ...g,
+    plan: base.total == null ? undefined : improvement(g, r, f),
+  }));
+  // Reuse the current weighting, evidence limits and bonus at every horizon.
+  const scenarios = [-1, 0, 1, 2].map((index) => {
+    const earned = planned.map((g) => {
+      const target = g.plan?.stages[index]?.target;
+      return target == null
+        ? g.earned
+        : round((g.weight * performanceScore(target)) / 100);
+    });
+    const core =
+      base.total == null
+        ? null
+        : round((round(earned.reduce((s, n) => s + n, 0)) * 100) / denominator);
+    const raw = core == null ? null : compositeScore(core, extraPoints);
+    const total =
+      raw == null ? null : r.blockers.length ? Math.min(65, raw) : raw;
+    return { earned, core, raw, total };
+  });
+  const { core, raw, total } = scenarios[0];
   return {
     ...base,
-    groups: groups.map(g => ({ ...g, plan: core == null ? undefined : improvement(g, r, f) })),
+    groups: planned,
+    scenarios,
+    strategy:
+      total == null
+        ? undefined
+        : strategy(
+            r,
+            jobs.flatMap((j) => (j.work ? [j.work] : [])),
+            contributions
+              .filter((c) => c.parts![1].earned > 0)
+              .map((c) => c.name),
+            adoptedProduct?.name,
+          ),
     extra,
     core,
     denominator,

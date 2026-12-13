@@ -163,8 +163,10 @@ export function ReviewProgress({
       {!busy && (
         <p>
           {partial
-            ? failed.find((t) => t.reason)?.reason ||
-              "可重试或先查看不含总分的报告。"
+            ? failed.every((t) => t.id === "M3")
+              ? "视觉审阅未完成，已用本地排版检查。可查看报告或重试。"
+              : failed.find((t) => t.reason)?.reason ||
+                "可重试或先查看不含总分的报告。"
             : summary}
         </p>
       )}
