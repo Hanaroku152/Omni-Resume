@@ -1,3 +1,5 @@
+import { prepareProof } from "./proofReading";
+import {sourceOrder} from "./proofIssues";
 import { usesThinking } from "./judge";
 import { resolveAnchor } from "./anchors";
 import { ReviewProgress } from "./ReviewProgress";
@@ -12,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronDown,
+  Check,
   ClipboardCheck,
   X,
   Star,
@@ -51,6 +54,9 @@ import { observing, clearCalls, record } from "./loop";
 import "./panel.css";
 
 export type Session = {
+  report: import("../review").ReviewData;
+  originals: Map<string,string>;
+  mode: string;
   target: Target;
   jd: string;
   last: Snapshot;
@@ -61,13 +67,15 @@ export type Session = {
 };
 export function ReviewPanel({
   input,
-  previous,
+  previous, hidden, stale, minimize, onStatus, changedLines,
   onEdit,
   done,
   close,
 }: {
   input: ReturnType<typeof collectReview>;
   previous?: Session;
+  changedLines: (originals:Map<string,string>)=>Set<string>|undefined;
+  hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
   onEdit: (id: string, note: Note, original: string) => boolean;
   done: (s: Session) => void;
   close: () => void;
@@ -75,14 +83,15 @@ export function ReviewPanel({
   const dialog = useRef<HTMLDialogElement>(null);
   const abort = useRef<AbortController | null>(null);
   const [target, setTarget] = useState<Target>(
-    () =>
-      previous?.target ??
-      inferTarget([...input.originals.values()].slice(0, 6), input.data.name),
+    () => {
+      const initial = previous?.target ?? inferTarget([...input.originals.values()].slice(0, 6), input.data.name);
+      return initial.stage === "首次实习" ? { ...initial, stage: "日常实习" } : initial;
+    },
   );
   const [allRoles, setAllRoles] = useState(false);
   const [jd, setJD] = useState(previous?.jd ?? "");
   const [role, setRole] = useState("");
-  const [mode, setMode] = useState("full");
+  const [mode, setMode] = useState(previous?.mode ?? "full");
   const ai = mode !== "local",
     visual = mode === "full",
     deep = visual || mode === "analysis";
@@ -99,9 +108,10 @@ export function ReviewPanel({
   const [connection, setConnection] = useState("");
   const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const elapsedMs = useRef<number | undefined>(undefined);
   const cache = useRef<ReviewCache>(new Map(previous?.cache));
   const incomplete = tasks.some(
-    (t) => t.id !== "M3" && (t.state === "失败" || t.state === "部分完成"),
+    (t) => t.id !== "M3" && !t.id.startsWith("P:") && (t.state === "失败" || t.state === "部分完成"),
   );
   const [error, setError] = useState("");
   const [comments, setComments] = useState<Comment[] | null>(null);
@@ -153,6 +163,7 @@ export function ReviewPanel({
     2,
   );
   function reset() {
+    elapsedMs.current = undefined;
     if (observing) clearCalls();
     setComments(null);
     setReviews([]);
@@ -245,12 +256,12 @@ export function ReviewPanel({
   }
   useEffect(() => {
     const el = dialog.current!;
-    el.showModal();
+    if (!hidden) el.showModal();
     return () => {
-      abort.current?.abort();
       el.close();
     };
-  }, []);
+  }, [hidden]);
+  useEffect(()=>()=>abort.current?.abort(),[]);
   function update(p: Partial<Target>) {
     setTarget({ ...target, ...p });
     reset();
@@ -311,12 +322,15 @@ export function ReviewPanel({
         location: c.entry === undefined ? c.area : facts.entries[c.entry].title,
         message: c.title + " · " + c.note,
       }));
-    const notes = annotate(
+    let notes = annotate(
       sheets ?? [],
       r,
       ai && comments ? comments : [],
       data.findings,
       facts.entries,
+      deep ? [...(synthesis?.pointFindings ?? []), ...(synthesis?.findings ?? [])] : undefined,
+      input.originals,
+      facts.skills,
     );
 
     if (deep)
@@ -330,13 +344,14 @@ export function ReviewPanel({
           original !== packet.entries[entry]?.points[point]
         )
           return;
-        const note = notes.find(
+        const candidates = notes.filter(
           (n) =>
-            !n.edit &&
+            !n.edit && !["proof","wording","case","dates","change"].includes(n.rule??"") &&
             n.type !== "亮点" &&
             n.severity !== "优先" &&
             (n.lineId === id || n.targets?.some((t) => t.id === id)),
         );
+        const note=candidates.length===1?candidates[0]:undefined;
         const edit = { original, action, draft, order };
         if (note) note.edit = edit;
         else if (!notes.some((n) => n.lineId === id && n.severity === "优先")) {
@@ -357,13 +372,13 @@ export function ReviewPanel({
           });
         }
       });
+    notes = prepareProof(notes, facts.entries, input.originals, target.tone);
+    sourceOrder(notes);
     if (!deep) last.key += ai ? "comment" : "local";
     const diff = compare(previous?.last, last);
     if (diff && previous?.notes)
       recheckNotes(previous.notes, notes, sheets ?? []);
-    if (
-      !openReview(
-        {
+    const report: Session["report"] = {
           ...data,
           sheets: sheets ?? [],
           score,
@@ -389,14 +404,17 @@ export function ReviewPanel({
             source: ai && comments ? config.model : "",
             deep: ai && deep,
           },
-        },
+        };
+    if (!openReview(report,
         (id, note) => onEdit(id, note, input.originals.get(id) ?? ""),
+        ()=>changedLines(input.originals),
       )
     ) {
       setError("未能打开报告，请允许弹出窗口。");
       return;
     }
     if (observing) void record({
+      elapsedMs: elapsedMs.current,
       input: {
         mode: ai ? (deep ? "deep" : "comment") : "local",
         facts: { ...facts, pageFills }, target, jd,
@@ -413,6 +431,7 @@ export function ReviewPanel({
       tasks,
     }, mask);
     done({
+      report, originals:input.originals, mode,
       synthesis,
       target,
       jd,
@@ -450,6 +469,7 @@ export function ReviewPanel({
               : pipeline.timeoutMs,
         );
     setBusy(true);
+    const started = performance.now();
     setError("");
     try {
       remember(settingsValue);
@@ -469,10 +489,11 @@ export function ReviewPanel({
           progress: setTasks,
         });
         controller.signal.throwIfAborted();
+        let nextSummary:Synthesis|undefined;
         if (
           packet.entries.length &&
           result.tasks.every(
-            (t) => t.id === "M3" || t.state === "完成" || t.state === "复用",
+            (t) => t.id === "M3" || t.id.startsWith("P:") || t.state === "完成" || t.state === "复用",
           )
         ) {
           const task: Task = {
@@ -491,13 +512,15 @@ export function ReviewPanel({
             result.goals,
             controller.signal,
             task,
-            previous?.synthesis,
+            synthesis ?? previous?.synthesis,
             scoreReport(finalReview, { ...facts, pageFills }),
+            result.findings,
           );
           controller.signal.throwIfAborted();
-          setSynthesis(summary);
+          nextSummary = summary;
           result.tasks.push(task);
         }
+        setSynthesis(result.findings.length ? {...(nextSummary ?? {key:"",dimensions:[]}), pointFindings:result.findings} : nextSummary);
         setTasks(
           result.tasks.map((t) => {
             const prev = before.find((p) => p.id === t.id);
@@ -532,6 +555,7 @@ export function ReviewPanel({
     } finally {
       clearTimeout(timer);
       setBusy(false);
+      elapsedMs.current = (elapsedMs.current ?? 0) + Math.round(performance.now() - started);
     }
   }
   const proxy = localProvider(config.baseUrl);
@@ -544,12 +568,18 @@ export function ReviewPanel({
     ...(changedVision ? [{ label: "视觉", model: vision, provider: visionProxy }] : []),
   ];
   const progress = busy || comments !== null;
+  const total = deep ? plannedRequests : 1;
+  const completed = tasks.filter(t=>t.state==="完成"||t.state==="复用").length;
+  const status = busy ? (deep ? "评测中 "+completed+"/"+total : "评测中") :
+    tasks.some(t=>t.state==="失败"||t.state==="部分完成") ? "重试评测" :
+    comments !== null ? "查看报告" : error ? "重试评测" : "";
+  useEffect(()=>onStatus(status),[status,onStatus]);
   return createPortal(
     <dialog
       ref={dialog}
       className="oe-dialog"
       aria-labelledby="oe-heading"
-      onCancel={close}
+      onCancel={e=>{e.preventDefault();if(busy)minimize();else close()}}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {observing && <small>Omni-Eval Loop 已开启。生成报告时会在本机保存简历文本、提示词与回复，可能含个人信息。</small>}
@@ -557,7 +587,9 @@ export function ReviewPanel({
         <ReviewProgress
           tasks={tasks}
           busy={busy}
-          total={deep ? plannedRequests : 1}
+          total={total}
+          stale={stale}
+          onMinimize={minimize}
           summary={
             deep
               ? "已核对 " +
@@ -661,10 +693,10 @@ export function ReviewPanel({
                       ))}
                     </div>
                   </div>
-                  <h3>求职阶段</h3>
+                  <h3>求职阶段 {target.stage.endsWith("实习") && <small>无实习经历时按项目评估</small>}</h3>
                   <div className="oe-tags oe-stages">
                     {Object.keys(stages)
-                      .filter((stage) => stage !== "实习")
+                      .filter((stage) => stage !== "实习" && stage !== "首次实习")
                       .map((stage) => (
                         <button
                           key={stage}
@@ -682,7 +714,7 @@ export function ReviewPanel({
                   </div>
                   <div className="oe-role-heading">
                     <h3>
-                      求职方向 <small>可多选</small>
+                      求职方向 <small>可多选，★ 为主方向</small>
                     </h3>{" "}
                     <button
                       type="button"
@@ -719,6 +751,7 @@ export function ReviewPanel({
                               aria-pressed={selected}
                               onClick={() => toggle(v)}
                             >
+                              {selected && <Check size={14} aria-hidden />}
                               {v}
                             </button>
                             {selected && (
@@ -875,7 +908,7 @@ export function ReviewPanel({
                             </label>
                             <p>
                               首次预计 {plannedRequests}{" "}
-                              次请求，含综合解读，可能计费。文本包含经历标题、岗位和正文，请核对待发送的截图与文本。
+                              次请求，含逐段审阅和综合解读，可能计费。文本包含经历标题、岗位和正文，请核对待发送的截图与文本。
                             </p>
                             {outbound?.map((s, i) => (
                               <details key={i}>
@@ -898,7 +931,7 @@ export function ReviewPanel({
                         ) : (
                           <p>
                             {deep
-                              ? "只发送文字，排版在本机检查。含综合解读，预计最多 " +
+                              ? "只发送文字，排版在本机检查。含逐段审阅和综合解读，预计最多 " +
                                 plannedRequests +
                                 " 次请求。"
                               : "仅发送下方文本一次，评语独立于本地评分。"}
