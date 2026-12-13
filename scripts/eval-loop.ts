@@ -1,7 +1,9 @@
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { pipeline } from "../src/eval/registry";
 import { reconcile } from "../src/eval/reconcile";
 import { scoreReport } from "../src/eval/competition";
+import { audit, reviewDiff } from "./loop-quality";
+import { suite } from "./loop-suite";
 
 const root = "eval-reports/";
 const read = (path: string) =>
@@ -27,6 +29,7 @@ function load(id = "latest") {
     score: get("scoring"),
     report: get("report"),
     trace: get("trace"),
+    prompts: get("prompts"),
   };
 }
 function snapshot(score: any, report: any) {
@@ -48,11 +51,36 @@ function diff(before: any, after: any) {
 }
 function main() {
   const [command = "latest", a, b] = process.argv.slice(2);
+  if (command === "suite") {
+    const result = suite();
+    if (result.failed.length) process.exitCode = 1;
+    const path = root + "baseline.json";
+    if (a === "baseline") {
+      if (result.failed.length)
+        throw Error("Fix failed invariants before creating a baseline");
+      writeFileSync(path, JSON.stringify(result.cases, null, 2) + "\n", {
+        flag: "wx",
+      });
+    }
+    const changes = existsSync(path)
+      ? read("baseline")
+          .map((previous: any) => {
+            const current = result.cases.find((c) => c.id === previous.id);
+            return {
+              id: previous.id,
+              changes: current ? diff(previous, current) : { removed: true },
+            };
+          })
+          .filter((row: any) => Object.keys(row.changes).length)
+      : null;
+    return print({ ...result, baselineChanges: changes });
+  }
   if (command === "list")
     return print(ids.map((id) => read("runs/" + id + "/manifest")));
   if (!ids.length)
     return print({ runs: 0, next: "npm run dev:loop → 生成评测报告" });
   const run = load(a);
+  if (command === "audit") return print({ id: run.meta.id, ...audit(run) });
   const before = snapshot(run.score, run.report);
   if (command === "latest")
     return print({ ...run.meta, groups: before.groups, trace: run.trace });
@@ -63,6 +91,8 @@ function main() {
       from: run.meta.id,
       to: other.meta.id,
       sameInput: run.meta.inputHash === other.meta.inputHash,
+      qualityChanges: diff(audit(run), audit(other)),
+      review: reviewDiff(run, other),
       changes: diff(before, snapshot(other.score, other.report)),
       calls: [run.meta.calls, other.meta.calls],
       narrativeChanged:
@@ -70,7 +100,8 @@ function main() {
         JSON.stringify(other.report.narrative),
     });
   }
-  if (command !== "replay") throw Error("latest | list | compare | replay");
+  if (command !== "replay")
+    throw Error("latest | list | audit | compare | replay | suite");
   const { facts, target, rows, pending, mode } = run.input;
   const r = pipeline.evaluate(
     facts,
