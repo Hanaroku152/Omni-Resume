@@ -145,10 +145,9 @@
 .marginNotes {
   position: sticky;
   top: 88px;
-  background: white;
-  border-radius: 17px;
-  padding: 17px;
-  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 18px;
+  padding: 16px;
   min-width: 0;
 }
 .noteList {
@@ -162,8 +161,9 @@
 .marginCard {
   display: block;
   text-align: left;
-  border: 1px solid var(--line);
-  padding: 15px;
+  border: 0;
+  text-wrap: pretty;
+  padding: 14px;
   border-radius: 12px;
   width: 100%;
   margin-bottom: 10px;
@@ -183,18 +183,20 @@
 }
 .marginCard q {
   font-size: 13px;
-  border-left: 2px solid var(--paint);
-  padding-left: 9px;
-  color: #645f57;
+  color: #596b84;
+  padding: 0;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .marginCard:hover,
+.marginCard.hovered {
+  background: #f7f9fc;
+}
 .marginCard.chosen {
-  border-color: var(--paint);
-  background: var(--wash);
+  background: #f0f5fb;
+  box-shadow: none;
 }
 .noteControl {
   padding-top: 10px;
@@ -464,12 +466,19 @@
   gap: 5px;
   margin: 11px 0;
 }
+.reviewFilters select:hover {
+  background: #e9edf0;
+}
+.marginNotes :is(button, select, [tabindex]):focus-visible {
+  outline: 2px solid #34587f;
+  outline-offset: 0;
+}
 .reviewFilters select {
   flex: 1;
   width: 0;
   min-width: 0;
-  background: #faf9f6;
-  border: 1px solid var(--line);
+  background: #f3f4f5;
+  border: 0;
   border-radius: 7px;
   color: #56534f;
   font: 12px system-ui;
@@ -483,6 +492,32 @@
   content: "  ✓ 已核对";
   color: #217665;
 }
+.brief .scoreChange {margin-top:12px;font-size:15px;font-weight:600;color:#506581}
+.brief .scoreChange.improved,.marginNotes .proofProgress.complete {color:#147660}
+.proofProgress.complete {position:relative}
+.proofProgress.complete:before {content:"✓ ";font-weight:700}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .brief .portraitLabel {display:inline-block;animation:stampLabel .44s .45s ease-out backwards}
+  .brief .scoreChange {animation:riseResult .38s .85s ease-out backwards}
+  .fitTrack i {transform-origin:left;animation:fillMatch .48s cubic-bezier(.2,.8,.2,1) backwards}
+  .fitLine [aria-label="主方向"] {display:inline-block;animation:stampLabel .34s .38s ease-out backwards}
+  .gradeLine b[data-gain]:not([data-gain=""])::after {animation:riseResult .32s ease-out}
+  .ink.current .proofStroke {stroke-dasharray:1;animation:drawProof .38s ease-out backwards}
+  .marginCard.reviewed > .row b:after {display:inline-block;animation:stampLabel .26s ease-out}
+  .proofProgress.complete:after {
+    content:"✦";position:absolute;left:40%;top:0;color:#db920c;pointer-events:none;
+    text-shadow:-20px 6px #eab23c,19px 4px #f4bc40;opacity:0;animation:proofStars .85s ease-out;
+  }
+}
+@keyframes proofStars {
+  from {translate:0 0;scale:.35;opacity:0}
+  38% {opacity:1;scale:1}
+  to {translate:0 -24px;scale:.8;opacity:0}
+}
+@keyframes stampLabel {from{opacity:0;transform:scale(1.14) rotate(-3deg)}65%{opacity:1;transform:scale(.97)}to{transform:none}}
+@keyframes riseResult {from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+@keyframes fillMatch {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes drawProof {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .refList {
   display: flex;
   gap: 6px;
@@ -499,14 +534,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: white;
-  border: 1px solid var(--line);
+  background: #ffffffa8;
+  border: 0;
   border-radius: 6px;
   padding: 4px 7px;
 }
 .refChip.current,
 .refChip:hover {
-  border-color: var(--paint);
+  background: white;
+  font-weight: 600;
   color: var(--paint);
 }
 .refChip:disabled {
@@ -590,3 +626,94 @@
   }
 }
 
+
+/* Manuscript navigation */
+.proofTabs{display:flex;align-items:center;justify-content:space-between;gap:2px;margin-top:11px;flex-wrap:wrap}
+.proofTabs button{font:500 12px/1.8 system-ui;color:var(--ink);padding:2px 4px;border-radius:6px;white-space:nowrap}
+.proofTabs button[aria-pressed=true],.proofTabs button:hover{background:#edf1f6}
+.proofTabs button[aria-pressed=true]{font-weight:700}
+.proofTabs button:not(:first-child):before{content:"";display:inline-block;background:var(--paint);border-radius:50%;width:6px;height:6px;margin-right:3px;vertical-align:2px}
+#manuscript [data-level="1"]{--paint:#b33e34;--wash:#fff1ec}
+#manuscript [data-level="2"]{--paint:#b56814;--wash:#fff6e4}
+#manuscript [data-level="3"]{--paint:#4265ad;--wash:#edf3ff}
+#manuscript [data-level="4"]{--paint:#217665;--wash:#eaf7f0}
+.proofTabs button[data-level]:not(:first-child)[aria-pressed=true]{color:var(--paint);background:var(--wash)}
+.marginCard[data-status]:not([data-status=""]):not(.reviewed):after{content:attr(data-status);display:block;font-size:12px;margin-top:8px;color:#61748a}
+.marginCard .copyDraft{font-weight:600;font-size:13px;color:#264c7e;margin-top:7px}
+.marginNotes .reviewFilters select{flex:1.15}
+.marginNotes .reviewFilters select:nth-child(2){flex:1.35}
+.marginNotes .noteControl{gap:2px;flex-wrap:wrap}
+.marginNotes .noteControl button{white-space:nowrap;font-size:13px;padding:4px 2px}
+.marginNotes .noteList{overscroll-behavior:contain}
+.proofGrid:focus-visible{outline:2px solid #ddb357;outline-offset:5px}
+@media screen and (min-width:841px){
+  #manuscript .marginNotes{display:flex;flex-direction:column;max-height:calc(100dvh - 104px)}
+  #manuscript .marginNotes[hidden]{display:none}
+  #manuscript .marginNotes .noteList{min-height:0;max-height:none;flex:1 1 auto}
+  #manuscript .marginNotes>:not(.noteList){flex-shrink:0}
+}
+@media print{.proofTabs,.copyDraft{display:none}}
+
+/* Paragraph notes stay beside the bracket, outside the text column. */
+#manuscript .pin.leftProof {
+  left: 0;
+  right: auto;
+  width: 3.2%;
+  height: 40px;
+}
+#manuscript .leftProof b {
+  right: auto;
+  left: 50%;
+  width: auto;
+  padding: 4px 2px;
+  border-radius: 5px;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  font: 600 11px/1.25 system-ui;
+  letter-spacing: 2px;
+  transform: translate(-50%, -50%);
+  box-shadow: none;
+}
+#manuscript .proofProgress, #manuscript .position {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#manuscript .position { order: 1; color: #526580 }
+#manuscript .noteControl { justify-content: space-between }
+#manuscript .proofDraft strong {display:inline; margin:0; color:#142e4d}
+#manuscript .proofDraft p, #manuscript .proofFill p {margin:5px 0; line-height:1.75; color:#253b57}
+#manuscript .proofDraft .draftTools small, #manuscript .proofFill small:last-child {font-weight:400;color:#526580}
+#manuscript .proofDetail {margin:7px 0 0}
+.proofDetail em {font-style:normal;color:var(--paint);font-weight:600;margin-right:6px}
+#manuscript .draftTools {gap:8px;flex-wrap:wrap}
+#manuscript .draftTools button {margin:0;padding:0 3px}
+#manuscript .marginCard {border-radius:16px;padding:15px 16px;line-height:1.65}
+#manuscript .marginCard > .row b {color:#53667f;font-weight:500;letter-spacing:.02em}
+#manuscript .marginCard > .row b:before {
+  content:"";display:inline-block;width:7px;height:7px;margin-right:7px;
+  background:var(--paint);border-radius:50%;vertical-align:1px;
+}
+#manuscript .marginCard > strong {font-size:16px;line-height:1.45;margin-top:9px}
+#manuscript .marginCard .proofReason {color:#384c68;font-size:14px;line-height:1.72}
+#manuscript .marginCard .advice {border:0;background:#fff;border-radius:12px;padding:11px 13px;margin-top:13px}
+#manuscript .marginCard .advice p {margin:6px 0 0;font-size:14px;color:#233955;line-height:1.74}
+#manuscript .marginCard .advice small:first-child,
+#manuscript .marginCard .draftLabel {font-size:13px;color:#23446d;font-weight:650;letter-spacing:0}
+#manuscript .marginCard .draftTools small {font-size:12px;color:#65758a;margin-right:auto}
+#manuscript .marginCard .copyDraft {color:#215aaa;display:inline-flex;align-items:center;gap:5px;padding:3px 6px;border-radius:7px}
+#manuscript .marginCard .copyDraft:hover {background:#edf4ff}
+#manuscript .copyDraft:before {content:"";width:10px;height:12px;box-sizing:border-box;border:1.4px solid currentColor;border-radius:2px;box-shadow:-3px -3px white,-4px -4px currentColor;margin:3px 1px 0 4px}
+#manuscript .marginCard .proofOptions p {font-weight:500}
+#manuscript .marginCard .refChip {background:#fff;color:#425774}
+#manuscript .marginCard .refChip.current {color:#2057a4}
+#manuscript .marginCard:not(.chosen) .proofMore {display:none}
+#manuscript .marginCard[data-status="原文已修改"] .advice {display:none}
+#manuscript .marginCard .refChip.current {text-decoration:underline;text-underline-offset:3px}
+#manuscript .ink.paragraphMark:is(.chosen,.hovered) path {stroke-width:3}
+@media(max-width:840px) {
+  #manuscript .leftProof b {font-size:10px;left:0}
+}
+
+#manuscript .proofOptions p {margin:5px 0; font-weight:600}
+#manuscript .proofMore summary {cursor:pointer; margin-top:9px; font-size:13px; color:var(--paint)}
