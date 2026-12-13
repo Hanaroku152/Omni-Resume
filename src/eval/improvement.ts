@@ -1,6 +1,7 @@
 import type { Evaluation, Facts } from "./engine";
 import { workScore, type WorkRecord } from "./experience";
 import { profiles, policy } from "./profiles";
+import { taskGroups } from "./structure";
 import { grade } from "./grade";
 
 type Item = {
@@ -138,61 +139,57 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
     const parts = d.lines
       .filter((l) => l.name !== "优先条件")
       .flatMap((l) => l.parts || []);
-    const selected = parts
-      .filter(gap)
-      .sort(
-        (a, b) =>
-          Number(a.earned / a.max >= 0.75) - Number(b.earned / b.max >= 0.75),
-      )
-      .slice(0, 3);
+    // Only a new practice can expand coverage. Verification alone belongs to project quality.
+    const selected = parts.filter(p=>p.max>0 && p.earned/p.max < .75)
+      .sort((a,b)=>(b.max*.75-b.earned)-(a.max*.75-a.earned)).slice(0,2);
     if (!selected.length) return;
-
-    const estimate = (level: number) =>
-      base((l) =>
-        (l.parts || []).reduce(
-          (s, p) =>
-            s +
-            (selected.includes(p) ? Math.max(0, p.max * level - p.earned) : 0),
-          0,
-        ),
-      );
-    const absent = selected.filter(p=>p.earned/p.max < 0.75);
-    const verify = plan("验证已有实现", selected.map(p=>{
-      const a = r.abilities.find(a=>a.name===p.name);
-      const entry = a?.entry == null ? undefined : f.entries[a.entry];
-      const topic = a?.quote?.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
-      const where = [entry?.title,topic].filter(Boolean).join(" · ");
-      const check = /回放/.test(a?.excerpt || "") ? "用同一时间段的写入记录核对回放结果，检查起止位置是否多播或漏播。"
-        : /同步/.test(a?.excerpt || "") ? "选一次中断重连，核对两端的数据能否恢复一致。"
-        : "用一个真实输入对照预期和实际结果，记录验证条件。";
-      return "「"+(where || p.name)+"」"+check;
-    }),estimate(1));
-    const path = absent.length ? timeline(undefined, plan(
-      "补充"+role+"实践",
-      ["优先在现有工作或项目中实践「"+absent.map(p=>p.name).join("、")+"」，说明具体输入、操作与结果。"],
-      estimate(0.75)
-    ), verify) : timeline(undefined,verify);
-    return { ...path, skills: selected.map(p => p.name) };
+    const examples:Record<string,string> = {
+      任务编排:"把多步任务拆成可恢复的步骤，让中断的任务从失败处继续。",
+      工具调用:"让助手根据用户意图选择工具，缺少必要参数时先追问。",
+      上下文管理:"处理一次多轮对话中的信息更新，让后续回答采用最新约束。",
+      效果评测:"为现有助手整理一组真实失败样例，对比改动前后的任务成功率。",
+      可靠性:"给已有接口加入重复提交保护，确保超时重试不会重复写入。",
+      数据存储:"从慢查询入手，结合执行计划调整索引并对比扫描行数。",
+      服务开发:"把现有功能做成可调用的接口，处理参数校验和异常返回。",
+    };
+    const skills=selected.map(p=>p.name);
+    const target=base(l=>(l.parts??[]).reduce((sum,p)=>sum+(selected.includes(p)?p.max*.75-p.earned:0),0));
+    const path=timeline(undefined,plan(role+" · 补足岗位实践",skills.map(name=>{
+      const ability=r.abilities.find(a=>a.name===name);
+      const source=ability?.entry==null ? undefined : f.entries[ability.entry]?.title;
+      return "「"+name+"」"+(Object.hasOwn(examples,name)?examples[name]:
+        (source?"在「"+source+"」中":"在现有经历中")+"补充一项实际使用这项能力的任务，写清你负责的操作和交付结果。");
+    }),target));
+    return {...path,skills};
   }
   if (d.label === "项目质量") {
     if (d.lines.length) {
-      // Improve the existing work. Only credit the criteria the proposed check addresses.
-      const chosen = d.lines.find(l=>l.parts?.some(p=>gap(p) && ["测试验证","架构取舍"].includes(p.name)));
-      if (!chosen || chosen.entry == null || !chosen.parts) return;
-      const entry = f.entries[chosen.entry];
-      const measured = entry.points.find(p=>/P(?:95|99)|压测|题集|命中率|对照组/i.test(p));
-      const point = measured || entry.points[0] || "";
-      const topic = point.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
-      const task = /P(?:95|99)|压测/i.test(point)
-        ? "保持请求负载不变，对比改动前后的延迟分布，注明从哪里开始计时、到哪里结束。"
-        : /题集|命中率/.test(point)
-          ? "从没有命中的样例里选一类，检查问题出在召回还是排序。用同一批题复测，记录哪些题仍然失败。"
-          : "选一个容易失败的场景，保留复现步骤，比较修改前后的行为，说明为什么采用现在的方案。";
-      const checks = chosen.parts.filter(p=>p.name==="测试验证" || p.name==="架构取舍");
-      const total = chosen.parts.reduce((sum,p)=>sum+p.max,0);
-      const gain = checks.reduce((sum,p)=>sum+p.max-p.earned,0);
-      return timeline(undefined,plan([chosen.name,topic].filter(Boolean).join(" · "),[task],
-        base(l=>l===chosen && total ? l.max*gain/total : 0)));
+      // A reported latency is not itself a reason to ask for another benchmark.
+      for (const project of d.lines) {
+        if(project.entry==null || !project.parts) continue;
+        const points=f.entries[project.entry].points;
+        const design=project.parts.find(p=>p.name==="架构取舍" && gap(p));
+        const test=project.parts.find(p=>p.name==="测试验证" && gap(p));
+        if(!design && !test) continue;
+        const choices:[RegExp, RegExp, string][]=[
+          [/弹幕|广播|扇出/, /慢连接|慢客户端|慢消费者|背压/, "让一部分客户端暂停读取，观察发送队列是否堆积、正常用户收消息是否变慢。根据结果决定何时丢弃过期弹幕或断开慢连接。"],
+          [/检索|召回|重排/, /召回不足|排序错误|召回失败|重排失败/, "把未命中的问题分成两类：候选里没有正确段落，或有但排名靠后。分别调整召回和排序，再用原题集复测。"],
+          [/工具调用|Agent|智能体/i, /重复执行|重复调用|重复提交|重复扣款/, "模拟工具已执行但响应超时的情况，检查重试会不会重复执行，明确哪些操作需要先查询状态。"],
+          [/分片上传|断点续传/, /重复分片|重复上传|重复提交/, "在最后一个分片上传后断网，再次提交同一分片，检查文件是否重复合并或损坏。"],
+          [/缓存|异步同步/, /乱序|旧值覆盖|版本校验/, "让同一条数据的两次更新逆序到达，检查旧值是否覆盖新值，再决定是否需要版本校验。"],
+        ];
+        const tasks = taskGroups(points);
+        for(const [pattern,covered,task] of choices){
+          const group = tasks.find(({lines}) => lines.some(p=>pattern.test(p)) && !lines.some(p=>covered.test(p)));
+          const point = group?.lines.find(p=>pattern.test(p));
+          if(!point) continue;
+          const topic=point.match(/^([^，。；：:]{2,24})[：:]/)?.[1];
+          const title=[project.name,topic].filter(Boolean).join(" · ");
+          // The outcome is unknown. Do not award design or validation points in advance.
+          return timeline(undefined,plan(title,[task]));
+        }
+      }
+      return;
     }
     const listed = f.entries.find((_,i)=>r.kinds[i]==="项目");
     if (listed) return timeline(plan(listed.title, ["用一个具体功能说明它服务谁、你如何实现，以及怎样确认它能正常工作。"]));
