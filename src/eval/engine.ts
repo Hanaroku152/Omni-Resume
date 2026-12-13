@@ -1,7 +1,7 @@
-import { pointRole } from "./structure";
-import { asserted, hasOutcome, substantiated } from "./claims";
+import { pointRole, contributionAction } from "./structure";
+import { asserted, hasOutcome, substantiated, observableDelivery, singleWriteSync } from "./claims";
 import { dimensionFor } from "./rubric";
-import { blend, policy, profiles, stages, type Target } from "./profiles";
+import { blend, policy, profiles, type Target } from "./profiles";
 export type Entry = {
   heading?: string;
   id: string;
@@ -213,7 +213,7 @@ export const baseRules: Rule[] = [
     if (f.stable && f.typography) out.push(...f.typography);
     return out;
   },
-  (f, t) =>
+  (f) =>
     f.entries.flatMap((e, entry) => {
       const out: Decision[] = [];
       const body = e.points.filter(p=>pointRole(p)==="正文");
@@ -255,8 +255,10 @@ export const baseRules: Rule[] = [
       check(
         "B1",
         "个人贡献",
-        /(?:负责|实现|设计|开发|构建|搭建|排查|部署|复现|修复|提出|新增|重构|维护|主导|编写|完成|引入|验证|改为|提取|切分|标注|重建|绑定|合并|implemented|developed|built).{2,}/i,
-        stages[t.stage].hint,
+        contributionAction,
+        entryKind(e) === "项目"
+          ? "选一个核心功能，写明你具体实现了哪一步。"
+          : "写清你在这段经历中负责的具体工作。",
       );
       if (pr) {
         out[0].quote = pr;
@@ -266,9 +268,9 @@ export const baseRules: Rule[] = [
       check(
         "B2",
         "约束与问题",
-        /修复|针对|为了解决|解决|为避免|为方便|漏掉|错页|瓶颈|问题|超时|故障|失效|冲突|漏读|原因|限制|失败/,
+        hasConcreteNeed,
         "读者能看到做法，但难以判断它解决了什么。补一句触发这项工作的需求或故障。",
-        (!pr || e.points.length > 1) && out[0].state === "pass",
+        (!pr || e.points.length > 1) && (out[0].state === "pass" || e.points.some(hasConcreteNeed)),
       );
       const concurrency = body.find((p) =>
         /高并发|并发写|分布式|消息队列|跨实例|重复提交|异步任务/.test(
@@ -296,7 +298,7 @@ export const baseRules: Rule[] = [
       check(
         "C1",
         "交付与结果",
-        substantiated,
+        p => substantiated(p) || observableDelivery(p),
         "补充可核对的交付物或验证过程，可使用定性结果。",
       );
       const delivery = out.find((c) => c.id === "C1")!;
@@ -313,15 +315,7 @@ export const baseRules: Rule[] = [
           ? "写了测试通过，但还看不出验证了什么。补一个测试场景和实际观察到的行为即可。"
           : "这段经历未识别到已完成的交付或验证。可以补一次真实测试的输入和观察结果。如果工作仍在进行，写清已经完成的部分即可。";
       }
-      const unverified = body.find(
-        (p) =>
-          /提高|提升|缩短|加快|减少|降低|优化了|改善/.test(asserted(p)) &&
-          !substantiated(p) &&
-          !/(?:为了|旨在|目标是|用于|以便|计划|期望).{0,6}(?:提高|提升|缩短|降低|减少)/.test(
-            p,
-          ) &&
-          !/(由|从).+(至|到)|实测|验证|对比/.test(p),
-      );
+      const unverified = body.find(p => effectPhrase(p));
       out.push({
         id: "C4",
         entry,
@@ -336,7 +330,7 @@ export const baseRules: Rule[] = [
           : unverified
             ? "“" +
               (effectPhrase(unverified) ?? "该句") +
-              "”描述了效果。补充同一场景下的前后对照或验证方法。如果尚未测量，把预期效果写成设计目标。"
+              "”还缺验证依据。若未实测，保留具体做法，把效果写成设计目标。"
             : "未发现需要额外核验的效果声明。",
       });
       const vague = e.points.find(
@@ -406,11 +400,14 @@ export const baseRules: Rule[] = [
       const perf = e.points.filter((p) =>
         /QPS|TPS|吞吐|压测|并发.{0,40}P9[059]/i.test(asserted(p)),
       );
-      const weak = perf.find(
-        (p) =>
-          !/(并发|连接|负载|请求量|用户数)/.test(p) ||
-          !/(单机|集群|核|机器|环境|实例)/.test(p),
-      );
+      const missingContext = (p:string) => {
+        const text = asserted(p);
+        const missing:string[] = [];
+        if (!/并发|连接|负载|请求量|用户数|每秒发送/.test(text)) missing.push("测试负载");
+        if (!/单机|集群|核|机器|环境|实例/.test(text)) missing.push("运行环境");
+        return missing;
+      };
+      const weak = perf.find(p=>missingContext(p).length);
       out.push({
         id: "C3",
         entry,
@@ -419,7 +416,7 @@ export const baseRules: Rule[] = [
         state: !perf.length ? "na" : weak ? "partial" : "pass",
         quote: weak || perf[0],
         note: weak
-          ? "建议核对测试负载与机器环境。"
+          ? "补上"+missingContext(weak).join("和")+"，方便读者判断这组数据适用于什么场景。"
           : "仅检查性能声明中的环境与负载线索。",
       });
       return out;
@@ -473,10 +470,32 @@ function relevance(name: string, s: string, roles: string[]) {
       return 0;
   }
 }
+export function hasConcreteNeed(point: string) {
+  const role = pointRole(point);
+  if (role === "技能" || role === "小标题") return false;
+  const text = asserted(point);
+  if (/修复|针对|解决|为避免|为方便|漏掉|错页|瓶颈|问题|超时|故障|失效|冲突|漏读|原因|限制|失败/.test(text)) return true;
+  const audience = /(?:面向|帮助|方便|供|让|为)[^。；，]{0,12}(?:用户|学生|老师|教师|商家|运营|客服|开发者|团队|同学|管理员|人员|作者|患者|医生|客户|店员|读者)/;
+  return text.split(/[。；]/).some(sentence => {
+    const who = sentence.match(audience)?.[0];
+    if (who && /(?:查询|查找|定位|追溯|检索|管理|处理|跟踪|核对|提交|预约|导出|查看|同步|筛选|排查|比对|分析|整理|统计|生成|上传|批改|审核)[^。；，]{2,}/.test(sentence.slice(sentence.indexOf(who)+who.length))) return true;
+    return /(?:难以|无法|找不到|看不到|容易|经常|反复|需要手动|只能手动)[^。；，]{2,24}(?:记录|数据|订单|文件|引用|位置|页面|结果|版本|资料|进度|状态|日志|消息|覆盖|丢失|出错|错位)/.test(sentence);
+  });
+}
+
 export function effectPhrase(point: string) {
-  return point.match(
-    /(?:提高|提升|缩短|加快|减少|降低|优化了|改善)[^，。、；,;！？\n]{1,48}/,
-  )?.[0];
+  const text = asserted(point);
+  // Single writes plus change capture explain removal of application double writes.
+  // Do not exempt separate performance claims in the same bullet.
+  const writePath = singleWriteSync(text);
+  const claims = writePath ? text.replace(/(?:减少|消除|避免|去掉)(?:了)?(?:业务层|应用层|业务侧|应用侧)(?:的)?双写(?=[，。；,;、]|$)/g,"") : text;
+  // A measurement about one outcome cannot validate another sentence.
+  for (const sentence of claims.split(/[。；;！\n]/)) {
+    if (substantiated(sentence) || /(?:由|从).+(?:至|到)|实测|验证|对比/.test(sentence)) continue;
+    if (/(?:为了|旨在|目标是|用于|以便|计划|期望).{0,6}(?:提高|提升|缩短|降低|减少)/.test(sentence)) continue;
+    const phrase = sentence.match(/(?:提高|提升|缩短|加快|减少|降低|优化了|改善)[^，。、；,;！？\n]{1,48}/)?.[0];
+    if (phrase) return phrase;
+  }
 }
 
 export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = []) {
@@ -590,6 +609,8 @@ export function evaluate(
   rules = baseRules,
   matches: Decision["matches"] = [],
 ) {
+  // Legacy selections must not bypass the actual work history.
+  if (target.stage === "首次实习") target = { ...target, stage: "日常实习" };
   const checks = rules
     .flatMap((run) => run(f, target))
     .map((c) => ({ ...c, area: dimensionFor(c.id) }));
