@@ -32,7 +32,8 @@ export function entryReview(
   const inventory =
     /^你(?:负责|参与|完成|实现|开发)/.test(primary) &&
     !/独立|体现|证明|价值|优势|清楚|明确|难以|尚|但|不足|亮点/.test(primary);
-  const model = (!inventory && primary) || usable(design) || primary;
+  const genericGap = /缺少验证|验证不足|缺少指标|未给出指标|缺少对照/.test(primary);
+  const model = (!inventory && !genericGap && primary) || usable(design) || (genericGap ? "" : primary);
   if (job) {
     if (!job.merit)
       return "这段经历只有岗位信息或背景介绍，暂时看不出具体交付。";
@@ -108,7 +109,7 @@ export function entryReview(
         ?.split(/[，。；：]/)
         .find((t) => t.includes(contrast) && t.length <= 38) ||
         "指标" + contrast) +
-      "，比单独列出最终成绩更能说明改动的价值。"
+      "，能看出方案调整带来的实际收益。"
     );
   if (!text) return prefix + "项目的实现和验证过程尚不清楚。";
   const focus = subject || "这项实践";
@@ -119,13 +120,13 @@ export function entryReview(
       "涉及具体的工程难点。" +
       (/回归|压测|故障注入/.test(text)
         ? "测试记录让方案的可靠性更容易判断。"
-        : "现有描述更能说明解决思路，效果还缺少验证。")
+        : "项目的价值主要体现在对实际约束的处理上。")
     );
   return (
     prefix +
     focus +
     (/上线|验收|用户反馈/.test(text)
       ? "有交付或使用记录，实际用途比较清楚。"
-      : "主要展示了功能实现，独立设计和验证过程还不突出。")
+      : "主要展示了基础功能，技术难点和方案取舍还不突出。")
   );
 }
