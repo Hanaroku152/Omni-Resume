@@ -1,5 +1,5 @@
 body {
-  --ink: #1d304c;
+  --ink: var(--omni-ink);
   --muted: #586b84;
   --accent: #28466c;
   --line: #dce2e7;
@@ -7,20 +7,23 @@ body {
   --gold: #edb53e;
   --gold-ink: #955c08;
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
-  background: #fbfaf6;
+  background: var(--omni-paper);
   color: var(--ink);
   font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 header {
-  background: #fbfaf6;
+  background: var(--omni-paper);
   z-index: 12;
 }
 .wrap {
   width: min(1140px, 90%);
 }
+@media (min-width: 901px) {
+  .brand {font:var(--omni-wordmark);letter-spacing:var(--omni-tracking)}
+}
 .brand svg {
   background: var(--ink);
-  color: #ffda7a;
+  color: var(--omni-mark);
   padding: 5px;
   width: 29px;
   height: 30px;
@@ -1917,3 +1920,8 @@ main .questions li strong.keyPhrase {
 .scoreHero .jdCheck > div { display:flex; justify-content:space-between; gap:12px; margin-top:7px; font-size:14px }
 .scoreHero .jdCheck > div span:last-child { white-space:nowrap; color:var(--gold-ink) }
 .scoreHero .jdCheck > div span.met:last-child { color:#226962 }
+
+.scoreHero .jdCheck > div span.optional:last-child { color:var(--muted) }
+
+.scoreHero .jdCheck .jdCaption { color:var(--muted); font-size:13px }
+.scoreHero .jdCheck .jdCaption + small { margin-left:0 }
