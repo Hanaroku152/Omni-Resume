@@ -1,56 +1,62 @@
 @media screen {
   .studio {
+    --gold: #edb53e;
+    --butter: #ffcf62;
     --unit: 7px;
     --button: 10px;
     --sheet: 15px;
-    --muted-ink: #726b63;
-    --subtle: #3927090c;
-    --down: #39270917;
-    --fine: #412b131c;
-    --ring: #a44e2b;
-    --accent-text: #914226;
-    --selected: #f6ebe3;
-    --selection-edge: #c6896b;
+    --muted-ink: #586b84;
+    --subtle: #2038580c;
+    --down: #20385817;
+    --fine: #dce2e7;
+    --ring: #34587f;
+    --accent-text: #23446b;
+    --selected: #fff5d9;
+    --selection-edge: #e7b343;
     --popover-shadow:
-      0 1px 3px #2918040a, 0 8px 18px #2918040e, 0 16px 42px #29180413;
+      0 1px 3px #172b470a, 0 8px 18px #172b470e, 0 16px 42px #172b4713;
 
-    --panel: #fcfbfa;
-    --bar: #f8f7f5;
+    --panel: #fbfaf6;
+    --bar: #f6f5ef;
     --surface: #fff;
-    --canvas: #eae9e6;
-    --group: #ece9e5;
-    --text: #262422;
-    --shadow: 0 0 0 0.5px var(--fine), 0 1px 3px #3725131c;
+    --canvas: #edf0f3;
+    --group: #ebeff2;
+    --text: #1d304c;
+    --shadow: 0 0 0 0.5px var(--fine), 0 1px 3px #20385818;
     --motion-press: 110ms;
     --motion-color: 140ms;
     --motion-panel: 180ms;
     --ease-out: cubic-bezier(0.2, 0.75, 0.24, 1);
-    --brand-fill: #aa4d2e;
-    --brand-light: #b45535;
-    --brand-deep: #9c4227;
+    --brand-fill: #1d304c;
+    --brand-light: #243c5c;
+    --brand-deep: #1d304c;
     --brand-action: linear-gradient(180deg, var(--brand-light), var(--brand-fill) 55%, var(--brand-deep));
-    --brand-shadow: 0 1px 2px #66270c26, 0 3px 6px -3px #66270c33;
-    --brand-hover: #b45332;
+    --brand-shadow: 0 1px 2px #182f4926, 0 3px 6px -3px #182f4933;
+    --brand-hover: #2b496e;
     --space-control: 6px;
     --space-panel: 12px;
   }
   .studio.is-dark {
-    --muted-ink: #bfb8ae;
+    --brand-fill: #34567d;
+    --brand-hover: #426995;
+    --brand-light: #385b84;
+    --brand-deep: #2d496b;
+    --muted-ink: #b2c1d2;
     --subtle: #ffffff0f;
     --down: #ffffff1c;
     --fine: #fff2;
-    --ring: #edac84;
-    --accent-text: #f4bb98;
+    --ring: #ffcf62;
+    --accent-text: #ffda83;
     --brand-shadow: 0 1px 2px #0004, 0 3px 6px -3px #0005;
-    --selected: #49382e;
-    --selection-edge: #c6896b;
+    --selected: #423a29;
+    --selection-edge: #b99950;
 
-    --panel: #242426;
-    --bar: #29292b;
-    --surface: #39393d;
-    --canvas: #18181a;
-    --group: #1f1f22;
-    --text: #f3f1ee;
+    --panel: #19283c;
+    --bar: #20324b;
+    --surface: #2b405a;
+    --canvas: #101b2b;
+    --group: #111f32;
+    --text: #f6f7fa;
     --control-bg: transparent;
     --control-border: transparent;
   }

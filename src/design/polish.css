@@ -157,10 +157,10 @@
 }
 
 @media screen {
-  .studio.is-dark .free-side-scroll .free-icons button {
+  .studio.is-dark .free-studio .free-side-scroll .free-icons button[aria-label] {
     border-color: transparent;
   }
-  .studio.is-dark .free-side-scroll .free-icons button:hover:enabled {
+  .studio.is-dark .free-studio .free-side-scroll .free-icons button[aria-label]:hover:enabled {
     border-color: #66665f;
   }
 }

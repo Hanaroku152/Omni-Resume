@@ -1,0 +1,93 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Omni-Eval · 简历评测设计预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f1;color:#242621;font:14px/1.65 system-ui,"Microsoft Yahei",sans-serif}header,nav,.row,.tabs{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:18px 5%;border-bottom:1px solid #e5e3dd;background:white}strong{font-size:21px;font-family:Georgia,serif}small,.sub{color:#656963;font-size:13px}main{max-width:1200px;margin:auto;padding:26px 26px 60px}button{font:inherit;color:inherit;background:white;border:1px solid #dcded7;border-radius:9px;padding:7px 13px;cursor:pointer}button:hover{border-color:#ad5436}button[aria-pressed=true],.primary{background:#993f25;color:#fff;border-color:#993f25}h1,h2,h3,p{margin:0}h1{font-size:24px;letter-spacing:-.6px}h2{font-size:17px}h3{font-size:15px}nav{margin:0 0 20px}.tabs{gap:5px}.grid,.metrics{display:grid;gap:16px}.metrics{grid-template-columns:repeat(3,1fr);margin-bottom:18px}.grid>div,.metrics>article{min-width:0;overflow-wrap:anywhere}.grid{grid-template-columns:1.13fr 1fr;align-items:start}article,section{background:white;border:1px solid #e2e2dc;border-radius:16px;padding:21px 24px}article b{font-size:32px;line-height:1.5;display:block;font-variant-numeric:tabular-nums}#state{font-size:24px;line-height:2}section{margin-bottom:14px}.bar{height:6px;background:#edece7;border-radius:8px;overflow:hidden}.bar i{display:block;height:100%;background:#53796b}.stat{display:grid;grid-template-columns:100px 1fr 50px;gap:10px;align-items:center;margin-top:14px}.stat span:last-child{text-align:right}.sub{margin-top:6px}.paper{font-family:Georgia,"SimSun",serif;padding:28px 30px;line-height:1.9}.paper h2{text-align:center;font-size:22px}.paper h3{color:#15599c;border-bottom:1px solid;margin:14px 0 7px}.paper p{margin:9px 0;padding:3px 7px;border-radius:5px}.focus{background:#fff1db;box-shadow:inset 3px 0 #bd6128}.issue{border-top:1px solid #eeece7;margin-top:14px;padding-top:12px}.issue p{margin:7px 0}.issue button{padding:3px 9px;font-size:13px}.bad{color:#a03c1c}.good{color:#25644c}.pill{background:#f3eee8;color:#88452c;padding:3px 10px;border-radius:6px;font-size:12px}.options{display:flex;flex-wrap:wrap;gap:15px;margin:12px 0}input{accent-color:#993f25}summary{cursor:pointer;font-weight:600}details p{padding:6px 0}#delta{padding:11px 14px;background:#edf3ed;border-radius:8px;margin:10px 0}#delta:empty{display:none}label{cursor:pointer}button:focus-visible,summary:focus-visible{outline:3px solid #2860b5}@media(max-width:760px){main{padding:16px}.grid,.metrics{grid-template-columns:minmax(0,1fr)}.metrics{gap:6px}.metrics article{padding:10px 15px}.metrics b,#state{font-size:22px;line-height:1.4;float:right}.paper{padding:20px}section{padding:15px}}
+</style>
+<header><div><strong>Omni-Resume</strong>　 /　简历评测</div><span class="pill">交互样稿 · 虚构数据 · 不联网</span></header>
+<main><nav><div><h1>这份简历还可以改什么？</h1><p class="sub">后端开发　·　示例报告　/　Rubric 0.1</p></div><div class="tabs"><button data-mode="0">初次评测</button><button data-mode="1">补齐基线</button><button data-mode="2">同时出现裁切</button></div></nav>
+<div class="metrics" aria-live="polite"><article>简历质量<b id="q"></b><p class="sub" id="qt"></p></article><article>岗位匹配<b id="m"></b><p class="sub" id="mt"></p></article><article>投递就绪<b id="state"></b><p class="sub" id="st"></p></article></div>
+<div class="grid"><div><section class="paper" id="paper"><h2>陈小禾</h2><div style="text-align:center" class="sub">后端开发　｜　联系方式已隐藏</div>
+<h3>教育背景</h3><b>某大学　｜　计算机科学与技术</b><span style="float:right">2022 – 2026</span>
+<h3>项目经历</h3><div class="row"><b>借阅台　｜　校园图书检索</b><b>2025</b></div>
+<p id="scope">负责检索接口与索引更新。开学选课期间，学生反复查询相同教材，热门书目查询集中访问数据库。</p>
+<p id="trade">在 Java 服务中用 Redis 缓存热门书目，按书目编号设置缓存键，借阅状态变化后清除对应缓存。</p>
+<p id="baseline"></p><p id="load">在 100 个并发用户下连续回放 10 分钟，记录检索接口 P95 延迟。</p>
+<h3>专业技能</h3><p id="end">Java、Redis、MySQL，了解消息队列的基本用法。</p></section>
+<section><h2>模拟评测条件</h2><div class="options"><label><input id="jd" type="checkbox" checked> 提供目标 JD</label><label><input id="pdf" type="checkbox"> PDF 已核验通过</label></div><p id="job">要求有 Java 与消息队列实践，负责检索服务，缓存经验优先。简历只列出了消息队列，缺少实践证据。</p><p class="sub">此处切换预设证据，不会读取实际文件。裁切场景会使先前的 PDF 核验失效。</p></section></div>
+<div><section><div class="row"><h2>优先处理</h2><button class="primary" id="fix">模拟修改并复评</button></div><div id="delta"></div><div id="issues"></div></section>
+<section><div class="row"><h2>质量分明细</h2><small>15% / 35% / 35% / 15%</small></div><div id="bars"></div><p class="sub">质量规则覆盖率 100% · PDF 单独核验</p></section>
+<section><details><summary>展开 20 条规则判定</summary><div id="rules"></div></details></section></div></div></main>
+<script>
+// 设计参考实现。输入已按声明、条目归并的规则值，范围 0..1；null 表示已验证的 NA。
+// 缺失键或 "unknown" 保留在覆盖率分母中。页面不稳定等情况由上游显式标记。
+function score(r, hasJD=false) {
+  const group = (pairs) => {
+    let total=0, known=0, sum=0;
+    for(const [id,w] of pairs){
+      const v=r[id];
+      if(v===null) continue;
+      total+=w;
+      if(v===undefined || v==="unknown") continue;
+      if(!Number.isFinite(v)||v<0||v>1) throw Error("Invalid rule: "+id);
+      known+=w; sum+=v*w;
+    }
+    return {value:known ? 100*sum/known : null, coverage:total?known/total:null};
+  };
+  const spec={A:[4,15],B:[5,35],C:[4,35],D:[3,15]};
+  const dimensions={}, weights=[];
+  for(const [key,[n,w]] of Object.entries(spec)){
+    const g=group(Array.from({length:n},(_,i)=>[key+"0"+(i+1),1]));
+    dimensions[key]=g; weights.push([g,w]);
+  }
+  const active=weights.filter(([g])=>g.coverage!==null);
+  const denom=active.reduce((s,[,w])=>s+w,0);
+  const coverage=denom?active.reduce((s,[g,w])=>s+g.coverage*w,0)/denom:0;
+  const ready=coverage>=.9 && weights.every(([g])=>g.coverage!==null&&g.coverage>=.75)
+    && [r.A01,r.A02,r.C01,r.D01].every(Number.isFinite);
+  const raw=ready?weights.reduce((s,[g,w])=>s+g.value*w/100,0):null;
+  const capped=ready&&dimensions.C.value<40&&dimensions.C.coverage===1;
+  const quality=raw===null?null:Math.round(Math.min(raw,capped?65:100));
+  let match=null,matchCoverage=null;
+  if(hasJD){
+    const m=group([["E01",60],["E02",40]]);
+    matchCoverage=m.coverage;
+    if(m.coverage===1 && m.value!==null){
+      const bonus=Number.isFinite(r.E03)?5*group([["E03",1]]).value/100:0;
+      match=Math.round(Math.min(Number.isFinite(r.E01)&&r.E01<.4?65:100,m.value+bonus));
+    }
+  }
+  const blocks=["A01","A02","D01","D04"].filter(k=>r[k]===0);
+  const pending=["A01","A02","D01","D02","D03","D04"].filter(k=>!Number.isFinite(r[k]));
+  const warnings=["A02","A03","A04","D01","D02","D03","D04"].filter(k=>Number.isFinite(r[k])&&r[k]<1&&!blocks.includes(k));
+  return {quality,raw,capped,dimensions,coverage,match,matchCoverage,blocks,pending,warnings};
+}
+const $=id=>document.getElementById(id);
+let mode=0;
+const names="联系方式 占位符 时间顺序 经历字段 问题定义 实现步骤 选型依据 个人职责 方案适配 可验证成果 比较基线 压测条件 信息增量 内容裁切 分页 阅读密度 PDF核验 必备条件 核心职责 加分项".split(' ');
+function locate(id){document.querySelectorAll('.focus').forEach(e=>e.classList.remove('focus'));$(id).classList.add('focus');$(id).scrollIntoView({block:'nearest'})}
+function render(){
+const fixed=mode!==0,cut=mode===2,jd=$('jd').checked;
+if(cut)$('pdf').checked=false;$('pdf').disabled=cut;
+const r={A01:1,A02:1,A03:1,A04:1,B01:1,B02:1,B03:.5,B04:1,B05:1,C01:1,C02:+fixed,C03:.5,C04:1,D01:+!cut,D02:1,D03:1,D04:$('pdf').checked?1:undefined,E01:.5,E02:1,E03:1};
+const v=score(r,jd);
+document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.mode===mode)));
+$('q').textContent=v.quality+' / 100';$('qt').textContent=fixed?'同一规则版本 · 较初次 +'+(v.quality-83):'质量分独立于目标岗位';
+$('m').textContent=jd?v.match+' / 100':'未评测';$('mt').textContent=jd?'2 项必备条件满足 1 项':'可选填目标岗位描述';$('job').hidden=!jd;
+$('state').textContent=cut?'建议先修复':r.D04?'已检查范围通过':'待核验 PDF';$('state').className=cut?'bad':r.D04?'good':'';
+$('st').textContent=cut?'第 1 页有文字裁切':r.D04?'未发现阻断项':'编辑器预检通过，未读回文件';
+$('baseline').textContent=fixed?'相同回放负载下，相比未启用缓存的版本，检索接口 P95 延迟从 250 ms 降至 100 ms，降低 60%。':'检索接口响应时间降低 60%。';
+$('end').style.cssText=cut?'white-space:nowrap;overflow:hidden;width:55%;background:#fde9e4':'';
+$('delta').textContent=fixed?'已解决 C02 · 补齐对照版本及前后时延'+(cut?'；新增 D01 · 技能行裁切':'；其他内容判定沿用'):'';
+$('fix').textContent=fixed?'返回初次评测':'模拟修改并复评';
+let rows=[];
+if(cut)rows.push(['D01','技能行被裁切','缩短文字或允许换行，再检查实际 PDF。','end']);
+if(!fixed)rows.push(['C02','60% 是和什么比？','写清对照版本、测试口径与前后时延。只填写能核实的数据。','baseline']);
+rows.push(['C03','压测环境不完整','已给出并发量和时长，可以再补充机器配置与数据规模。','load'],['B03','为什么选择这套缓存策略？','补充允许的数据延迟和选择主动失效的原因。','trade']);
+if(jd)rows.push(['E01','消息队列只有技能词','若有实际经历，补充处理的任务；没有就保留缺口。','end']);
+$('issues').innerHTML=rows.map(([code,title,msg,id])=>'<div class="issue"><div class="row"><h3>'+code+'　'+title+'</h3><button data-locate="'+id+'">定位原句 ↗</button></div><p>'+msg+'</p></div>').join('');
+$('bars').innerHTML=Object.values(v.dimensions).map((g,i)=>'<div class="stat"><span>'+['基础完整性','工程叙述','成果与表达','视觉排版'][i]+'</span><div class="bar"><i style="width:'+g.value+'%"></i></div><span>'+Number(g.value.toFixed(1))+'</span></div>').join('');
+$('rules').innerHTML=Object.entries(r).map(([k,val],i)=>'<p class="row"><span>'+k+'　'+names[i]+'</span><span>'+(!jd&&k.startsWith('E')?'不适用':k==='E01'?'1 / 2 项通过':val===undefined?'未核验':val===1?'通过':val===0?'未通过':'部分满足')+'</span></p>').join('');
+document.querySelectorAll('.focus').forEach(e=>e.classList.remove('focus'));$(rows[0][3]).classList.add('focus')
+}
+document.addEventListener('click',e=>{if(e.target.dataset.locate)locate(e.target.dataset.locate);if(e.target.dataset.mode!=null||e.target.id==='fix'){mode=e.target.id==='fix'?(mode?0:1):+e.target.dataset.mode;$('pdf').checked=false;render()}});
+document.addEventListener('change',render);render();
+</script></html>

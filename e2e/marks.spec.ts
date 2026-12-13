@@ -57,3 +57,38 @@ test("library fits a narrow viewport and accepts local files", async ({
     /上传图片/,
   );
 });
+
+test("icon search retains filters and supports keyboard selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "图标库", exact: true }).click();
+  const dialog = page.locator(".icon-picker");
+  const search = dialog.getByLabel("搜索图标");
+  const category = dialog.getByRole("button", { name: "高校", exact: true });
+  await category.click();
+  await search.fill("no-such-campus-xyzz");
+  await expect(dialog.getByText("查看全部图标")).toBeVisible();
+  await dialog.getByRole("button", { name: "清空搜索" }).click();
+  await expect(search).toBeFocused();
+  await expect(category).toHaveAttribute("aria-pressed", "true");
+  const icons = dialog.locator(".icon-grid button");
+  await expect(icons.nth(1)).toBeVisible();
+  await search.press("ArrowDown");
+  await expect(icons.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(icons.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await search.fill("pku");
+  await expect(icons.first()).toHaveAccessibleName("北京大学");
+  await expect(icons).toHaveCount(1);
+  await search.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(dialog).toBeVisible();
+  await search.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".action-tip img")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".action-tip")).toHaveCount(0);
+});

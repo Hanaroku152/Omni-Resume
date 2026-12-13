@@ -11,6 +11,7 @@ test("color popovers allow HEX editing, canvas sampling and explicit cancellatio
   await page.getByRole("button", { name: "主题颜色", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "主题调色板", exact: true }),
     hex = panel.getByLabel("主题 HEX", { exact: true });
+  await expect(hex).toHaveValue("#0756a5");
   await hex.fill("#123");
   await hex.press("Enter");
   await expect(hex).toHaveValue("#112233");
@@ -40,7 +41,7 @@ test("color popovers allow HEX editing, canvas sampling and explicit cancellatio
   await panel
     .getByRole("button", { name: "恢复主题默认色", exact: true })
     .click();
-  await expect(hex).toHaveValue("#171717");
+  await expect(hex).toHaveValue("#0756a5");
   await page.screenshot({ path: "../refinement-colors.png" });
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);

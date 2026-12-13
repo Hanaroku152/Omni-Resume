@@ -1,0 +1,754 @@
+import { assessWork, workScore, type WorkRecord } from "./experience";
+import { abilityScale, performanceScore } from "./abilityScale";
+import { portrait } from "./portrait";
+import { standing } from "./standing";
+import { paperSignals } from "./research";
+import { profiles } from "./profiles";
+import { improvement } from "./improvement";
+import { grade } from "./grade";
+import { asserted } from "./claims";
+import type { Evaluation, Facts } from "./engine";
+import { weightsFor, roleFamily, schoolBands } from "./competitionPolicy";
+
+const round = (v: number) => Math.round(v * 10) / 10;
+type Line = {
+  name: string;
+  max: number;
+  earned: number;
+  reason: string;
+  quote?: string;
+  parts?: Line[];
+  entry?: number;
+  work?: WorkRecord;
+};
+function row(
+  name: string,
+  max: number,
+  earned: number,
+  reason: string,
+  quote?: string,
+  parts?: Line[],
+): Line {
+  return {
+    name,
+    max,
+    earned: round(Math.min(max, earned)),
+    reason,
+    quote,
+    parts,
+  };
+}
+function sum<K extends "max" | "earned">(rows: Record<K, number>[], key: K) {
+  return round(rows.reduce((s, x) => s + x[key], 0));
+}
+function scale(lines: Line[], max: number) {
+  const den = sum(lines, "max");
+  if (!den) return lines;
+  // Give equal weights equal displayed maxima. Carry rounding only within partial credits.
+  const unit = max / den;
+  const precision = 10;
+  const limits = lines.map((l) => Math.floor(l.max * unit * precision + 1e-7));
+  const order = lines
+    .map((l, i) => ({ i, f: l.max * unit * precision - limits[i] }))
+    .sort((a, b) => b.f - a.f);
+  for (const { i } of order.slice(
+    0,
+    Math.round(max * precision) - limits.reduce((a, b) => a + b, 0),
+  ))
+    limits[i]++;
+  const points = lines.map((l, i) =>
+    l.earned === l.max
+      ? limits[i]
+      : Math.min(limits[i], Math.round(l.earned * unit * precision)),
+  );
+  return lines.map((l, i) => ({
+    ...l,
+    max: limits[i] / precision,
+    earned: points[i] / precision,
+  }));
+}
+export function normalizedTotal(
+  groups: { earned: number }[],
+  denominator: number,
+) {
+  const tenths = groups.reduce((s, g) => s + Math.round(g.earned * 10), 0);
+  return Math.round((tenths * 10) / denominator);
+}
+
+export function compositeScore(core: number, bonus: number) {
+  return round(core + bonus);
+}
+
+export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
+  const base = grade(r, incomplete);
+  const weights = weightsFor(r.target);
+  const ability = abilityScale(r, f);
+  const papers: Line[] = [];
+
+  const groups: {
+    label: string;
+    weight: number;
+    earned: number;
+    score: number | null;
+    lines: Line[];
+    tip: string;
+    ids: string[];
+  }[] = [];
+  function group(
+    label: string,
+    lines: Line[],
+    tip: string,
+    ids: string[] = [],
+    skip = false,
+  ) {
+    const max = skip ? 0 : weights[groups.length];
+    const normalized = scale(lines, max);
+    const baseScore = max
+      ? Math.round((sum(normalized, "earned") * 100) / max)
+      : 0;
+    const score = !max
+      ? null
+      : label === "实习与工作"
+        ? workScore(
+            lines.flatMap((l) => (l.work ? [l.work] : [])),
+            r.target.stage,
+          )
+        : ability(label, baseScore, lines);
+    const earned =
+      score == null ? 0 : round((max * performanceScore(score)) / 100);
+    groups.push({
+      label,
+      weight: max,
+      earned,
+      score,
+      lines: normalized,
+      tip,
+      ids,
+    });
+  }
+  const work: Line[] = [],
+    projects: Line[] = [],
+    oss: Line[] = [];
+  const depthEvidence: Line[] = [];
+  const seen = new Set<string>();
+  f.entries.forEach((e, i) => {
+    const text = e.points.map(asserted).join("。");
+    const key =
+      r.kinds[i] === "工作实践"
+        ? text.replace(/\s/g, "").replace(/\d+(?:\.\d+)?/g, "#")
+        : text.replace(/\s/g, "");
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    const title = e.title.split(/[｜|]/)[0].trim() || "经历 " + (i + 1);
+    const kind = r.kinds[i];
+    const signals = (ids: string[]) =>
+      r.checks.filter(
+        (c) =>
+          c.entry === i &&
+          ids.includes(c.id) &&
+          !["unknown", "na"].includes(c.state),
+      );
+    const rate = (...ids: string[]) => {
+      const cs = signals(ids);
+      return cs.length
+        ? cs.reduce(
+            (s, c) =>
+              s + (c.state === "pass" ? 1 : c.state === "partial" ? 0.5 : 0),
+            0,
+          ) / cs.length
+        : 0;
+    };
+    const sample = (...ids: string[]) =>
+      signals(ids).find((c) => c.quote)?.quote;
+    const agency = rate("B1", "M6"),
+      method = rate("B3", "B4", "M1"),
+      result = rate("C1", "C2", "C3", "C4", "M2");
+    const lead = /独立|主导|牵头|负责人|个人开源/.test(e.title + text);
+    const trade = /改为|取舍|替代|对比|权衡|回退|改用|瓶颈|避免|相比|根因/.test(
+      text,
+    );
+    const depth = [
+      /并发|分布式|跨端|多实例|高峰|扇出/,
+      /一致性|幂等|冲突|补偿|重试|恢复|容错|回滚/,
+      /调度|编排|多阶段|异步|分片|分桶|解耦|队列/,
+      /评测|压测|基准|召回|蒸馏|微调|训练|实验/,
+    ].filter((re) => re.test(text)).length;
+    const tested =
+      /压测|同房间.{0,24}连接|回归测试|故障注入|验收|对照组|实测|测试集|逐题标注|A\s*\/\s*B/i.test(
+        text,
+      );
+    const live = /上线|投产|日活|日均|团队使用|真实用户|生产环境|落地至/.test(
+      text,
+    );
+    const strict = r.target.tone === "mean",
+      mentor = r.target.tone === "幼师";
+    const action = /负责|设计|实现|重构|开发/.test(text);
+    const decision = /取舍|权衡|替代|放弃|改为|对比|相比|改用/.test(text);
+    const boundary =
+      /失败|降级|回滚|超时|异常|消融|误差|重试|恢复|冲突|隔离/.test(text);
+    const context = rate("B2") === 1;
+    const owned = lead || (action && decision && context);
+    const responsibility =
+      agency * (owned ? 1 : action ? (mentor ? 1 : strict ? 0.6 : 0.8) : 0.5);
+    // Require stronger design evidence only for claims of technical depth.
+    if (kind === "工作实践" || kind === "项目") {
+      const basic = method > 0 && action;
+      const supported = trade || boundary || tested;
+      const strong = e.points.some((p) => {
+        const claim = asserted(p);
+        return (
+          /改为|对比|替代|改用|权衡|取舍/.test(claim) &&
+          /超时|失败|回滚|异常|重试|对照|实测|回归|冲突|压测|降低|降至|漏读/.test(
+            claim,
+          )
+        );
+      });
+      const judgment = strong
+        ? 1
+        : supported
+          ? strict
+            ? 0.55
+            : mentor
+              ? 1
+              : 0.8
+          : basic && mentor
+            ? 1
+            : strict
+              ? 0
+              : 0.5;
+      depthEvidence.push({
+        ...row(
+          title,
+          100,
+          method * (60 + 40 * judgment),
+          strong ? "取舍与验证" : supported ? "实现与约束" : "实现过程",
+        ),
+        entry: i,
+      });
+    }
+    const complexity = method * Math.min(1, 0.35 + 0.22 * depth);
+    const comparison =
+      /(?:由|从).{0,18}\d.{0,10}(?:降至|提升至|提高至|缩短至|到)|对照组|故障注入|回归用例|基准测试|A\s*\/\s*B/i.test(
+        text,
+      );
+    const delivery =
+      result *
+      (comparison || (tested && live)
+        ? 1
+        : tested || live
+          ? strict
+            ? 0.8
+            : 1
+          : mentor && action
+            ? 0.8
+            : 0.65);
+    const pr = /(?:\bPR\s*#?\d+|\/pull\/\d+)/i.test(text);
+    const community = kind === "开源贡献" || /社区贡献|开源贡献/.test(e.title);
+    const personal = /个人开源|开源项目|github\.com|[0-9]+\+?\s*stars/i.test(
+      e.heading || e.title,
+    );
+    if (kind === "科研论文") {
+      const signal = paperSignals(
+        e,
+        r.abilities.some((a) => a.entry === i && a.level >= 0.75),
+      );
+      const parts = signal.parts.map((args) => row(...args));
+      papers.push(
+        row(title, 100, sum(parts, "earned"), signal.status, undefined, parts),
+      );
+      return;
+    }
+    if (kind === "工作实践") {
+      const record = { ...assessWork(e, r), entry: i };
+      work.push({
+        ...row(title, 100, record.merit, record.summary, undefined, [
+          row(
+            "个人贡献",
+            15,
+            record.owned ? 15 : record.merit ? 10 : 0,
+            record.type,
+          ),
+          row("岗位相关性", 25, record.match, record.summary),
+          row("技术难度", 15, record.depth, record.team || "具体职责"),
+        ]),
+        entry: i,
+        work: record,
+      });
+    } else if (!community) {
+      const parts = [
+        row(
+          "实际需求",
+          3,
+          3 * rate("B2"),
+          "说明使用者或具体问题",
+          sample("B2"),
+        ),
+        row(
+          "技术难度",
+          5,
+          5 * complexity,
+          "结合实现步骤和独立工程难点",
+          sample("B3", "M1"),
+        ),
+        row(
+          "架构取舍",
+          4,
+          4 * method * (trade ? 1 : 0.5),
+          trade ? "有方案变更或约束" : "可以补充为什么选择当前方案",
+          sample("M1", "B4"),
+        ),
+        row(
+          "独立完成度",
+          3,
+          3 * responsibility,
+          lead ? "明确说明责任范围" : "区分自己的工作和团队工作",
+          sample("B1"),
+        ),
+        row(
+          "测试验证",
+          3,
+          3 * delivery,
+          tested ? "有实际验证场景" : "保留可复核的输入与结果",
+          sample("C1", "C3"),
+        ),
+        row(
+          "使用价值",
+          2,
+          live ? 2 : tested ? 1 : 0,
+          live ? "有实际使用线索" : "尚缺真实使用规模或用户反馈",
+        ),
+      ];
+      projects.push(
+        row(
+          title,
+          20,
+          sum(parts, "earned"),
+          "需求、实现和验证",
+          undefined,
+          parts,
+        ),
+      );
+      projects[projects.length - 1].entry = i;
+    }
+    if (community || personal || pr) {
+      const merged = /(?:已合并|被采纳|合入主干|已被接受|\bmerged\b)/i.test(
+        text.replace(
+          /(?:尚未|未|没有|未被|待|等待|not )合并|未被采纳|not (?:yet )?merged|unmerged|未合入主干|未被接受/gi,
+          "",
+        ),
+      );
+      const sustained = /持续维护|长期维护|维护者|maintainer|多个版本/i.test(
+        text + e.title,
+      );
+      const stars = (e.heading || e.title).match(
+        /(\d+(?:\.\d+)?)\s*([kK]?)\+?\s*stars/i,
+      );
+      const count = stars ? Number(stars[1]) * (stars[2] ? 1000 : 1) : 0;
+      const contextual = community || (pr && !personal);
+      const parts = [
+        row(
+          "技术贡献",
+          contextual ? 4 : 0,
+          contextual
+            ? /核心模块|架构重构|核心功能/.test(text)
+              ? 4
+              : /拼写|错别字|typo/i.test(text)
+                ? 1
+                : /修复|优化|实现|新增/.test(text)
+                  ? 3
+                  : /测试|适配/.test(text)
+                    ? 2
+                    : /文档|拼写/.test(text)
+                      ? 1
+                      : 0
+            : 0,
+          contextual ? "按实际改动判断" : "实现已计入项目，不重复计分",
+          sample("B1"),
+        ),
+        row(
+          "采纳与影响",
+          2,
+          merged ? 2 : pr ? 1 : 0,
+          merged
+            ? "简历注明已采纳，未联网核实"
+            : pr
+              ? "有 PR 编号，未确认合并"
+              : "暂无采纳记录",
+        ),
+        row(
+          "社区影响",
+          2,
+          count >= 10000
+            ? 2
+            : count >= 1000
+              ? 1.5
+              : count >= 100
+                ? 1
+                : count > 0
+                  ? 0.5
+                  : 0,
+          stars ? stars[0] + " · 简历自述" : "未提供社区使用信息",
+        ),
+        row(
+          "维护与持续性",
+          2,
+          sustained ? 2 : new Set(text.match(/#\d+/g)).size > 1 ? 1 : 0,
+          sustained ? "有持续维护表述" : "多个提交不等于长期维护",
+        ),
+      ];
+      oss.push(
+        row(
+          title,
+          10,
+          sum(parts, "earned"),
+          personal && !contextual ? "仅计社区影响与维护" : "按简历自述核对",
+          undefined,
+          parts,
+        ),
+      );
+    }
+  });
+
+  const ranked = (items: Line[]) =>
+    items.sort((a, b) => b.earned / b.max - a.earned / a.max);
+  const jobs = ranked(work).slice(0, 3);
+  group(
+    "实习与工作",
+    jobs,
+    "结合实习岗位、项目职责和真实交付，评估经历与目标方向的关系。",
+    ["B1", "M6"],
+  );
+  const best = ranked(projects).slice(0, 2);
+  const topPaper = ranked(papers)[0];
+  if (best.length === 2)
+    best.forEach((p, i) => {
+      p.reason = "项目原分 " + p.earned + " / 20";
+      p.max = i ? 6 : 14;
+      p.earned = round((p.earned * p.max) / 20);
+    });
+  group(
+    "项目质量",
+    best,
+    "取最有说服力的一至两个项目。两项按 7∶3 加权，重点看方案取舍和验证。",
+    ["B2", "B3", "B4", "M1"],
+  );
+
+  const depth = base.dimensions[1];
+  group(
+    "专业深度",
+    ranked(depthEvidence).slice(0, 3),
+    depth.question,
+    depth.ids,
+    depthEvidence.length === 0,
+  );
+  const education = f.education ?? "";
+  const band = schoolBands.find(([re]) => re.test(education));
+  const degree = education.match(/博士|硕士|研究生|本科|学士|专科/);
+  const major = education.match(
+    /计算机(?:科学与技术)?|软件工程|人工智能|信息安全|数据科学|电子信息|网络工程|通信工程|自动化|数学与应用数学|统计学/,
+  );
+  const tech = r.target.roles.some((role) => Object.hasOwn(profiles, role));
+  const performance = education.match(
+    /(?:GPA|绩点|排名|专业前)\s*[:：]?\s*\d+(?:\.\d+)?%?/i,
+  );
+  const edu = [
+    row(
+      "院校背景",
+      band && r.target.school !== false ? 4 : 0,
+      band?.[2] ?? 0,
+      r.target.school === false
+        ? "已关闭"
+        : band
+          ? band[1] + " · 参考档位"
+          : "未识别档位，不推断学校层次",
+    ),
+    row(
+      "专业相关性",
+      tech ? 2 : 0,
+      major ? 2 : 0,
+      tech ? (major?.[0] ?? "未见相关专业说明") : "自定义方向不推断专业相关性",
+    ),
+    row(
+      "学历",
+      1,
+      degree
+        ? /博士|硕士|研究生/.test(degree[0])
+          ? 1
+          : degree[0] === "专科"
+            ? 0.5
+            : 0.8
+        : 0,
+      degree?.[0] ?? "未识别学历",
+    ),
+    row(
+      "学业表现",
+      1,
+      performance ? 1 : 0,
+      performance?.[0] ?? "未列出绩点或排名",
+    ),
+  ];
+  group(
+    "教育背景",
+    edu,
+    "只核对教育栏内的信息。未知院校不降档，可在设置中关闭院校分。",
+    [],
+    !education.trim(),
+  );
+  const awards = (f.awards ?? "")
+    .split("\n")
+    .filter(
+      (s) =>
+        !/计划|未获|未拿到|目标|争取|20XX|X\s*等奖|某高校|填写/i.test(s) &&
+        /等奖|金奖|银奖|铜奖|奖学金|冠军|亚军|优秀奖/.test(s),
+    );
+  const prizes = [...new Set(awards.map((s) => s.trim()))].map((s) => {
+    const high = /一等|金奖|冠军/.test(s);
+    const pts = /国际|世界/.test(s)
+      ? high
+        ? 30
+        : 20
+      : /全国|国家级/.test(s)
+        ? high
+          ? 12
+          : 9
+        : /省级|省赛|区域赛/.test(s)
+          ? high
+            ? 6
+            : 4
+          : 2;
+    return row("竞赛或荣誉", 30, pts, "竞赛与荣誉", s);
+  });
+  const prizePoints = Math.min(30, sum(prizes, "earned"));
+  group(
+    "科研论文",
+    topPaper ? [topPaper] : [],
+    "结合发表状态、个人贡献和实验依据。",
+  );
+  const extras: Line[] = [];
+  const family = roleFamily(r.target.roles[0] ?? "");
+  const contributions = oss
+    .filter((c) => c.earned > 0)
+    .map((c) => {
+      const [tech, acceptance, stars, maintenance] = c.parts!.map(
+        (p) => p.earned,
+      );
+      const accepted = acceptance === 2;
+      const community =
+        stars >= 2 ? 32 : stars >= 1.5 ? 15 : stars >= 1 ? 6 : stars ? 3 : 0;
+      const patch = accepted
+        ? tech === 4
+          ? 25
+          : tech >= 3
+            ? 16
+            : tech >= 2
+              ? 10
+              : 6
+        : acceptance
+          ? Math.min(13, 3 + tech * 2 + maintenance)
+          : tech;
+      const value = Math.min(
+        50,
+        Math.max(community, patch) +
+          (maintenance === 2 ? (accepted || stars >= 1.5 ? 10 : 4) : 0),
+      );
+      return { ...c, max: 50, earned: value };
+    })
+    .sort((a, b) => b.earned - a.earned)
+    .filter((c, i, arr) => arr.findIndex((v) => v.name === c.name) === i)
+    .slice(0, 3);
+  if (contributions.length) {
+    const accumulated = contributions.reduce(
+      (acc, c, i) => acc + c.earned * [1, 0.75, 0.5][i],
+      0,
+    );
+    const significant = contributions.some(
+      (c) => c.parts![1].earned === 2 || c.parts![2].earned >= 1.5,
+    );
+    extras.push(
+      row(
+        "开源贡献",
+        50,
+        Math.min(significant ? 50 : 25, Math.round(accumulated)),
+        "社区贡献与维护",
+        undefined,
+        contributions,
+      ),
+    );
+  }
+  if (prizePoints)
+    extras.push(
+      row("竞赛荣誉", 30, prizePoints, "获奖记录", undefined, ranked(prizes)),
+    );
+  if (!weights[4] && topPaper?.earned) {
+    const limit = family === "engineering" ? 20 : 25;
+    extras.push(
+      row(
+        "科研论文",
+        limit,
+        Math.round((limit * topPaper.earned) / 100),
+        topPaper.reason,
+        undefined,
+        [topPaper],
+      ),
+    );
+  }
+  const distinctions = (f.distinctions ?? []).filter(
+    (t) =>
+      !/计划|准备|拟申请|未获|尚未|未授权|待授权|未发表|示例|填写|20XX|目标|预计/.test(
+        t,
+      ),
+  );
+  const patent = distinctions.find(
+    (t) => /专利/.test(t) && /授权|获批|ZL\s*\d{8}/i.test(t),
+  );
+  if (patent) extras.push(row("技术专利", 8, 8, "已列出授权信息", patent));
+  const community = distinctions.find(
+    (t) =>
+      /技术社区|技术分享|技术博客|技术大会|技术文章/.test(t) &&
+      /受邀|主讲|阅读量.{0,6}\d|\d+[万千k+]*\s*(次阅读|人参加|名听众)/i.test(t),
+  );
+  if (community)
+    extras.push(row("技术社区影响力", 6, 6, "技术分享与传播", community));
+  // Count external adoption separately only when the same project has not
+  // already earned community credit. Traffic, benchmarks and stars are not users.
+  const adoptedProduct = projects.find((project) => {
+    if (
+      project.entry == null ||
+      contributions.some((c) => c.name === project.name)
+    )
+      return false;
+    const text = f.entries[project.entry].points.map(asserted).join("。");
+    return (
+      /独立开发|独立上线|独立完成|创办|自主开发/.test(text) &&
+      /(?:日活|月活|付费用户|活跃用户|服务企业客户)\s*(?:达到|超过|达|约|为)?\s*[1-9][\d,.]*|[1-9][\d,.]*万?\s*(?:名|位|家)\s*(?:付费用户|活跃用户|付费客户)/.test(
+        text,
+      )
+    );
+  });
+  if (adoptedProduct)
+    extras.push(row("独立产品", 10, 10, "有真实使用记录", adoptedProduct.name));
+  const extraScore = Math.min(50, sum(extras, "earned"));
+  const extraPoints = round((extraScore * (266 - extraScore)) / 900);
+  const extra = extraPoints
+    ? {
+        label: "附加能力",
+        earned: extraPoints,
+        weight: 12,
+        score: extraScore,
+        lines: extras,
+      }
+    : null;
+  const must = r.abilities.filter((a) => a.sources.includes("JD 要求"));
+  const bonus = r.abilities.filter(
+    (a) => a.sources.includes("JD 加分") && !must.includes(a),
+  );
+  const role = r.abilities.filter(
+    (a) =>
+      a.weight > 0 &&
+      a.sources.some((s) => r.target.roles.includes(s)) &&
+      !must.includes(a) &&
+      !bonus.includes(a),
+  );
+  type A = typeof must;
+  const evidence = (items: A, max: number, optional = false) =>
+    scale(
+      items.map((a) => {
+        const weight =
+          optional || a.sources.some((s) => s.startsWith("JD ")) ? 1 : a.weight;
+        const fraction = optional ? (a.level >= 0.75 ? 1 : 0) : a.level;
+        return row(
+          a.name,
+          weight * 100,
+          weight * 100 * fraction,
+          a.label,
+          a.excerpt || a.quote,
+        );
+      }),
+      max,
+    );
+  const fit: Line[] = [];
+  const remainingFit = weights[5] - (bonus.length ? 2 : 0);
+  function fitPart(
+    name: string,
+    items: A,
+    cap: number,
+    reason: string,
+    opt = false,
+  ) {
+    if (!items.length) return;
+    const parts = evidence(items, cap, opt);
+    fit.push(row(name, cap, sum(parts, "earned"), reason, undefined, parts));
+  }
+  const mustCap = must.length
+    ? role.length
+      ? round((remainingFit * 8) / 13)
+      : remainingFit
+    : 0;
+  fitPart("必备要求", must, mustCap, "同组任选其一，取最强证据");
+  fitPart(
+    "方向实践",
+    role,
+    remainingFit - mustCap,
+    "按主次方向分配权重，共同能力只计一次",
+  );
+  fitPart("优先条件", bonus, 2, "实际应用才加分，不能替代必备项", true);
+  if (!must.length && !role.length && bonus.length)
+    fit.unshift(
+      row(
+        "缺少必备项和方向",
+        remainingFit,
+        0,
+        "仅有优先条件，无法独立估算岗位匹配",
+      ),
+    );
+  group(
+    must.length ? "岗位匹配" : "方向覆盖",
+    fit,
+    "仅列技能不计实践分，提及、实际应用、验证结果分别计 25%、75%、100%。",
+    ["coverage", "M5"],
+    !must.length && !role.length,
+  );
+  for (const idx of [4, 5]) {
+    const d = base.dimensions[idx];
+    const lines = d.breakdown.map((b) => {
+      const selected = b.items
+        .map((it) => r.checks[it.index])
+        .sort(
+          (a, b) => Number(a.state === "pass") - Number(b.state === "pass"),
+        )[0];
+      return row(
+        selected.title,
+        b.units * 100,
+        b.value * b.units,
+        selected.note,
+        selected.quote,
+      );
+    });
+    group(
+      idx === 4 ? "表达质量" : "视觉排版",
+      lines,
+      d.question,
+      d.ids,
+      d.score === null,
+    );
+  }
+  const denominator = round(groups.reduce((n, g) => n + g.weight, 0));
+  const core =
+    base.total === null
+      ? null
+      : round((sum(groups, "earned") * 100) / denominator);
+  const raw = core === null ? null : compositeScore(core, extraPoints);
+  const total =
+    raw === null ? null : r.blockers.length ? Math.min(65, raw) : raw;
+  return {
+    ...base,
+    groups: groups.map(g => ({ ...g, plan: core == null ? undefined : improvement(g, r, f) })),
+    extra,
+    core,
+    denominator,
+    raw,
+    total,
+    standing: standing(total),
+    portrait: total == null ? null : portrait(r, f),
+  };
+}

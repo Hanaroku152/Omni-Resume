@@ -57,12 +57,12 @@ textarea {
   resize: vertical;
 }
 button.primary {
-  background: #b87559;
+  background: var(--brand-fill, #1d304c);
   color: white;
-  border-color: #b87559;
+  border-color: var(--brand-fill, #1d304c);
 }
 button.primary:hover {
-  background: #a36349;
+  background: var(--brand-hover, #2b496e);
 }
 button svg {
   flex-shrink: 0;
@@ -336,7 +336,8 @@ a {
   font-size: 0.9em;
 }
 .simple-input a {
-  color: #97634e;
+  color: var(--accent-text);
+  text-decoration-color: var(--gold);
 }
 .field-bullet .simple-input {
   padding-left: 12px;
@@ -787,12 +788,12 @@ a {
   background: #00000002;
 }
 .paper-row.armed {
-  outline: 1.5px dashed #b87559;
+  outline: 1.5px dashed #e4a72d;
   outline-offset: 2px;
-  background: #b8755908;
+  background: #e4a72d08;
 }
 .paper-row.drop-target {
-  border-top: 3px solid #b87559;
+  border-top: 3px solid #e4a72d;
 }
 /* 光标镜像：左边编辑区光标落在哪个字，右边纸张同一个字上也标出来 */
 .caret-word,
@@ -804,12 +805,12 @@ a {
   border-radius: 2px;
 }
 .caret-word {
-  background: #b8755926;
-  box-shadow: 0 0 0 1px #b8755940;
+  background: #e4a72d26;
+  box-shadow: 0 0 0 1px #e4a72d40;
 }
 .caret-bar {
   width: 2px;
-  background: #b87559;
+  background: #1d304c;
   border-radius: 1px;
   animation: caret-mark-pulse 1.2s ease-in-out infinite;
 }
@@ -829,19 +830,19 @@ a {
   pointer-events: none;
   z-index: 28;
   border-radius: 3px;
-  background: #b8755924;
-  border-left: 2px solid #b87559;
+  background: #e4a72d24;
+  border-left: 2px solid #e4a72d;
 }
 .md-line-mark.flash {
   animation: md-line-flash 1.3s ease-out forwards;
 }
 @keyframes md-line-flash {
   0% {
-    background: #b8755959;
+    background: #e4a72d59;
     opacity: 1;
   }
   45% {
-    background: #b8755933;
+    background: #e4a72d33;
     opacity: 1;
   }
   100% {
@@ -1587,14 +1588,15 @@ a {
 .markdown-editor {
   background: #fbfaf8;
   color: #33312e;
-  caret-color: #a15e43;
+  caret-color: var(--accent-text);
   outline: none;
   tab-size: 2;
 }
 .markdown-editor::selection,
 .simple-input ::selection,
 .simple-input::selection {
-  background: #e8d0bf;
+  color: #1d304c;
+  background: #fbe6a6;
 }
 .simple-editor {
   padding: 24px 22px 70px 30px;
@@ -3042,10 +3044,10 @@ a {
   width: 284px;
   max-width: calc(100vw - 16px);
   padding: 16px;
-  background: #fbfaf8;
+  background: #fbfaf6;
   border-radius: 20px;
   box-shadow: 0 14px 42px #30251d30;
-  color: #38332e;
+  color: #1d304c;
   transition: opacity 0.18s ease;
 }
 .color-popover.is-picking {
@@ -3149,7 +3151,7 @@ a {
   transform: scale(1.1);
 }
 .color-popover .theme-swatches button[aria-pressed="true"] {
-  outline: 1px solid #827366;
+  outline: 1px solid #586b84;
   outline-offset: 3px;
 }
 .color-popover footer {
@@ -3159,7 +3161,7 @@ a {
   margin-top: 14px;
 }
 .color-popover footer button {
-  color: #6e5141;
+  color: #28466c;
   font-size: 12px;
 }
 .color-popover small {
@@ -3168,7 +3170,7 @@ a {
   color: #934735;
 }
 .color-popover :focus-visible {
-  outline: 2px solid #b47b5e;
+  outline: 2px solid #34587f;
   outline-offset: 3px;
 }
 .color-picking .paper-workspace,
@@ -3180,14 +3182,14 @@ a {
   max-height: calc(100dvh - 32px);
   padding: 24px;
   border: 0;
-  border-radius: 30px;
-  background: #fbfaf8;
-  color: #302c28;
+  border-radius: 16px;
+  background: #fbfaf6;
+  color: #1d304c;
   box-shadow: 0 20px 70px #28201838;
   overflow-y: auto;
 }
 .image-upload-dialog::backdrop {
-  background: #211c1850;
+  background: #101e335c;
 }
 .image-upload-dialog header {
   display: flex;
@@ -3206,9 +3208,9 @@ a {
   height: 29px;
   padding: 5px;
   border: 0;
-  background: #eeebe6;
+  background: #ebeff2;
   border-radius: 50%;
-  color: #756b60;
+  color: #586b84;
 }
 .image-upload-dialog .crest-drop {
   display: flex;
@@ -3219,15 +3221,15 @@ a {
   width: 100%;
   min-height: 224px;
   padding: 22px;
-  border: 1px dashed #c9bbb0;
+  border: 1px dashed #9baec2;
   border-radius: 18px;
-  background: #f3f0eb;
-  color: #7d6654;
+  background: #edf0f3;
+  color: #425d7e;
 }
 .image-upload-dialog .crest-drop:hover,
 .image-upload-dialog .crest-drop.dragging {
-  background: #eee5dc;
-  border-color: #a46b50;
+  background: #fff5d9;
+  border-color: #bf881a;
 }
 .crest-drop img {
   width: 82px;
@@ -3246,7 +3248,7 @@ a {
   overflow-wrap: anywhere;
 }
 .crest-drop span {
-  color: #76685a;
+  color: #586b84;
   font-size: 11px;
 }
 .image-upload-dialog .crest-error {
@@ -3276,12 +3278,12 @@ a {
   align-items: center;
   gap: 3px;
   font-size: 12px;
-  color: #89583e;
+  color: #28466c;
   text-decoration: none;
 }
 .image-upload-dialog button:focus-visible,
 .image-upload-dialog a:focus-visible {
-  outline: 2px solid #a46b50;
+  outline: 2px solid #bf881a;
   outline-offset: 3px;
 }
 .free-loading-state {
@@ -3289,15 +3291,15 @@ a {
   place-items: center;
   flex: 1;
   min-height: 240px;
-  color: #745747;
-  background: #f8f6f2;
+  color: var(--text, #1d304c);
+  background: var(--panel, #fbfaf6);
 }
 .free-loading-state.is-overlay {
   position: absolute;
   inset: 0;
   z-index: 15;
   min-height: 0;
-  background: #f8f6f2ee;
+  background: #fbfaf6ee;
 }
 .free-loading-state > div {
   display: flex;
@@ -3312,7 +3314,7 @@ a {
 }
 .loading-caption {
   margin-top: 12px;
-  color: #756253;
+  color: var(--muted-ink, #586b84);
   font-size: 12px;
   letter-spacing: 0.12em;
 }
@@ -3320,7 +3322,7 @@ a {
   width: 100px;
   height: 2px;
   margin-top: 26px;
-  background: #ddd2c7;
+  background: var(--fine, #dce2e7);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -3329,7 +3331,7 @@ a {
   display: block;
   width: 42%;
   height: 100%;
-  background: #a97557;
+  background: var(--gold, #edb53e);
   animation: free-travel 1.5s ease-in-out infinite;
 }
 @keyframes free-breathe {
@@ -3358,7 +3360,7 @@ a {
 @media (max-width: 600px) {
   .image-upload-dialog {
     padding: 22px;
-    border-radius: 28px;
+    border-radius: 16px;
   }
   .image-upload-dialog h2 {
     font-size: 20px;
@@ -3511,3 +3513,11 @@ a {
 
 img[data-inline-logo] { width: 1em; height: 1em; vertical-align: -0.12em; margin-right: .3em; object-fit: contain; }
 .row-entry-bar img[data-inline-logo] { width: 1.25em; height: 1.25em; }
+
+@media screen {
+  :is(.resume-paper, .simple-editor) a[href] { cursor: pointer; }
+  :is(.resume-paper, .simple-editor) a[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+.header-actions .review-trigger{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+@media(max-width:1160px){.review-trigger span{display:none}}

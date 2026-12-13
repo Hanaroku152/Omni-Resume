@@ -1,9 +1,9 @@
 import { useEffect, type RefObject, useState } from "react";
-import { Paintbrush, Shapes, FileDown, X } from "lucide-react";
+import { LayoutTemplate, Paintbrush, Shapes, FileDown, X } from "lucide-react";
 import type { Line, Resume } from "./flow";
 import { MarkPicker } from "./MarkPicker";
 import type { Selection } from "./marks";
-import { companyIcons } from "./render";
+import { companyIcons, inline } from "./render";
 import { paintRow } from "./editingActions";
 
 type Action =
@@ -15,6 +15,8 @@ export function QuickActions({
   selected,
   apply,
   fit,
+  templatesOpen,
+  onToggleTemplates,
   disabled,
 }: {
   trigger: RefObject<((id: string) => void) | null>;
@@ -22,6 +24,8 @@ export function QuickActions({
   selected: string;
   apply: (doc: Resume) => void;
   fit: () => void;
+  templatesOpen: boolean;
+  onToggleTemplates: () => void;
   disabled: boolean;
 }) {
   const [action, setAction] = useState<Action | null>(null);
@@ -163,13 +167,45 @@ export function QuickActions({
         <FileDown />
         <span>优化至一页</span>
       </button>
+      <button
+        type="button"
+        className="template-toggle"
+        aria-label="模板"
+        aria-expanded={templatesOpen}
+        title={templatesOpen ? "收起模板与内容" : "展开模板与内容"}
+        disabled={disabled && !templatesOpen}
+        onClick={() => {
+          setAction(null);
+          onToggleTemplates();
+        }}
+      >
+        <LayoutTemplate />
+        <span>模板</span>
+      </button>
       {action && (
         <div role="status" className="action-tip">
-          {action.type === "icon"
-            ? "点击要插入图标的行"
-            : action.from
-              ? "点击目标行套用格式"
-              : "点击要复制格式的行"}
+          {action.type === "icon" ? (
+            action.selection.src ? (
+              <img src={action.selection.src} alt="" />
+            ) : (
+              <span
+                aria-hidden
+                dangerouslySetInnerHTML={{
+                  __html: inline(":" + action.selection.key + ":"),
+                }}
+              />
+            )
+          ) : (
+            <Paintbrush aria-hidden />
+          )}
+          <span className="action-instruction">
+            {action.type === "icon"
+              ? "点击要插入图标的行"
+              : action.from
+                ? "点击目标行套用格式"
+                : "点击要复制格式的行"}
+          </span>
+          <kbd>Esc</kbd>
           <button aria-label="取消操作" onClick={() => setAction(null)}>
             <X />
           </button>

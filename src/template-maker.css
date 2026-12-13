@@ -55,7 +55,7 @@
   border: 0;
   padding: 4px;
   background: transparent;
-  color: #796b5c;
+  color: var(--muted-ink);
 }
 .user-template-entry .template-name {
   padding-right: 50px;
@@ -99,7 +99,7 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  background: #fbfaf8;
+  background: var(--panel);
 }
 .maker-save-line {
   display: flex;
@@ -142,7 +142,7 @@
   border: 0;
   padding: 4px 0;
   background: transparent;
-  color: #8f7963;
+  color: var(--accent-text);
   font-size: 11px;
 }
 .maker-toolbar-fields {
@@ -156,7 +156,7 @@
   max-width: 106px;
 }
 .studio.is-dark .region-workshop .maker-save-controls {
-  background: #252522;
+  background: var(--panel);
 }
 .studio.is-dark .maker-overflow-note {
   color: #d5ad80;

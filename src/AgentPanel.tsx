@@ -527,7 +527,7 @@ export function AgentPanel({
             <span>接口地址</span>
             <input
               value={draft.baseUrl}
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value,apiKey:'' })}
               placeholder="https://api.openai.com/v1"
               spellCheck={false}
             />
@@ -560,7 +560,7 @@ export function AgentPanel({
             />
             <span>
               我了解：点发送时，<b>排版参数、板块标题和简历正文</b>
-              会发送到上面的地址，以便它改写内容。Key 只存在本机浏览器。
+              会发送到上面的地址，以便它改写内容。Key 仅保留到刷新或关闭本页。
             </span>
           </label>
           <div className="agent-setup-actions">

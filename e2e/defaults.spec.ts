@@ -41,6 +41,7 @@ test("the legacy example keeps its extended paper and six elements through all s
 }) => {
   await seedExtended(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.evaluate(() => document.fonts.ready);
   await page.getByLabel("预览缩放", { exact: true }).fill("100");
   await expect(page.getByLabel("简历名称")).toHaveValue("花绿青示例简历QAQ");

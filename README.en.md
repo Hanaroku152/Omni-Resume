@@ -46,3 +46,7 @@ Browser tests use Edge on Windows and Playwright Chromium on Linux. They run aga
 Maintained by [@blackirlsama](https://github.com/blackirlsama). Based on [DiyJobResume](https://github.com/Xiaoc7r/DiyJobResume) by Xiaoc7r. The editor retains the [PolyForm Noncommercial 1.0.0 license](LICENSE.md) and the [original licensing notice](LICENSING.md). See [font licenses](FONT_LICENSES.md) and [icon sources](public/ICON-NOTICES.txt) for third-party assets.
 
 Required Notice: Copyright (c) 2026 Xiaoc7r (https://github.com/Xiaoc7r/DiyJobResume)
+
+## Omni-Eval
+
+Open the top-right review action in simple or Markdown mode. Local checks require no credentials. Full review defaults to one image-capable model and one key. Open review settings to choose local checks or configure separate providers. Only confirm after inspecting the destinations and outgoing evidence. The offline report contains the full original résumé. See the [evaluation guide](docs/omni-eval/MVP.md), [optional gateway](docs/omni-eval/gateway.md) and [offline benchmark](benchmark/README.md).

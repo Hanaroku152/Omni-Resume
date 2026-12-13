@@ -73,6 +73,38 @@ export function SelectionTools({
     [url, setUrl] = useState("https://"),
     [error, setError] = useState(""),
     [columns, setColumns] = useState(false);
+  const [existingUrl, setExistingUrl] = useState("");
+  const openLink = () => {
+    const t = saved.current;
+    if (!t) return;
+    let href = "";
+    if (t.type === "rich") {
+      const node = t.range.commonAncestorContainer;
+      const el = node instanceof Element ? node : node.parentElement;
+      const anchor = el?.closest("a[href]");
+      if (anchor) {
+        href = anchor.getAttribute("href") || "";
+        t.range.selectNodeContents(anchor);
+      }
+      returnFocus.current = el?.closest<HTMLElement>("[data-simple],[data-edit]") ?? t.element;
+    } else {
+      returnFocus.current = t.element;
+      for (const match of t.element.value.matchAll(/\[([^\]\n]+)\]\(([^\s)]+)\)/g)) {
+        const start = match.index!;
+        if (t.start >= start && t.end <= start + match[0].length) {
+          href = match[2];
+          t.start = start + 1;
+          t.end = t.start + match[1].length;
+          break;
+        }
+      }
+    }
+    setExistingUrl(href);
+    setUrl(href || "https://");
+    setColumns(false);
+    setError("");
+    setLinkOpen(true);
+  };
   const toolbar = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = toolbar.current;
@@ -261,6 +293,14 @@ export function SelectionTools({
     document.addEventListener("select", refresh, true);
     document.addEventListener("pointerup", refresh);
     const hide = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !refs.current.linkOpen) {
+        refresh();
+        if (saved.current) {
+          e.preventDefault();
+          openLink();
+        }
+        return;
+      }
       if (e.key === "Escape") {
         if (refs.current.linkOpen) return cancelLink();
         setTarget(null);
@@ -268,6 +308,15 @@ export function SelectionTools({
         setColumns(false);
       }
     };
+    const visit = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || e.defaultPrevented || e.button !== 0) return;
+      const a = e.target.closest<HTMLAnchorElement>(".resume-paper [data-edit] a[href], .simple-editor a[href]");
+      if (!a || !a.isContentEditable || !validLink(a.href)) return;
+      e.preventDefault();
+      if (window.getSelection()?.isCollapsed && !e.shiftKey && !e.altKey)
+        window.open(a.href, "_blank", "noopener,noreferrer");
+    };
+    document.addEventListener("click", visit);
     document.addEventListener("keydown", hide);
     return () => {
       cancelAnimationFrame(frame);
@@ -275,6 +324,7 @@ export function SelectionTools({
       document.removeEventListener("selectionchange", refresh);
       document.removeEventListener("select", refresh, true);
       document.removeEventListener("pointerup", refresh);
+      document.removeEventListener("click", visit);
       document.removeEventListener("keydown", hide);
     };
   }, []);
@@ -309,8 +359,16 @@ export function SelectionTools({
   const mark = (mark: TextMark, link = "") => {
     const t = saved.current;
     if (!t) return;
-    if (t.type === "md")
-      sourceAction(markMarkdown(t.element.value, t.start, t.end, mark, link));
+    if (t.type === "md") {
+      if (mark === "link" && existingUrl) {
+        const source = t.element.value;
+        const start = t.start - 1;
+        const label = source.slice(t.start, t.end);
+        const replacement = link ? "[" + label + "](" + link + ")" : label;
+        sourceAction({ source: source.slice(0, start) + replacement + source.slice(t.end + existingUrl.length + 3),
+          start, end: start + replacement.length });
+      } else sourceAction(markMarkdown(t.element.value, t.start, t.end, mark, link));
+    }
     else {
       t.element.focus({ preventScroll: true });
       const selection = window.getSelection();
@@ -323,7 +381,7 @@ export function SelectionTools({
             italic: "italic",
             underline: "underline",
             strike: "strikeThrough",
-            link: "createLink",
+            link: link ? "createLink" : "unlink",
           } as const
         )[mark],
         false,
@@ -396,20 +454,7 @@ export function SelectionTools({
           </button>
           <button
             aria-label="添加链接"
-            title="添加链接"
-            onClick={() => {
-              const t = saved.current;
-              returnFocus.current =
-                t?.type === "rich"
-                  ? (t.range.startContainer.parentElement?.closest<HTMLElement>(
-                      "[data-simple],[data-edit]",
-                    ) ?? t.element)
-                  : (t?.element ?? null);
-              setColumns(false);
-              setLinkOpen(true);
-              setUrl("https://");
-              setError("");
-            }}
+            title="添加或编辑链接 (Ctrl/⌘ + K)" onClick={openLink}
           >
             <Link2 size={16} />
           </button>
@@ -493,15 +538,15 @@ export function SelectionTools({
             aria-label="添加链接"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!validLink(url)) {
+              if (!validLink(url.trim())) {
                 setError("请输入有效的 http://、https:// 或 mailto: 链接。");
                 return;
               }
-              mark("link", url);
+              mark("link", url.trim());
             }}
           >
             <div className="modal-heading">
-              <h2>添加链接</h2>
+              <h2>{existingUrl ? "编辑链接" : "添加链接"}</h2>
               <button
                 type="button"
                 aria-label="关闭链接窗口"
@@ -519,9 +564,10 @@ export function SelectionTools({
                 onChange={(e) => setUrl(e.target.value)}
               />
             </label>
+            {existingUrl && <button type="button" onClick={() => mark("link")}>移除链接</button>}
             {error && <p role="alert">{error}</p>}
             <button className="primary" type="submit">
-              应用到选中文字
+              {existingUrl ? "保存链接" : "应用到选中文字"}
             </button>
           </form>
         </div>

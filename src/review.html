@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';img-src data:">
+<title>简历评测报告 · Omni-Resume</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{--ink:#272a2c;--muted:#716f69;--accent:#a34b2b;--line:#e6e3dc;--sand:#faf8f4;background:#f6f5f1;color:var(--ink);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0}h1,h2,h3,p{margin:0}a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer}button{border:0;background:none;padding:0}button,a,article{transition:background .22s,box-shadow .22s,color .22s,transform .22s}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ae795e;outline-offset:3px}header{background:#fff;position:sticky;z-index:4;top:0;border-bottom:1px solid var(--line)}.wrap{width:min(1100px,92%);margin:auto}.row,nav,.brand,.line{display:flex;align-items:center;gap:12px}.row{justify-content:space-between}header .row{min-height:68px}.brand{font:bold 21px Georgia;letter-spacing:-.6px;gap:8px}.brand svg{color:var(--accent)}nav{gap:26px}nav a{font-size:14px;color:var(--muted);position:relative;padding:20px 0}nav a.active,nav a:hover{color:var(--accent)}nav a.active:after{content:"";position:absolute;bottom:0;left:0;right:0;height:2px;background:currentColor}#read{height:2px;background:#b85f39;transform-origin:left;position:absolute;bottom:-1px;width:100%;transform:scaleX(0)}.primary{padding:9px 16px;border-radius:10px;background:#282826;color:white;font-size:14px;gap:7px}.primary:hover{background:#9a472b;transform:translateY(-1px)}section{margin:38px 0;min-width:0}h1{font-size:clamp(32px,4vw,48px);letter-spacing:-.045em;line-height:1.35}h2{font-size:23px;letter-spacing:-.5px}h3{font-size:17px}p,small{color:var(--muted)}small,.small{font-size:13px}#name{overflow-wrap:anywhere;margin-top:8px}.kicker{color:var(--accent);font:600 11px/2 system-ui;letter-spacing:2px;margin-bottom:6px}.stamp{font-size:13px;color:#496955;background:#e6eee6;border-radius:30px;padding:7px 13px;white-space:nowrap}.stamp:before{content:'';display:inline-block;background:#62856e;width:7px;height:7px;border-radius:100%;margin-right:8px}.grid,#stats{display:grid;gap:16px;margin-top:18px}.grid{grid-template-columns:1fr 1fr}#stats{grid-template-columns:repeat(4,1fr);margin-top:26px}article,.panel{min-width:0;background:#fff;border:1px solid var(--line);box-shadow:0 2px 4px #33210904;border-radius:18px;padding:24px;overflow-wrap:anywhere}#stats article{padding:17px 22px;position:relative}#stats article:last-child{background:#fcf0e8;border-color:#efd8c9;color:#9e492a}#stats article:hover{transform:translateY(-3px);box-shadow:0 8px 24px #4534160c}#stats b{display:block;font:500 38px/1.3 Georgia;font-variant-numeric:tabular-nums}#stats svg{position:absolute;right:19px;top:20px;color:#96887b}svg{display:block}article>p{font-size:13px;margin-top:5px}.chart{display:flex;align-items:center;gap:6%;margin:22px 0 8px}.ring{width:43%;position:relative;flex-shrink:0}.ring svg{width:100%;transform:rotate(-90deg);overflow:visible}.ring circle{transition:stroke-width .2s,opacity .2s;animation:sweep .85s ease-out}.center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}.center b{font:32px Georgia}.center small{max-width:100px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#legend{flex:1;min-width:0;max-height:225px;overflow:auto}#legend button{display:flex;gap:8px;width:100%;align-items:center;justify-content:space-between;font-size:14px;padding:8px;border-radius:8px}#legend button:hover,#legend .on{background:var(--sand)}#legend i{height:10px;width:10px;border-radius:3px;flex-shrink:0}#legend span{flex:1;text-align:left}#bars{margin:17px 0}.barItem{width:100%;padding:7px 0;display:block;text-align:left;font-size:14px}.barItem:hover{color:var(--accent)}.barItem:hover i{filter:brightness(.85)}.track{height:9px;border-radius:5px;background:#f2f0eb;overflow:hidden;margin-top:6px}.track i{display:block;height:100%;border-radius:5px;background:#b76140;transform-origin:left;animation:grow .75s ease-out}.switch,.chips{display:flex;align-items:center;flex-wrap:wrap;gap:4px}.switch{padding:3px;background:#f2f0ec;border-radius:9px}.switch button{border-radius:7px;font-size:13px;padding:4px 10px;color:var(--muted)}.switch .on{background:white;color:#2c2723;box-shadow:0 1px 4px #32200e15}.hint{margin-top:14px;font-size:13px}.title{margin-bottom:16px}.title span{color:var(--accent);font:italic 21px Georgia;margin-right:12px}.chips{gap:8px;margin:16px 0}.chips button{border:1px solid var(--line);background:white;padding:6px 13px;border-radius:22px;font-size:14px}.chips button:hover{border-color:#b76140}.chips .on{color:white;background:#313433;border-color:#313433}details{border-bottom:1px solid var(--line)}details:last-child{border:0}summary{cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none;padding:20px 0;font-weight:600}summary::-webkit-details-marker{display:none}summary:after{content:"+";font:22px Georgia;color:var(--accent);margin-left:auto}details[open] summary:after{content:"−"}summary small{font-weight:400}summary span{font-size:12px;padding:3px 9px;border-radius:6px;background:#f2f0eb;flex-shrink:0;color:#645d55}#entries{padding-block:0}li{padding:7px 0;color:#494a47}li::marker{color:#b85b37}ul{margin:0 0 20px;padding-left:22px}details[open] ul{animation:fade .35s both}mark{background:#ffe4ad;border-radius:3px}footer{margin:42px 0;padding:20px 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}footer a{color:var(--accent);white-space:nowrap}.note{background:#eeede6;padding:18px 22px;border-radius:14px;font-size:14px;margin-top:16px}#filterHint{color:var(--accent)}#entries:empty{display:none}
+@keyframes grow{from{transform:scaleX(0)}}@keyframes sweep{from{stroke-dasharray:0 100}}@keyframes fade{from{opacity:0;transform:translateY(6px)}}@media(max-width:840px){nav{display:none}.grid{grid-template-columns:1fr}#stats{grid-template-columns:1fr 1fr;gap:10px}.stamp{display:none}section{margin:24px 0}article,.panel{padding:17px}.brand{font-size:18px}.primary{font-size:13px;padding:8px 10px}.row{flex-wrap:wrap}summary{flex-wrap:wrap;gap:7px}summary strong{width:100%;order:3}#stats article{padding:14px}.chart{gap:3%}#legend button{padding:6px 3px;font-size:13px}.center b{font-size:24px}.title span{font-size:18px}h2{font-size:20px}}
+@media(prefers-reduced-motion:reduce),print{*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}@media print{header,footer,.chips,.switch{display:none}article,label,li{break-inside:avoid}.panel{box-shadow:none}}
+
+#assessment>div,#assessment>article{margin-bottom:16px}.verdict h2{margin:6px 0}.verdict{background:linear-gradient(118deg,#fff 35%,#f4ebe0)}.oe-metrics{display:flex;flex-wrap:wrap;gap:16px 50px;margin:18px 0}.oe-metrics b{display:block;font:34px Georgia;color:var(--accent)}.hit{background:#e1efe7;color:#296252}.jump{color:var(--accent);margin:12px 0;font-weight:600}.jump:hover{text-decoration:underline}blockquote{border-left:3px solid #c68a64;background:var(--sand);padding:12px;margin:10px 0;font-size:14px}#assessment summary{padding:12px 0;font-size:14px}#assessment details p{font-size:14px;padding-bottom:10px}.matrix h3{margin-bottom:6px}#assessment details[open]{padding-bottom:6px}
+
+.oe-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(152px,100%),1fr));gap:10px;margin:20px 0}
+.oe-overview button{border:1px solid var(--line);background:#fff;text-align:left;padding:14px;border-radius:13px}
+.oe-overview button:hover{transform:translateY(-2px);box-shadow:0 6px 16px #5029000d}
+.oe-strip{display:flex;gap:3px;height:7px;margin:11px 0;animation:grow .55s ease-out;transform-origin:left}
+.oe-strip i{background:#b9b8b4;flex:1;border-radius:2px}.oe-strip i.pass{background:#498678}.oe-strip i.fail{background:#ab4631}.oe-strip i.partial{background:#dfaf54}
+.oe-evidence{background:#fff1cf;border-radius:6px}
+</style>
+<header><div class="wrap row"><div class="brand"><svg width="24" height="26" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2h10l6 6v16H4z M14 2v7h6M8 13h8m-8 5h6"/></svg>Omni-Resume</div>
+<nav><a href="#overview">综合评价</a><a href="#scorehead">竞争力</a><a href="#manuscript">原稿批注</a><a href="#assessment">求职方向</a><a href="#interview">面试准备</a></nav>
+<button id="save" class="primary line"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg>下载 HTML</button></div><div id="read"></div></header>
+<main class="wrap">
+<section id="overview"><div class="row"><h1>简历评测报告</h1></div></section>
+<section id="scorehead"></section>
+<section id="manuscript"></section>
+<section id="assessment"><h2 data-section="04" class="title">求职方向分析</h2></section>
+<section id="interview"><h2 data-section="05" class="title">面试准备</h2></section>
+
+</main>
+<script>
+const original="<!doctype html>"+document.documentElement.outerHTML;
+const report=/*REPORT_DATA*/null;
+const $=id=>document.getElementById(id);
+function add(parent,tag,text='',cls=''){
+ const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el;
+}
+const {entries,findings,sections}=report;
+const len=t=>Array.from(t.replace(/\s/g,'')).length;
+const short=e=>e.title.split(/[｜|]/)[0].trim()||'未命名';
+const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+if(!report.score) add($('overview'),'p',report.name+' · 评测数据不完整，请重新生成报告。');
+/*EVALUATION_WIDGETS*/
+const links=[...document.querySelectorAll('nav a')];
+function scrollState(){
+ const max=document.documentElement.scrollHeight-innerHeight;
+ $('read').style.transform='scaleX('+(max>0?scrollY/max:1)+')';
+ const idx=scrollY>=max-2?links.length-1:Math.max(0,links.findLastIndex(a=>$(a.hash.slice(1)).getBoundingClientRect().top<125));
+ links.forEach((a,i)=>a.classList.toggle('active',i===idx))
+}
+addEventListener('scroll',scrollState,{passive:true});addEventListener('resize',scrollState);scrollState();
+$('save').onclick=()=>{
+ if(!confirm('报告含完整简历截图和原文，将保存到本机。请谨慎分享。'))return;
+ const url=URL.createObjectURL(new Blob([original],{type:'text/html;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='Omni-Resume-评测报告.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+</script></html>

@@ -2,7 +2,7 @@
   .studio .preview-toolbar:has(.quick-actions, .free-toolbar) {
     background: var(--panel);
     padding-block: 8px 10px;
-    box-shadow: 0 1px 3px #24180006;
+    box-shadow: 0 1px 3px #1d304c06;
   }
   .studio .preview-toolbar:has(.quick-actions, .free-toolbar) .zoom-control {
     margin-bottom: 9px;
@@ -48,7 +48,7 @@
     height: 4px;
     background: linear-gradient(
       to right,
-      var(--brand-fill) var(--zoom-fill),
+      var(--gold) var(--zoom-fill),
       var(--group) var(--zoom-fill)
     );
   }
@@ -57,8 +57,8 @@
     .zoom-control
     input[type="range"]::-webkit-slider-thumb {
     box-shadow:
-      0 0 0 1px #2714001c,
-      0 2px 4px #27140024;
+      0 0 0 1px #1d304c1c,
+      0 2px 4px #1d304c24;
   }
   .studio .preview-panel .paper-workspace {
     padding-top: 36px;
@@ -68,8 +68,8 @@
     :is(.paper-workspace .page-frame, .free-canvas-scroll .free-page-frame) {
     box-shadow:
       0 0 0 1px #1b160d0d,
-      0 2px 4px #2418000a,
-      0 9px 26px #24180012;
+      0 2px 4px #1d304c0a,
+      0 9px 26px #1d304c12;
   }
   .studio.is-dark
     :is(.paper-workspace .page-frame, .free-canvas-scroll .free-page-frame) {
@@ -121,7 +121,7 @@
   }
 }
 @media screen {
-  @container (max-width: 410px) {
+  @container (max-width: 550px) {
     .studio .preview-toolbar .source-toolbar .toolbar-extras {
       display: contents;
     }
@@ -139,7 +139,10 @@
     .studio .preview-toolbar .source-toolbar .paper-mode {
       flex: 1 0 45%;
     }
-    .studio .preview-toolbar .source-toolbar .paper-mode .select-shell,
+    .studio .preview-toolbar .source-toolbar .paper-mode .select-shell {
+      flex: 1 1 0;
+      min-width: 0;
+    }
     .studio .preview-toolbar .source-toolbar .select-shell select {
       width: 100%;
     }

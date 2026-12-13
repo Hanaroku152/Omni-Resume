@@ -1,0 +1,110 @@
+import type { Region } from "./manuscript";
+
+export type Box = Pick<Region, "x" | "y" | "w" | "h" | "page">;
+export type Anchor = {
+  id?: string;
+  exact?: string;
+  prefix?: string;
+  suffix?: string;
+  area?: Box;
+  frame?: boolean;
+};
+export type EvidenceMark = Anchor & {
+  kind: "text" | "block" | "region";
+  boxes: Box[];
+};
+type Glyph = { char: string; box: Box };
+// Snapshot-local geometry. Never serialize the character index into the report or model request.
+const index = new WeakMap<Region, Glyph[]>();
+const clean = (v: string) => v.replace(/[\s\u200b\u00ad]/gu, "");
+export function measure(region: Region, el: HTMLElement, page: DOMRect) {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange(),
+    glyphs: Glyph[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    let offset = 0;
+    for (const char of node.nodeValue ?? "") {
+      const start = offset;
+      offset += char.length;
+      if (!clean(char)) continue;
+      range.setStart(node, start);
+      range.setEnd(node, offset);
+      const b = range.getBoundingClientRect();
+      if (!b.width || !b.height) continue;
+      const box = {
+        page: region.page,
+        x: (b.left - page.left) / page.width,
+        y: (b.top - page.top) / page.height,
+        w: b.width / page.width,
+        h: b.height / page.height,
+      };
+      for (let i = 0; i < char.length; i++) glyphs.push({ char: char[i], box });
+    }
+  }
+  index.set(region, glyphs);
+}
+export function uniqueSpan(text: string, ref: Anchor) {
+  const exact = clean(ref.exact ?? "");
+  if (!exact) return -1;
+  const hits: number[] = [];
+  for (let i = text.indexOf(exact); i !== -1; i = text.indexOf(exact, i + 1))
+    hits.push(i);
+  if (hits.length === 1) return hits[0];
+  const matches = hits.filter(
+    (i) =>
+      text.slice(0, i).endsWith(clean(ref.prefix ?? "")) &&
+      text.slice(i + exact.length).startsWith(clean(ref.suffix ?? "")),
+  );
+  return matches.length === 1 ? matches[0] : -1;
+}
+export function mergeBoxes(boxes: Box[]) {
+  const out: Box[] = [];
+  for (const b of boxes) {
+    const a = out.at(-1);
+    if (
+      a &&
+      a.page === b.page &&
+      Math.abs(a.y + a.h / 2 - b.y - b.h / 2) < Math.min(a.h, b.h) * 0.45 &&
+      b.x <= a.x + a.w + 0.012 &&
+      b.x + b.w >= a.x - 0.012
+    ) {
+      const x = Math.min(a.x, b.x),
+        y = Math.min(a.y, b.y);
+      a.w = Math.max(a.x + a.w, b.x + b.w) - x;
+      a.h = Math.max(a.y + a.h, b.y + b.h) - y;
+      a.x = x;
+      a.y = y;
+    } else out.push({ ...b });
+  }
+  return out;
+}
+export function resolveAnchor(lines: Region[], ref: Anchor): EvidenceMark {
+  if (ref.area) return { ...ref, kind: "region", boxes: [ref.area] };
+  const regions = lines.filter((l) => l.id === ref.id);
+  if (!ref.exact || ref.frame)
+    return {
+      ...ref,
+      kind: ref.frame ? "region" : "block",
+      boxes: regions.map(({ page, x, y, w, h }) => ({ page, x, y, w, h })),
+    };
+  const glyphs = regions.flatMap((r) => index.get(r) ?? []);
+  const text = glyphs.map((g) => g.char).join("");
+  const start = uniqueSpan(text, ref),
+    end = start + clean(ref.exact).length;
+  if (start < 0) return { ...ref, kind: "text", boxes: [] };
+  return {
+    ...ref,
+    kind: "text",
+    prefix: text.slice(Math.max(0, start - 18), start),
+    suffix: text.slice(end, end + 18),
+    boxes: mergeBoxes(glyphs.slice(start, end).map((g) => g.box)),
+  };
+}
+export function metrics(point: string) {
+  return Array.from(
+    point.matchAll(
+      /[\d,，]+(?:\.\d+)?\s*(?:个)?(?:并发)?连接|(?:每秒(?:发送)?\s*)?[\d,]+(?:\.\d+)?\s*(?:条弹幕|QPS|TPS)|P(?:90|95|99)\s*(?:延迟|耗时)?\s*(?:为|约为|[:：=])?\s*\d+(?:\.\d+)?\s*(?:ms|毫秒|秒)/gi,
+    ),
+    (m) => m[0].replace(/^[，,]/, ""),
+  );
+}

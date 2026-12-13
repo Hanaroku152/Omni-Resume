@@ -3,11 +3,11 @@
   color-scheme: dark;
 }
 :root[data-theme="dark"] body {
-  background: #1b1b19;
+  background: #101b2b;
 }
 .studio.is-dark {
-  color: #e1dcd4;
-  background: #1b1b19;
+  color: var(--text);
+  background: #101b2b;
 }
 .studio.is-dark
   :is(
@@ -31,13 +31,13 @@
     .free-mobile-nav,
     .free-help
   ) {
-  background: #252522;
-  color: #e1dcd4;
-  border-color: #45443e;
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--fine);
 }
 .studio.is-dark
   :is(.preview-panel, .paper-workspace, .free-main, .free-canvas-scroll) {
-  background: #1c1d1a;
+  background: var(--canvas);
 }
 .studio.is-dark
   :is(
@@ -48,7 +48,7 @@
     .doc-menu-head,
     .modal h2
   ) {
-  color: #eee8df;
+  color: var(--text);
 }
 .studio.is-dark
   :is(
@@ -63,7 +63,7 @@
     .agent-paste-hint,
     .icon-button
   ) {
-  color: #b3aca1;
+  color: var(--muted-ink);
 }
 .studio.is-dark
   :is(
@@ -75,9 +75,9 @@
     .selection-tools,
     .free-confirm-backdrop section
   ) {
-  background: #2c2b27;
-  color: #e3ddd4;
-  border-color: #4c4940;
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--fine);
 }
 .studio.is-dark
   :is(
@@ -97,9 +97,9 @@
     .doc-menu
   )
   :is(input, textarea, select) {
-  background-color: #302f2b;
-  color: #e5e0d7;
-  border-color: #4e4a42;
+  background-color: var(--surface);
+  color: var(--text);
+  border-color: var(--fine);
 }
 .studio.is-dark
   :is(
@@ -119,13 +119,13 @@
     .free-mobile-nav
   )
   button:not(.primary):not(.color-trigger):not(.icon-button) {
-  background-color: var(--control-bg, #302f2b);
-  color: #ded8cd;
-  border-color: var(--control-border, #4c4942);
+  background-color: var(--control-bg, var(--surface));
+  color: var(--text);
+  border-color: var(--control-border, var(--fine));
 }
 .studio.is-dark :is(.mode-tabs, .free-library-tabs, .library-tabs) {
-  background: #34322c;
-  border-color: #45433b;
+  background: var(--group);
+  border-color: var(--fine);
 }
 .studio.is-dark
   :is(
@@ -135,8 +135,8 @@
     .free-toolbar button[aria-pressed="true"],
     .agent-tabs button.active
   ) {
-  background: #4a3a30;
-  color: #f1c7aa;
+  background: var(--selected);
+  color: var(--accent-text);
 }
 .studio.is-dark
   :is(
@@ -148,9 +148,9 @@
     .agent-plan,
     .agent-message
   ) {
-  background: #2d2c27;
-  border-color: #4c4941;
-  color: #ddd6cb;
+  background: var(--surface);
+  border-color: var(--fine);
+  color: var(--text);
 }
 .studio.is-dark
   :is(
@@ -159,7 +159,7 @@
     .edit-field:hover,
     .free-object-list > div.selected
   ) {
-  background: #3a332c;
+  background: var(--selected);
 }
 .studio.is-dark
   :is(
@@ -167,51 +167,51 @@
     .format-toolbar > button:hover,
     .zoom-control button:hover
   ) {
-  background: #3c3830;
+  background: var(--subtle);
 }
 .studio.is-dark
   :is(.template-card p, .doc-list small, .agent-plan p, .module-group small) {
-  color: #bcb2a5;
+  color: var(--muted-ink);
 }
 .studio.is-dark .simple-input {
-  color: #e5dfd5;
+  color: var(--text);
 }
 .studio.is-dark .simple-input a {
-  color: #d6a483;
+  color: var(--accent-text);
 }
 .studio.is-dark .simple-input code {
-  background: #454139;
-  color: #e3d9cc;
+  background: var(--surface);
+  color: var(--text);
 }
 .studio.is-dark .field-section {
-  border-color: #514b41;
+  border-color: var(--fine);
 }
 .studio.is-dark .markdown-editor {
-  background: #252522;
-  color: #ddd5c7;
-  caret-color: #e1ae88;
+  background: var(--panel);
+  color: var(--text);
+  caret-color: var(--accent-text);
 }
 .studio.is-dark .markdown-numbers {
-  background: #22231f;
-  color: #a39b8d;
-  border-color: #3b3b34;
+  background: var(--group);
+  color: var(--muted-ink);
+  border-color: var(--fine);
 }
 .studio.is-dark .zoom-control {
-  color: #c0b5a5;
+  color: var(--muted-ink);
 }
 .studio.is-dark .zoom-control input[type="range"] {
   background: linear-gradient(
     to right,
-    #ad886f 0 var(--zoom-fill),
-    #4c4940 var(--zoom-fill) 100%
+    var(--gold) 0 var(--zoom-fill),
+    var(--fine) var(--zoom-fill) 100%
   );
 }
 .studio.is-dark .free-side-scroll section {
-  border-color: #48433b;
+  border-color: var(--fine);
 }
 .studio.is-dark .free-upload-primary {
-  background: #46372d !important;
-  border-color: #9f7456 !important;
+  background: var(--selected) !important;
+  border-color: var(--gold) !important;
 }
 .studio.is-dark .mini-paper {
   background: white;
@@ -222,45 +222,45 @@
   color: #171717;
 }
 .studio.is-dark .free-loading-state {
-  background: #24231f;
-  color: #dfb394;
+  background: #19283c;
+  color: var(--accent-text);
 }
 .studio.is-dark .free-loading-state.is-overlay {
-  background: #24231fee;
+  background: #19283cee;
 }
 .studio.is-dark .loading-caption {
-  color: #c0ad9b;
+  color: var(--muted-ink);
 }
 .studio.is-dark .header-actions .agent-mode[aria-pressed="true"],
 .studio.is-dark .theme-toggle[aria-pressed="true"] {
-  color: #e8b58d;
+  color: var(--accent-text);
 }
 html[data-theme="dark"] :is(.color-popover, .image-upload-dialog) {
-  background: #2b2a26;
-  color: #ece5da;
+  background: #19283c;
+  color: #f6f7fa;
 }
 html[data-theme="dark"] :is(.color-popover, .image-upload-dialog) input {
-  background: #3b3932;
-  color: #eee7dc;
-  border-color: #62594c;
+  background: #2b405a;
+  color: #f6f7fa;
+  border-color: #536782;
 }
 html[data-theme="dark"] .color-popover footer button {
-  color: #e0b38f;
+  color: #ffcf62;
 }
 html[data-theme="dark"] .image-upload-dialog header button {
-  background: #454038;
-  color: #ded3c3;
+  background: #2b405a;
+  color: #f6f7fa;
 }
 html[data-theme="dark"] .image-upload-dialog .crest-drop {
-  background: #36342d;
-  border-color: #786a59;
-  color: #e0c5ae;
+  background: #20324b;
+  border-color: #586b84;
+  color: #ffda83;
 }
 html[data-theme="dark"] .image-upload-dialog .crest-drop span {
-  color: #c5b6a5;
+  color: #b2c1d2;
 }
 html[data-theme="dark"] .crest-library-link {
-  color: #e2b089;
+  color: #ffda83;
 }
 :is(.resume-paper, .free-print-page) {
   color-scheme: light;
@@ -273,12 +273,12 @@ html[data-theme="dark"] .crest-library-link {
 
 .studio.is-dark .free-icons span,
 .studio.is-dark .free-side-scroll label {
-  color: #bcb2a5;
+  color: var(--muted-ink);
 }
 
 .studio.is-dark .icon-button:hover {
-  background: #41392f;
-  color: #f0c29f;
+  background: var(--subtle);
+  color: var(--accent-text);
 }
 .studio.is-dark
   :is(
@@ -288,19 +288,19 @@ html[data-theme="dark"] .crest-library-link {
     .agent-setup label,
     .agent-plan ul
   ) {
-  color: #bcb2a5;
+  color: var(--muted-ink);
 }
 .studio.is-dark :is(.agent-msg.assistant, .agent-done) {
   background: #32382f;
-  color: #ddd9ce;
+  color: var(--text);
 }
 .studio.is-dark .agent-msg.user {
-  background: #44392d;
-  color: #ece0d1;
+  background: var(--selected);
+  color: var(--text);
 }
 .studio.is-dark :is(.mobile-nav button.active, .free-mobile-nav button.active) {
-  background: #4a3a30;
-  color: #f1c7aa;
+  background: var(--selected);
+  color: var(--accent-text);
 }
 
 /* Match the light theme's transparent affordances; reveal them only on intent. */
@@ -328,9 +328,9 @@ html[data-theme="dark"] .crest-library-link {
     .free-actions-list button,
     .file-menu button
   ):hover:not(:disabled) {
-  --control-bg: #3b3b36;
+  --control-bg: var(--surface);
   --control-border: #66665f;
-  background-color: #3b3b36;
+  background-color: var(--surface);
   border-color: #66665f;
 }
 .studio.is-dark
@@ -340,13 +340,13 @@ html[data-theme="dark"] .crest-library-link {
     .free-library-tabs button[aria-pressed="true"],
     .free-toolbar button[aria-pressed="true"]
   ) {
-  --control-bg: #3a3933;
+  --control-bg: var(--surface);
 }
 .studio.is-dark .free-object-list > div {
   background: transparent;
 }
 .studio.is-dark .free-object-list > div:is(:hover, .selected) {
-  background: #393934;
+  background: var(--surface);
 }
 .studio.is-dark .edit-field:is(:hover, .hovered) {
   outline-color: #69696366;

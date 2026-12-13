@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build && node scripts/check-release.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
+    "benchmark": "vitest run benchmark --reporter=verbose",
+    "eval:gateway": "node scripts/eval-gateway.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

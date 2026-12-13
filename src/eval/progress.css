@@ -1,0 +1,161 @@
+.oe-progress {
+  --progress-ink: light-dark(#1d304c, #ffda83);
+  --light: light-dark(#edb53e, #ffcf62);
+  overflow: auto;
+  padding: 36px 24px 30px;
+  text-align: center;
+}
+.oe-progress[data-phase="ready"] {
+  --progress-ink: light-dark(#337766, #68bfa5);
+  --light: light-dark(#6ab59e, #9bdfbb);
+}
+.oe-progress .oe-sheet {
+  display: block;
+  width: 144px;
+  margin: 0 auto 18px;
+  color: var(--progress-ink);
+}
+.oe-sheet .oe-page {
+  fill: light-dark(#fffefa, #19283c);
+}
+.oe-progress h2 {
+  font-size: 21px;
+  outline: none;
+}
+.oe-progress h2 span {
+  display: inline-block;
+}
+.oe-meter {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(370px, 100%);
+  margin: 20px auto 0;
+  min-height: 24px;
+}
+.oe-meter b {
+  color: var(--progress-ink);
+  min-width: 4ch;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.oe-rail {
+  height: 8px;
+  flex: 1;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--progress-ink) 12%, transparent);
+  border-radius: 10px;
+}
+.oe-rail div {
+  position: relative;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--light);
+  overflow: hidden;
+}
+.oe-rail:not([aria-valuenow]) div {
+  width: 34% !important;
+}
+.oe-progress-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+.oe-progress-actions button {
+  min-height: 40px;
+}
+.oe-dialog .oe-progress p {
+  margin-top: 12px;
+}
+.oe-progress[data-phase="working"] button {
+  background: none;
+  color: light-dark(#586b84, #b2c1d2);
+  border-color: #8884;
+  min-width: 104px;
+}
+.oe-progress[data-phase="working"] button:hover {
+  background: #8881;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oe-progress {
+    animation: oe-arrive 0.34s ease-out;
+  }
+  .oe-progress h2 span,
+  .oe-seal {
+    animation: oe-arrive 0.33s ease-out;
+  }
+  .oe-rail div {
+    transition: width 0.62s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .oe-rail:not([aria-valuenow]) div {
+    animation: oe-wait 1.8s ease-in-out infinite alternate;
+  }
+  .oe-progress[data-phase="working"] .oe-rail div:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 20%,
+      #ffffff66 50%,
+      transparent 80%
+    );
+    animation: oe-lustre 2s ease-in-out infinite;
+  }
+  .oe-scan {
+    animation: oe-scan 2.4s ease-in-out infinite alternate;
+  }
+  .oe-glint {
+    transform-origin: center;
+    animation: oe-glint 2.4s ease-in-out infinite alternate;
+  }
+  .oe-progress[data-phase="working"] .oe-stack {
+    animation: oe-hover 3.6s ease-in-out infinite alternate;
+  }
+}
+@keyframes oe-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+@keyframes oe-scan {
+  from {
+    transform: translateY(-26px);
+  }
+  to {
+    transform: translateY(32px);
+  }
+}
+@keyframes oe-glint {
+  from {
+    opacity: 0.4;
+    transform: scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+@keyframes oe-hover {
+  to {
+    transform: translateY(-3px);
+  }
+}
+@keyframes oe-wait {
+  to {
+    transform: translateX(194%);
+  }
+}
+@keyframes oe-lustre {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}

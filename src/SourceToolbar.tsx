@@ -136,20 +136,20 @@ export function SourceToolbar({
           <option value="serif">思源宋体</option>
           <option value="nunito">Nunito</option>
         </SelectField>
+        <label className="paper-mode">
+          纸张
+          <SelectField
+            aria-label="纸张模式"
+            value={paperMode}
+            onChange={(event) =>
+              onPaperModeChange(event.target.value as "a4" | "long")
+            }
+          >
+            <option value="a4">A4 分页</option>
+            <option value="long">无限长纸</option>
+          </SelectField>
+        </label>
       </div>
-      <label className="paper-mode">
-        纸张
-        <SelectField
-          aria-label="纸张模式"
-          value={paperMode}
-          onChange={(event) =>
-            onPaperModeChange(event.target.value as "a4" | "long")
-          }
-        >
-          <option value="a4">A4 分页</option>
-          <option value="long">无限长纸</option>
-        </SelectField>
-      </label>
     </div>
   );
 }

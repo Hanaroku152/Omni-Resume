@@ -54,22 +54,29 @@ export const defaultAgentConfig = (): AgentConfig => ({
   apiKey: "",
 });
 
+let sessionConfig:AgentConfig|undefined;
 export function loadAgentConfig(): AgentConfig {
   try {
     const raw = localStorage.getItem(AGENT_CONFIG_KEY);
     if (!raw) return defaultAgentConfig();
     const saved = JSON.parse(raw) as Partial<AgentConfig>;
-    return {
+    const config={
       baseUrl: String(saved.baseUrl || defaultAgentConfig().baseUrl),
       model: String(saved.model || defaultAgentConfig().model),
-      apiKey: String(saved.apiKey || ""),
+      apiKey: "",
     };
+    if ("apiKey" in saved) {
+      sessionConfig={...config,apiKey:String(saved.apiKey||"")};
+      localStorage.setItem(AGENT_CONFIG_KEY,JSON.stringify({baseUrl:config.baseUrl,model:config.model}));
+    }
+    return sessionConfig?.baseUrl===config.baseUrl?{...config,apiKey:sessionConfig.apiKey}:config;
   } catch {
     return defaultAgentConfig();
   }
 }
 export function saveAgentConfig(config: AgentConfig) {
-  localStorage.setItem(AGENT_CONFIG_KEY, JSON.stringify(config));
+  localStorage.setItem(AGENT_CONFIG_KEY, JSON.stringify({baseUrl:config.baseUrl,model:config.model}));
+  sessionConfig={...config};
 }
 export function noticeAccepted() {
   try {

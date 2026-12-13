@@ -26,6 +26,10 @@
   }
   .studio .simple-editor .field-section {
     margin-top: 22px;
+    background-image: linear-gradient(var(--gold), var(--gold));
+    background-repeat: no-repeat;
+    background-size: 25px 2px;
+    background-position: bottom left;
     padding-bottom: 4px;
     border-radius: 0;
   }

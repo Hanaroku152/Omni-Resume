@@ -120,6 +120,7 @@ test("zoom persists in both directions and resetting the layout preserves edits"
   await expect(
     page.getByRole("separator", { name: "调整右侧面板宽度" }),
   ).toHaveCount(0);
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   const ratio = await page
     .locator(".mini-paper")
     .first()

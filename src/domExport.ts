@@ -79,12 +79,16 @@ async function fontCss(element: HTMLElement) {
     )
   ).join("\n");
 }
-export async function exportPaper(element: HTMLElement, format: "png" | "svg") {
+export async function exportPaper(
+  element: HTMLElement,
+  format: "png" | "svg",
+  extraCSS = "",
+) {
   await document.fonts.ready;
   const css = await fontCss(element);
   const options = {
     pixelRatio: 2,
-    fontEmbedCSS: css,
+    fontEmbedCSS: extraCSS ? css + "\n" + extraCSS : css,
     style: { transform: "none", position: "relative", left: "0", top: "0" },
     filter: (node: HTMLElement) =>
       !node.classList?.contains("moveable-control-box") &&

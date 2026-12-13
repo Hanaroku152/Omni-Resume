@@ -34,3 +34,4 @@ import "./design/export.css";
 import "./design/start.css";
 
 import "./design/polish.css";
+import "./design/feedback.css";

@@ -1,0 +1,592 @@
+.scoreHero {
+  display: grid;
+  grid-template-columns: 0.76fr 1.3fr 1.15fr;
+  gap: 12px 34px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 24px 32px 10px;
+}
+.scoreGauge {
+  position: relative;
+  width: 100%;
+  max-width: 213px;
+  margin: auto;
+}
+.scoreGauge svg {
+  transform: rotate(-90deg);
+  width: 100%;
+}
+.scoreGauge circle {
+  animation: sweep 1.1s ease-out;
+}
+.scoreGauge .center b {
+  font-size: clamp(42px, 5vw, 68px);
+  line-height: 1.1;
+}
+.gradeHelp {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  padding-bottom: 10px;
+}
+.gradeHelp summary {
+  padding: 8px 0;
+}
+.gradeLine {
+  display: grid;
+  grid-template-columns: 72px 1fr 32px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  font-size: 14px;
+}
+.gradeLine .track {
+  height: 6px;
+  margin: 0;
+}
+.gradeLine b {
+  text-align: right;
+}
+.radar svg {
+  width: 100%;
+}
+.radar polygon:last-of-type {
+  transform-origin: center;
+  animation: plot 0.65s ease-out;
+}
+@keyframes plot {
+  from {
+    transform: scale(0.1);
+  }
+}
+.proofGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(295px, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+.sheets {
+  min-width: 0;
+}
+.pageCaption {
+  margin: 0 0 9px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.proofPage {
+  position: relative;
+  box-shadow:
+    0 5px 20px #24180b0d,
+    0 0 0 1px #31210e14;
+  background: white;
+  margin: 0 0 20px;
+}
+.proofPage img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pin,
+.heat {
+  position: absolute;
+}
+.pin,
+.marginCard {
+  --paint: #b55432;
+  --wash: #fdf1e9;
+}
+[data-type="亮点"] {
+  --paint: #327966;
+  --wash: #edf7f3;
+}
+[data-type="AI"] {
+  --paint: #66517f;
+  --wash: #f3eef9;
+}
+.pin {
+  z-index: 1;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--paint) 43%, transparent);
+  background: color-mix(in srgb, var(--paint) 6%, transparent);
+  pointer-events: auto;
+}
+.pin b {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  background: var(--paint);
+  color: white;
+  border-radius: 50%;
+  font: 600 12px/23px system-ui;
+  width: 23px;
+  box-shadow: 0 0 0 2px white;
+  transition: transform 0.2s;
+}
+.pin.chosen,
+.pin:hover {
+  box-shadow: 0 0 0 2px var(--paint);
+  background: color-mix(in srgb, var(--paint) 15%, transparent);
+  z-index: 2;
+}
+.pin.chosen b {
+  transform: translateY(-50%) scale(1.14);
+}
+.heat {
+  background: #ee8028;
+  pointer-events: none;
+  display: none;
+}
+#manuscript:not([data-view="0"]) .pin {
+  display: none;
+}
+#manuscript[data-view="2"] .heat {
+  display: block;
+}
+.marginNotes {
+  position: sticky;
+  top: 88px;
+  background: white;
+  border-radius: 17px;
+  padding: 17px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.noteList {
+  position: relative;
+  overflow: auto;
+  max-height: clamp(240px, calc(100dvh - 283px), 730px);
+  padding: 2px 4px;
+  scrollbar-width: thin;
+  margin: 13px -4px;
+}
+.marginCard {
+  display: block;
+  text-align: left;
+  border: 1px solid var(--line);
+  padding: 15px;
+  border-radius: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.marginCard strong,
+.marginCard span,
+.marginCard q {
+  display: block;
+  margin-top: 7px;
+}
+.marginCard b {
+  color: var(--paint);
+  font-size: 12px;
+  letter-spacing: 0.6px;
+}
+.marginCard q {
+  font-size: 13px;
+  border-left: 2px solid var(--paint);
+  padding-left: 9px;
+  color: #645f57;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.marginCard:hover,
+.marginCard.chosen {
+  border-color: var(--paint);
+  background: var(--wash);
+}
+.noteControl {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.noteControl button {
+  padding: 4px;
+}
+.noteControl button:hover {
+  color: var(--accent);
+}
+.proofDialog {
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  width: min(1180px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  overflow: auto;
+}
+.proofDialog::backdrop {
+  background: #20150988;
+}
+.proofDialog img {
+  display: block;
+  width: 100%;
+  min-width: 760px;
+}
+.proofDialog button {
+  position: sticky;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  background: #252525;
+  color: white;
+  padding: 7px 14px;
+  border-radius: 20px;
+}
+@media (max-width: 970px) {
+  nav {
+    gap: 12px;
+  }
+  .scoreHero {
+    gap: 12px;
+  }
+}
+@media (max-width: 840px) {
+  .scoreHero {
+    grid-template-columns: 1fr 1fr;
+    padding: 16px;
+  }
+  .scores {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .scoreGauge {
+    max-width: 170px;
+  }
+  .scoreGauge .center b {
+    font-size: 36px;
+  }
+  .scoreGauge small {
+    font-size: 11px;
+  }
+  .proofGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .marginNotes {
+    position: static;
+  }
+  .pin b {
+    width: 18px;
+    font: 600 10px/18px system-ui;
+  }
+  .sheets {
+    padding: 0 4px;
+  }
+  .noteList {
+    max-height: 45vh;
+  }
+}
+@media print {
+  .proofGrid {
+    display: block;
+  }
+  .noteList {
+    max-height: none;
+    overflow: visible;
+  }
+  .marginNotes {
+    position: static;
+  }
+  .proofPage {
+    break-inside: avoid;
+  }
+  .marginCard {
+    display: block;
+    break-inside: avoid;
+  }
+}
+
+#overview {
+  position: relative;
+  margin: 32px 0 18px;
+}
+#overview h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  letter-spacing: -0.035em;
+  margin: 3px 0;
+}
+#overview .kicker {
+  display: none;
+}
+#overview #name {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 0;
+}
+#overview #stats {
+  display: flex;
+  gap: 22px;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+}
+#stats article {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+#stats article b {
+  font: 600 16px system-ui;
+  margin: 0;
+}
+#stats svg {
+  display: none;
+}
+.gradeLine {
+  width: 100%;
+  text-align: left;
+  padding: 0;
+}
+.gradeLine:hover {
+  color: var(--accent);
+}
+.noteRule {
+  display: block;
+  margin-top: 10px;
+  color: var(--paint);
+  font-size: 11px;
+}
+.marginCard.chosen q {
+  -webkit-line-clamp: 6;
+}
+@media (max-width: 840px) {
+  #overview #stats {
+    position: static;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  #stats article {
+    padding: 0 !important;
+  }
+  .pin b {
+    margin-inline: 4px;
+  }
+}
+
+.proofGrid {
+  position: relative;
+}
+.reviewWire,
+.inkLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.reviewWire {
+  z-index: 3;
+  overflow: visible;
+  opacity: 0.72;
+}
+.pin,
+.pin.chosen,
+.pin:hover {
+  right: 0;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.pin b {
+  right: 0;
+  margin: 0;
+  box-shadow: 0 0 0 2px white;
+}
+.pin:not(.chosen, .hovered) b {
+  background: var(--wash);
+  color: var(--paint);
+}
+.ink,
+.pin,
+.marginCard {
+  --paint: #b56814;
+  --wash: #fff6e4;
+  color: var(--paint);
+}
+:is(.ink, .pin, .marginCard)[data-type="亮点"] {
+  --paint: #217665;
+  --wash: #eaf7f0;
+}
+:is(.ink, .pin, .marginCard)[data-type="AI"] {
+  --paint: #4265ad;
+  --wash: #edf3ff;
+}
+:is(.ink, .pin, .marginCard)[data-priority="优先"] {
+  --paint: #b33e34;
+  --wash: #fff1ec;
+}
+.ink {
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity 0.18s;
+}
+.ink rect {
+  fill: currentColor;
+  fill-opacity: 0.045;
+  pointer-events: all;
+  transition: fill-opacity 0.18s;
+}
+.ink.block path {
+  pointer-events: stroke;
+}
+.ink.region rect {
+  stroke: currentColor;
+  stroke-dasharray: 5 3;
+  stroke-width: 1.5;
+  pointer-events: stroke;
+}
+.ink:is(.chosen, .hovered) {
+  opacity: 1;
+}
+.ink:is(.chosen, .hovered) rect {
+  fill-opacity: 0.19;
+}
+.ink.current rect {
+  fill-opacity: 0.26;
+}
+#manuscript:not([data-view="0"]) :is(.inkLayer, .reviewWire),
+#manuscript [hidden] {
+  display: none;
+}
+.reviewFilters {
+  display: flex;
+  gap: 5px;
+  margin: 11px 0;
+}
+.reviewFilters select {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  background: #faf9f6;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: #56534f;
+  font: 12px system-ui;
+  padding: 6px 2px;
+}
+.marginCard {
+  cursor: pointer;
+  color: var(--ink);
+}
+.marginCard.reviewed > .row b:after {
+  content: "  ✓ 已核对";
+  color: #217665;
+}
+.refList {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+}
+.refList small {
+  font-size: 12px;
+}
+.refChip {
+  font-size: 12px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 7px;
+}
+.refChip.current,
+.refChip:hover {
+  border-color: var(--paint);
+  color: var(--paint);
+}
+.refChip:disabled {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.noteList {
+  max-height: clamp(185px, calc(100dvh - 332px), 690px);
+}
+.noteControl {
+  font-size: 13px;
+}
+@media (max-width: 840px) {
+  .pin {
+    right: -6px;
+  }
+  .pin b {
+    width: 17px;
+    line-height: 17px;
+  }
+  .noteList {
+    max-height: 45vh;
+  }
+}
+@media print {
+  .noteList {
+    max-height: none;
+  }
+  .reviewFilters,
+  .reviewWire,
+  .noteControl {
+    display: none;
+  }
+}
+
+.taskLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.taskLine small {
+  margin-left: auto;
+}
+.taskLine b {
+  color: #327966;
+}
+.layoutReadout .gradeLine {
+  grid-template-columns: 72px 1fr 47px;
+}
+.layoutReadout small {
+  display: block;
+  margin-top: 15px;
+}
+.editOrigin {
+  margin-top: 10px;
+  background: #253f37;
+  color: white;
+  padding: 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  width: 100%;
+}
+.marginNotes:has(.editOrigin:not([hidden])) .noteList {
+  max-height: clamp(165px, calc(100dvh - 376px), 660px);
+}
+@media (max-width: 840px) {
+  .quality {
+    margin: 20px -22px -22px;
+    justify-content: start;
+  }
+  .marginNotes:has(.editOrigin:not([hidden])) .noteList {
+    max-height: 42vh;
+  }
+}
+@media print {
+  .editOrigin {
+    display: none;
+  }
+}
+

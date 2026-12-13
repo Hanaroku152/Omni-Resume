@@ -40,6 +40,7 @@ export function MarkPicker({
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     grid = useRef<HTMLDivElement>(null),
+    search = useRef<HTMLInputElement>(null),
     upload = useRef<HTMLInputElement>(null);
   const [marks, setMarks] = useState(builtins),
     [error, setError] = useState(""),
@@ -51,7 +52,7 @@ export function MarkPicker({
   const [recent] = useState(recentIds);
   useEffect(() => {
     dialog.current?.showModal();
-    dialog.current?.querySelector("input")?.focus();
+    search.current?.focus();
     (cache ??= loadMarks()).then(setMarks).catch(() => {
       cache = undefined;
       setError("扩展图标暂时无法读取，可使用内置图标或上传图片。");
@@ -72,6 +73,7 @@ export function MarkPicker({
   }, [query, results.length, directory.length]);
   const missing =
     !results.length &&
+    (group === "全部" || group === "高校") &&
     normalize(query) &&
     directory.find(
       ([title, terms]) =>
@@ -81,6 +83,37 @@ export function MarkPicker({
   useEffect(() => {
     grid.current?.scrollTo(0, 0);
   }, [query, group, page]);
+  function resetSearch(all = false) {
+    setQuery("");
+    if (all) setGroup("全部");
+    setPage(0);
+    setError("");
+    search.current?.focus();
+  }
+
+  function moveFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+    const root = grid.current;
+    if (!root || event.altKey || event.ctrlKey || event.metaKey) return;
+    const buttons = Array.from(root.querySelectorAll("button"));
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    if (index < 0) return;
+    const columns =
+      getComputedStyle(root).gridTemplateColumns.split(" ").length;
+    const offsets: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowLeft: -1,
+      ArrowDown: columns,
+      ArrowUp: -columns,
+      Home: -index,
+      End: buttons.length - index - 1,
+    };
+    if (!Object.hasOwn(offsets, event.key)) return;
+    event.preventDefault();
+    const next = index + offsets[event.key];
+    if (next < 0 && event.key === "ArrowUp") search.current?.focus();
+    else buttons[next]?.focus();
+  }
+
   async function select(m: Mark) {
     if (busy) return;
     setBusy(true);
@@ -164,20 +197,44 @@ export function MarkPicker({
             ? "将添加到当前行，文字和链接保持不变。"
             : "选好图标后，点击简历中要添加的行。"}
         </p>
-        <label>
-          <Search />
+        <div className="mark-search">
+          <Search aria-hidden />
           <input
+            ref={search}
             aria-label="搜索图标"
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || busy)
+                return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                grid.current?.querySelector("button")?.focus();
+              } else if (
+                e.key === "Enter" &&
+                query.trim() &&
+                results.length === 1
+              ) {
+                e.preventDefault();
+                void select(results[0]);
+              }
+            }}
             placeholder="搜索高校、品牌或技术，如 天大、MiniMax"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setPage(0);
-              setGroup("全部");
               setError("");
             }}
           />
-        </label>
+          {query && (
+            <button
+              type="button"
+              aria-label="清空搜索"
+              onClick={() => resetSearch()}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
         <nav aria-label="图标分类">
           {[
             "全部",
@@ -203,6 +260,7 @@ export function MarkPicker({
         </nav>
         <div
           ref={grid}
+          onKeyDown={moveFocus}
           className={"icon-grid" + (mono ? " is-gray" : "")}
           aria-busy={busy}
         >
@@ -238,12 +296,16 @@ export function MarkPicker({
             </button>
           ))}
           {!results.length && (
-            <p>
+            <p className="mark-empty">
+              <Search size={23} aria-hidden />
               {missing
                 ? missing[0] + " 尚未收录校徽，可上传本地图片。"
-                : group === "最近"
+                : group === "最近" && !query
                   ? "选用过的图标会出现在这里。"
                   : "没有匹配的图标，试试其他名称或上传图片。"}
+              {(query || group !== "全部") && (
+                <button onClick={() => resetSearch(true)}>查看全部图标</button>
+              )}
             </p>
           )}
         </div>
@@ -267,9 +329,16 @@ export function MarkPicker({
             灰度
           </button>
           {removable && (
-            <button aria-label="移除行首图标" onClick={() => choose({ key: "" })}>移除<span>行首图标</span></button>
+            <button
+              aria-label="移除行首图标"
+              onClick={() => choose({ key: "" })}
+            >
+              移除<span>行首图标</span>
+            </button>
           )}
-          <span>{results.length} 项</span>
+          <span role="status" aria-live="polite">
+            {busy ? "正在插入…" : results.length + " 项"}
+          </span>
           {results.length > count && (
             <>
               <button

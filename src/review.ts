@@ -1,0 +1,283 @@
+import { inspectType } from "./eval/typography";
+import guidance from "./eval/guidance.js?raw";
+import journal from "./eval/journal.css?raw";
+import paperStyle from "./eval/paperView.css?raw";
+import { captureManuscript, type Sheet, type Note } from "./eval/manuscript";
+import type { scoreReport } from "./eval/competition";
+import paperView from "./eval/paperView.js?raw";
+import widgets from "./eval/report.js?raw";
+import type { Evaluation, Facts, Entry, compare } from "./eval/engine";
+import type { Comment } from "./eval/judge";
+import shell from "./review.html?raw";
+import type { Resume } from "./flow";
+import { inline } from "./render";
+import { checkContent, checkRendered } from "./productTools";
+
+export type ReviewData = {
+  run?: {
+    mode: "deep" | "local" | "comment";
+    previous?: number | null;
+  };
+  sheets?: Sheet[];
+  notes?: Note[];
+  score?: ReturnType<typeof scoreReport>;
+  name: string;
+  pages: number;
+  sections: string[];
+  sectionLengths: number[];
+  entries: Entry[];
+  evaluation?: Evaluation & {
+    readings?: import("./eval/synthesis").Synthesis["dimensions"];
+    narrative?: import("./eval/synthesis").Narrative;
+    diff: ReturnType<typeof compare>;
+    comments: Comment[];
+    source: string;
+    deep?: boolean;
+  };
+  findings: {
+    location: string;
+    message: string;
+    lineId?: string;
+    page?: number;
+  }[];
+};
+
+function plain(source: string) {
+  const template = document.createElement("template");
+  template.innerHTML = inline(source);
+  return template.content.textContent?.trim() ?? "";
+}
+
+export function collectReview(
+  doc: Resume,
+  root: HTMLElement,
+  size: { width: number; height: number },
+) {
+  const pages = root.querySelectorAll(".resume-paper").length;
+  const sections: string[] = [];
+  const sectionLengths: number[] = [];
+  const entries: ReviewData["entries"] = [];
+  let current: ReviewData["entries"][number] | undefined;
+  let group = "";
+  const education: string[] = [],
+    awards: string[] = [],
+    distinctions: string[] = [];
+  const skillLines: string[] = [];
+  const locations = new Map<string, string>();
+  const findings: ReviewData["findings"] = [];
+  const prompts = new Map<string, { count: number; lineId: string }>();
+  for (const line of doc.lines) {
+    if (line.kind === "section") {
+      group = plain(line.text);
+      sections.push(group);
+      sectionLengths.push(0);
+      current = undefined;
+    } else if (line.kind === "entry") {
+      const heading = plain(line.text);
+      current = {
+        id: line.id,
+        group,
+        title: heading.split(/[|｜]/)[0].trim(),
+        heading,
+        points: [],
+        pointIds: [],
+      };
+      if (
+        /项目|实习|工作|开源|实践|经历|experience|projects|科研|论文|发表|学术研究|publications|research/i.test(
+          group,
+        )
+      )
+        entries.push(current);
+    } else if (
+      current &&
+      ["bullet", "ordered", "text"].includes(line.kind) &&
+      line.text.trim()
+    ) {
+      current.points.push(plain(line.text));
+      current.pointIds?.push(line.id);
+    }
+    if (sectionLengths.length && line.kind !== "section") {
+      sectionLengths[sectionLengths.length - 1] += Array.from(
+        plain(line.text).replace(/\s/g, ""),
+      ).length;
+    }
+    if (
+      /科研|论文|发表|学术研究|publications|research/i.test(group) &&
+      !current &&
+      ["bullet", "ordered", "text"].includes(line.kind) &&
+      line.text.trim()
+    ) {
+      entries.push({
+        id: line.id,
+        title: plain(line.text).slice(0, 34),
+        group,
+        points: [plain(line.text)],
+        pointIds: [line.id],
+      });
+    }
+    if (line.kind !== "section") {
+      if (/教育|学历|education/i.test(group)) education.push(plain(line.text));
+      if (/教育|竞赛|奖项|荣誉|获奖|awards|education/i.test(group))
+        awards.push(plain(line.text));
+      if (
+        /专利|发明|技术社区|技术分享|技术博客|社区影响|技术大会|技术文章/.test(
+          line.text + group,
+        )
+      )
+        distinctions.push(plain(line.text));
+    }
+    if (/技能|优势|skills/i.test(group)) skillLines.push(plain(line.text));
+    const location = current?.title || group || "页首";
+    locations.set(line.id, location);
+    if (
+      /202X|20XX|X 等奖|填写(熟悉|使用|常用|相关|其他|与)|@example\.com/i.test(
+        line.text,
+      ) &&
+      !/\[填写[^\]]*\]/.test(line.text)
+    )
+      prompts.set(location, {
+        count: (prompts.get(location)?.count ?? 0) + 1,
+        lineId: prompts.get(location)?.lineId ?? line.id,
+      });
+  }
+  for (const e of entries)
+    if (
+      !e.points.length &&
+      /论文|科研|发表|学术研究|publications|research/i.test(e.group)
+    ) {
+      e.points.push(e.title);
+      e.pointIds = [e.id];
+    }
+  for (const item of [
+    ...checkContent(doc, pages, size),
+    ...checkRendered(root),
+  ]) {
+    const location = item.lineId && locations.get(item.lineId);
+    findings.push({
+      location:
+        location ||
+        (item.page == null ? "全文" : "第 " + (item.page + 1) + " 页"),
+      message: item.message,
+      lineId: item.lineId,
+      page: item.page,
+    });
+  }
+  const layout = findings
+    .map((f) => f.message)
+    .filter((m) => !m.includes("填写"));
+  for (const [location, { count, lineId }] of prompts)
+    findings.push({
+      location,
+      lineId,
+      message: count + " 行可能含示例日期、联系方式或填写提示，请核对。",
+    });
+  if (!pages || document.fonts.status !== "loaded")
+    findings.push({
+      location: "排版",
+      message: "预览尚未稳定，字体和分页加载后请重新检查。",
+    });
+  const bullets = Array.from(
+    root.querySelectorAll<HTMLElement>(".resume-paper .row-bullet"),
+  );
+  const styles = bullets.map((el) =>
+    getComputedStyle(el.querySelector(".ink") || el),
+  );
+  function median(values: number[]) {
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+    return sorted.length
+      ? Number(sorted[Math.floor(sorted.length / 2)].toFixed(2))
+      : null;
+  }
+  const chars = bullets.reduce((n, l) => n + (l.textContent?.length || 0), 0);
+  const bold = bullets
+    .flatMap((l) => Array.from(l.querySelectorAll("strong,b")))
+    .reduce((n, l) => n + (l.textContent?.length || 0), 0);
+  const text = doc.lines.map((l) => plain(l.text)).join("\n");
+  const facts: Facts = {
+    entries,
+    typography: inspectType(root),
+    education: education.join("\n"),
+    distinctions,
+    awards: awards.join("\n"),
+    skills: skillLines.join(" "),
+    layout,
+    stable: !!pages && document.fonts.status === "loaded",
+    contact: /[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[ -]?){10,14}/i.test(
+      text.split("\n").slice(0, 5).join("\n"),
+    ),
+    dateErrors: [
+      ...text.matchAll(
+        /\b((?:19|20)\d{2})(?:[.\/-](\d{1,2}))?\s*[-–—至~]\s*((?:19|20)\d{2})(?:[.\/-](\d{1,2}))?/g,
+      ),
+    ].filter(([, a, b, c, d]) => a > c || (a === c && Number(b) > Number(d)))
+      .length,
+    placeholders:
+      prompts.size + findings.filter((f) => f.message.includes("填写")).length,
+    bodyPt: median(styles.map((s) => parseFloat(s.fontSize) * 0.75)),
+    lineRatio: median(
+      styles.map((s) => parseFloat(s.lineHeight) / parseFloat(s.fontSize)),
+    ),
+    boldRatio: chars ? Math.round((100 * bold) / chars) : null,
+  };
+  const data: ReviewData = {
+    name: doc.name,
+    pages,
+    sections,
+    sectionLengths,
+    entries,
+    findings,
+  };
+  return {
+    data,
+    facts,
+    originals: new Map(doc.lines.map((l) => [l.id, l.text])),
+    capture: captureManuscript(root, doc).catch(() => null),
+  };
+}
+
+export function reviewHtml(data: ReviewData) {
+  const payload = JSON.stringify(data).replaceAll("<", "\\u003c");
+  return shell
+    .replace("</style>", () => paperStyle + journal + "\n</style>")
+    .replace(
+      "/*EVALUATION_WIDGETS*/",
+      () => guidance + "\n" + widgets + "\n" + paperView,
+    )
+    .replace("/*REPORT_DATA*/null", () => payload);
+}
+
+export function openReview(
+  data: ReviewData,
+  onEdit?: (id: string, note: Note) => boolean,
+) {
+  const url = URL.createObjectURL(
+    new Blob([reviewHtml(data)], { type: "text/html;charset=utf-8" }),
+  );
+  const tab = window.open("about:blank", "_blank");
+  if (!tab) {
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  tab.opener = null;
+  if (onEdit && typeof BroadcastChannel !== "undefined") {
+    const channel = new BroadcastChannel(url);
+    const notes = data.notes ?? [];
+    channel.onmessage = ({ data: msg }) => {
+      if (!Number.isInteger(msg?.index) || !Number.isInteger(msg?.target))
+        return;
+      const note = notes[msg.index],
+        ref = note?.targets?.[msg.target];
+      const ok = !!(ref?.id && ref.boxes.length && onEdit(ref.id, note));
+      channel.postMessage({ ok });
+    };
+    const timer = setInterval(() => {
+      if (tab.closed) {
+        channel.close();
+        clearInterval(timer);
+      }
+    }, 3000);
+  }
+  tab.location.replace(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 3600000);
+  return true;
+}

@@ -7,6 +7,8 @@ test("Markdown source colors keep native text, IME and wrapped line positions", 
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   const md = page.locator(".markdown-editor");
   const layer = page.locator(".md-colors");
+  // The current sample has no inline code. Include it explicitly in the syntax fixture.
+  await md.fill((await md.inputValue())+"\n- 使用 `Redis` 缓存");
   const original = await md.inputValue();
   await expect(layer).toBeVisible();
   for (const kind of ["heading", "link", "code", "strong"])

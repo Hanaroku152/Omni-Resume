@@ -1,0 +1,145 @@
+import { placeholder, tonePrompt } from "./tone";
+import { quickReview, groups } from "./skills";
+import type { AgentConfig } from "../agent";
+import type { Entry, Status } from "./engine";
+import type { Target } from "./profiles";
+export type Comment = {
+  rule?: string;
+  entry: number;
+  state: Status;
+  quote: string;
+  note: string;
+};
+export interface Judge {
+  name: string;
+  run: (
+    config: AgentConfig,
+    packet: Packet,
+    signal: AbortSignal,
+  ) => Promise<Comment[]>;
+}
+export function mask(s: string) {
+  return s.replace(
+    /https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9](?:[ -]?\d){9}|(?:sk-|ghp_)[\w-]{10,}/gi,
+    "[隐藏]",
+  );
+}
+import { entryKind } from "./engine";
+export function prepare(entries: Entry[], target: Target) {
+  return {
+    ...(target.tone ? { tone: target.tone } : {}),
+    stage: target.stage,
+    roles: target.roles.map(mask),
+    requirements: target.needs.map((n) => ({ ...n, label: mask(n.label) })),
+    entries: entries.map((e, entry) => ({
+      entry,
+      kind: entryKind(e),
+      points: e.points.map(mask),
+    })),
+  };
+}
+export type Packet = ReturnType<typeof prepare>;
+export function verify(packet: Packet, raw: unknown): Comment[] {
+  if (!Array.isArray(raw)) throw Error("模型结果格式异常");
+  return packet.entries.map(({ entry, points }) => {
+    const rows = raw.filter((x) => x?.entry === entry);
+    const row = rows[0];
+    if (
+      rows.length !== 1 ||
+      !["pass", "partial", "fail"].includes(row?.state) ||
+      typeof row.quote !== "string" ||
+      row.quote.trim().length < 4 ||
+      row.quote.includes("[隐藏]") ||
+      points.join("\n").split(row.quote).length !== 2 ||
+      typeof row.note !== "string" ||
+      !row.note.trim() ||
+      placeholder(row.note) ||
+      row.note.length > 400
+    )
+      return {
+        entry,
+        state: "unknown",
+        quote: "",
+        note: "未获得可回查的判定，本条不计入结果。",
+      };
+    const rule = groups.some(
+      (g) =>
+        g.id === row.rule &&
+        g.id !== "M3" &&
+        (g.id !== "M5" ||
+          packet.roles.length ||
+          packet.requirements.some((n) => !n.bonus)),
+    )
+      ? row.rule
+      : "M4";
+    return { entry, rule, state: row.state, quote: row.quote, note: row.note };
+  });
+}
+const prompt = quickReview;
+export const compatible: Judge = {
+  name: "OpenAI 兼容接口",
+  async run(config, packet, signal) {
+    const raw = await requestJudge(
+      config,
+      prompt + tonePrompt(packet.tone),
+      JSON.stringify(packet),
+      signal,
+    );
+    return verify(packet, raw.comments);
+  },
+};
+export class ProviderError extends Error {
+  constructor(public code: number) {
+    super("请求失败 " + code);
+  }
+}
+export async function requestJudge(
+  config: AgentConfig,
+  instruction: string,
+  input: unknown,
+  signal: AbortSignal,
+  usage?: (tokens: number) => void,
+) {
+  const base = new URL(config.baseUrl);
+  if (
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    !(
+      base.protocol === "https:" ||
+      (base.protocol === "http:" &&
+        ["localhost", "127.0.0.1"].includes(base.hostname))
+    )
+  )
+    throw Error("请使用 HTTPS 或本机接口");
+  const response = await fetch(
+    base.href.replace(/\/+$/, "") + "/chat/completions",
+    {
+      method: "POST",
+      signal,
+      redirect: "error",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      headers: {
+        "Content-Type": "application/json",
+        ...(config.apiKey ? { Authorization: "Bearer " + config.apiKey } : {}),
+      },
+      body: JSON.stringify({
+        model: config.model,
+        temperature: 0,
+        messages: [
+          { role: "system", content: instruction },
+          { role: "user", content: input },
+        ],
+      }),
+    },
+  );
+  if (!response.ok) throw new ProviderError(response.status);
+  const result = await response.json();
+  if (Number.isSafeInteger(result.usage?.total_tokens))
+    usage?.(result.usage.total_tokens);
+  const content = result.choices?.[0]?.message?.content;
+  if (typeof content !== "string") throw Error("缺少回复");
+  return JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+}

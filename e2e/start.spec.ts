@@ -48,7 +48,7 @@ test("opens the A4 demo as a separate document", async ({ page }) => {
   await expect(paper).toHaveCount(1);
   await expect(paper).toHaveCSS("height", "1123px");
   await expect(paper).toContainText("项目经历");
-  await expect(paper).toContainText("长任务可靠恢复");
+  await expect(paper).toContainText("素材库跨端同步");
   const name = page.getByLabel("简历名称");
   await name.fill("原稿");
   await name.blur();

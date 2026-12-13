@@ -1,3 +1,6 @@
+import { ReviewPanel, type Session } from "./eval/ReviewPanel";
+import { collectReview } from "./review";
+import { ClipboardCheck } from "lucide-react";
 import { GettingStarted } from "./GettingStarted";
 import { StartResume } from "./StartResume";
 import { hasStarterText, isStarter } from "./starter";
@@ -31,7 +34,6 @@ import {
   ChevronDown,
   FileText,
   HelpCircle,
-  Sparkles,
   PanelLeft,
   PanelRight,
   FilePlus2,
@@ -514,6 +516,10 @@ export default function Studio() {
   const activeIdRef = useRef(activeId);
   const linkedFiles = useRef(new Map<string, { handle: ResumeFileHandle; base: string; synced?:Resume }>());
   const fileOperation = useRef(false);
+  const [preparingReview, setPreparingReview] = useState(false);
+  const [review,setReview]=useState<(ReturnType<typeof collectReview> & {documentId:string})|null>(null);
+  const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;message:string}|null>(null)
+  const reviewSessions=useRef(new Map<string,Session>());
   const [showHistory,setShowHistory]=useState(false);
   const [starting,setStarting]=useState(false);
   const [conflict,setConflict]=useState(false);
@@ -597,7 +603,8 @@ export default function Studio() {
   const [editingTemplate, setEditingTemplate] = useState<UserTemplate>();
   const [makerSession, setMakerSession] = useState(0);
   const [agentOpen, setAgentOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [editorOpen, setEditorOpen] = useState(true);
   const { dark, toggle: toggleAppearance } = useAppearance();
   const rightWidth = 248;
@@ -1174,7 +1181,7 @@ export default function Studio() {
     const previousSample = (
       (initial.name === "花绿青示例简历QAQ" && initial.lines.some(line => line.text.includes("炒肉简历研发部"))) ||
       (/^后端与 Agent 开发 · 示例简历( \d+)?$/.test(initial.name) &&
-        initial.lines[0]?.text === "花绿青" && !hasStarterText(initial))
+        initial.lines[0]?.text === "花绿青" && initial.lines.some(line=>line.text.includes("长任务可靠恢复")) && !hasStarterText(initial))
     ) &&
       !docsRef.current.find(item => item.id === activeIdRef.current)?.folder;
     const migrationKey = "omni.resume.backendSample.v11";
@@ -1318,6 +1325,7 @@ export default function Studio() {
     if (!activate(remaining[Math.max(0, index - 1)], remaining)) return;
     linkedFiles.current.delete(removed.id);
     void clearSnapshots(removed.id).catch(()=>setNotice("未能清除该简历的本地历史版本。"));
+    reviewSessions.current.delete(removed.id);
     setNotice(`已删除「${removed.name}」`);
   };
   useEffect(() => {
@@ -2667,7 +2675,7 @@ export default function Studio() {
     setPreview(null);
     setAgentOpen(false);
     setEditorOpen(true);
-    setLibraryOpen(true);
+    setPropertiesOpen(true);
     setFileMenu(false);
     setMode("maker");
   };
@@ -2743,7 +2751,6 @@ export default function Studio() {
           agentPreviewApi.current = null;
           setPreview(null);
           setAgentOpen(false);
-          setLibraryOpen(true);
         }}
       />
     </aside>
@@ -2759,6 +2766,23 @@ export default function Studio() {
       )}
       {starting && <StartResume initial={doc.template} close={()=>setStarting(false)}
         create={(template,name)=>{setStarting(false);createDoc("blank",template,name)}} />}
+      {reviewEdit&&reviewEdit.documentId===activeId&&<dialog className="oe-dialog" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>setReviewEdit(null)}>
+        <div className="oe-head"><h2>根据批注修改原文</h2><button onClick={()=>setReviewEdit(null)}>关闭</button></div>
+        <div className="oe-body"><p>{reviewEdit.message}</p><h3>当前原文</h3><p>{reviewEdit.original}</p><h3>修改稿</h3>
+        <textarea aria-label="修改稿" style={{height:144}} value={reviewEdit.draft} onChange={e=>setReviewEdit({...reviewEdit,draft:e.target.value})}/>
+        <small>保留 Markdown 标记，只填写可核实的信息。确认后可撤销。</small></div>
+        <div className="oe-foot"><button onClick={()=>{setReviewEdit(null);locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)}}>定位原文</button>
+        <button className="oe-main" disabled={!reviewEdit.draft.trim()||reviewEdit.original===reviewEdit.draft} onClick={()=>{
+          if(ref.current.lines.find(l=>l.id===reviewEdit.id)?.text!==reviewEdit.original){setReviewEdit(null);setNotice("原文已变化，请重新评测");return}
+          updateLine(reviewEdit.id,reviewEdit.draft);setReviewEdit(null)
+          requestAnimationFrame(()=>{locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)})
+        }}>确认应用</button></div></dialog>}
+      {review && review.documentId===activeId && <ReviewPanel input={review} onEdit={(id,note,original)=>{
+        if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
+        setReviewEdit({documentId:activeId,id,original,draft:original,message:note.title+" · "+note.body})
+        window.focus()
+        return true
+      }} previous={reviewSessions.current.get(activeId)} close={()=>setReview(null)} done={session=>reviewSessions.current.set(activeId,session)}/>}
       {showHistory && <VersionHistory key={activeId} docId={activeId} current={()=>{freeApi.current?.flush();return ref.current}}
         close={()=>setShowHistory(false)}
         restore={value=>{setShowHistory(false);importDoc({...value,name:value.name.slice(0,32)+" · 恢复副本"})}}
@@ -2891,32 +2915,46 @@ export default function Studio() {
           </div>
 
           <button
-            className="icon-button agent-mode"
-            title="打开 AI 排版助手：用一句话让它调排版"
-            aria-label="排版助手"
-            aria-pressed={agentOpen}
-            disabled={mode === "maker"}
-            onClick={() => {
-              freeApi.current?.flush();
-              setMobile("library");
-              if (agentOpen) {
-                setAgentOpen(false);
-                setLibraryOpen(true);
-              } else {
-                setAgentOpen(true);
-                setLibraryOpen(false);
-              }
-            }}
-          >
-            <Sparkles size={18} />
-          </button>
-          <button
             className="icon-button"
             title="使用帮助"
             aria-label="使用帮助"
             onClick={() => setModal("help")}
           >
             <HelpCircle size={18} />
+          </button>
+          <button className="review-trigger" title="简历评测 · 在新标签页打开本地报告"
+            aria-label="简历评测" disabled={preparingReview || mode==="maker" || mode==="free" || !!preview}
+            aria-busy={preparingReview}
+            onClick={async () => {
+              const root = workspace.current;
+              const doc = ref.current;
+              if (!root) return;
+              setPreparingReview(true);
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              try {
+                // Layout may enqueue font requests on the first frame.
+                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+                await Promise.race([
+                  document.fonts.ready,
+                  new Promise<void>(resolve => { timer = setTimeout(resolve, 10000); }),
+                ]);
+                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+                if (workspace.current !== root || doc !== ref.current) {
+                  setNotice("简历内容已变化，请重新发起评测。");
+                  return;
+                }
+                if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
+                  setNotice("预览还在加载，请稍后重新评测。");
+                  return;
+                }
+                const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
+                setReview({...data,documentId:activeId});
+              } finally {
+                clearTimeout(timer);
+                setPreparingReview(false);
+              }
+            }}>
+            <ClipboardCheck size={17}/><span>{preparingReview ? "准备评测…" : "简历评测"}</span>
           </button>
           <div className="file-wrap">
             <button
@@ -3094,14 +3132,13 @@ export default function Studio() {
           <PanelLeft size={17} />
         </button>
       )}
-      {!libraryOpen && !agentOpen && (
+      {(mode === "maker" || mode === "free") && !propertiesOpen && !agentOpen && (
         <button
           className="edge-tab edge-right"
           aria-label="展开右侧面板"
           title="展开右侧面板"
           onClick={() => {
-            setLibraryOpen(true);
-            setMobile("library");
+            setPropertiesOpen(true);
           }}
         >
           <PanelRight size={17} />
@@ -3132,11 +3169,11 @@ export default function Studio() {
               setZoom(value);
             }}
             leftOpen={editorOpen}
-            rightOpen={libraryOpen}
+            rightOpen={propertiesOpen}
             onCloseLeft={() => setEditorOpen(false)}
-            onCloseRight={() => setLibraryOpen(false)}
+            onCloseRight={() => setPropertiesOpen(false)}
             onOpenLeft={() => setEditorOpen(true)}
-            onOpenRight={() => setLibraryOpen(true)}
+            onOpenRight={() => setPropertiesOpen(true)}
             onResizeLeft={resizeSidebar}
             onNudgeLeft={(delta) =>
               setLeftWidth((width) =>
@@ -3166,14 +3203,14 @@ export default function Studio() {
               setEditorOpen(true);
             }}
             leftOpen={editorOpen}
-            rightOpen={libraryOpen || agentOpen}
+            rightOpen={propertiesOpen || agentOpen}
             onCloseLeft={() => setEditorOpen(false)}
             onCloseRight={() => {
-              setLibraryOpen(false);
+              setPropertiesOpen(false);
               setAgentOpen(false);
             }}
             onOpenLeft={() => setEditorOpen(true)}
-            onOpenRight={() => setLibraryOpen(true)}
+            onOpenRight={() => setPropertiesOpen(true)}
             rightPanel={agentOpen ? renderAgentSide() : undefined}
             onResizeLeft={resizeSidebar}
             onNudgeLeft={(delta) =>
@@ -3407,7 +3444,8 @@ export default function Studio() {
                 onFit={() => setAutoZoom(true)}
               >
                 <QuickActions trigger={iconTrigger} key={activeId + mode} doc={doc} selected={selected}
-                  disabled={!!preview} apply={historyUpdate} fit={fitOnePage} />
+                  templatesOpen={libraryOpen} onToggleTemplates={() => setLibraryOpen(open => !open)}
+                  disabled={!!preview || agentOpen} apply={historyUpdate} fit={fitOnePage} />
               </PreviewZoom>
               <SourceToolbar
                 paperMode={paperMode}
@@ -3510,7 +3548,7 @@ export default function Studio() {
                         className="icon-button"
                         title="收起样式面板"
                         aria-label="收起样式面板"
-                        onClick={() => setLibraryOpen(false)}
+                        onClick={() => { setLibraryOpen(false); setMobile("preview"); }}
                       >
                         <PanelRight size={16} />
                       </button>
@@ -4165,11 +4203,7 @@ export default function Studio() {
             ) : (
               <div className="help-body">
                 <p>
-                  <b>1. 界面分三栏：</b>左边写内容，中间看效果，右边调样式。
-                  顶栏的「编辑区」「简历样式」「AI
-                  排版」控制这三栏：点一下收起，再点展开；
-                  两栏之间的竖线可以左右拖动改宽度。右边「简历样式」和「AI
-                  排版」是互斥的， 打开一个会自动关掉另一个。
+                  <b>1. 编辑与预览：</b>左边写内容，右边看效果。点击预览工具栏的「模板」可切换整套模板或拼接内容，再点一次收起。手机端请使用底部的「模板与内容」。
                 </p>
                 <p>
                   <b>2. 多份简历：</b>顶栏简历名称右边的 <b>▾</b>{" "}
@@ -4232,7 +4266,7 @@ export default function Studio() {
                     <code>gpt-4o-mini</code>、<code>deepseek-chat</code>。
                   </li>
                   <li>
-                    <b>API Key</b>：只保存在这台电脑的浏览器里。
+                    <b>API Key</b>：仅保留到刷新或关闭本页。
                   </li>
                 </ul>
                 <p>

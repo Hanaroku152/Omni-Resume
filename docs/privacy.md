@@ -16,7 +16,13 @@
 
 常规排版无需配置 API。启用 AI 并提交请求时，正文、标题、排版参数、提示词和相关对话上下文可能发送至你选择的接口。提供方按其自身规则处理数据。测试连接也会访问接口。
 
-保存的 API 密钥保存在浏览器本地存储中，同源脚本可读取。请勿在公用设备上保存密钥。停用前清除已保存的接口凭据。清理整站数据前先备份需要保留的简历。
+评测和助手的 API 密钥默认只放在当前页面的内存中，刷新后需要重新输入。助手首次读取旧配置时会尝试移除本地存储中的旧密钥。浏览器内存中的凭据仍可被同源脚本访问。仅在可信的页面使用个人密钥，不向客户端分发共享服务商密钥。
+
+## 简历评测
+
+本地预检不调用模型。普通 AI 审阅发送求职目标和经历文字。深度评测可能向文本服务发送岗位描述、方向、要求和经历，向视觉服务发送页面截图、可见文字、字号及坐标。各组审阅完成后，文本服务还会收到一次综合解读请求，包含处理过的经历、岗位目标和各项检查状态，不附带截图。两项服务可使用不同的接收地址。默认遮盖页首、常见联系方式和图片，仅用于发往视觉服务的副本。校名、项目名、业务数据和部分个人信息仍可能保留。请检查实际待发送内容。请求重试可能产生额外费用。
+
+报告 HTML 包含未遮盖的完整原稿，JSON 也包含正文和证据。会话内复评可保留上次的部分引文。公开分享前检查所有内容。离线打开的文件无法回写编辑器。
 
 ## Privacy
 
@@ -24,4 +30,4 @@ The editor stores drafts, images, history and settings in this browser. A differ
 
 The development and preview servers can access the configured local folder. Keep them on localhost. The static release excludes those services and documents. Site hosts may log requests for fonts and icons.
 
-Optional AI requests can send résumé text, headings, formatting, prompts and conversation context to the configured provider. Saved keys are accessible to same-origin scripts. Avoid shared computers, remove credentials when finished and back up drafts before clearing site data.
+Optional AI requests can send résumé text, headings, formatting, prompts and conversation context to the configured provider. Provider credentials are kept in page memory and remain accessible to same-origin scripts. Deep review can transmit job descriptions, text and page images to separately configured services. Redaction is best effort. Downloaded reports include original, unmasked content. Avoid shared computers, remove credentials when finished and back up drafts before clearing site data.

@@ -104,6 +104,7 @@ test("template workshop edits bright regions live and applies only heading and h
     page.locator(".free-source-paper .template-region-art.region-section svg"),
   ).toHaveCount(4);
   await page.getByRole("tab", { name: "简单编辑", exact: true }).click();
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page
     .getByRole("button", { name: "编辑模板 实时区域模板", exact: true })
     .click();
@@ -125,6 +126,7 @@ test("header choices align both name and contact independently of template selec
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.getByRole("tab", { name: "拼接内容", exact: true }).click();
   await page.getByRole("button", { name: /姓名与联系方式左对齐/ }).dblclick();
   await expect

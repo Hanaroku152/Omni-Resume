@@ -6,6 +6,7 @@ test("selected link colors override a red theme, survive Markdown, undo and free
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.evaluate(() => document.fonts.ready);
   await page
     .getByRole("button", { name: "使用红序 · 系统架构模板", exact: true })
@@ -92,6 +93,7 @@ test("toolbar is centered, purple rules run through the title center, and theme 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.evaluate(() => document.fonts.ready);
   await page.getByRole("button", {name:"正文两端对齐",exact:true}).click();
   await expect(page.getByRole("button", {name:"正文两端对齐",exact:true})).toHaveAttribute("aria-pressed","false");

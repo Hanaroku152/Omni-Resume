@@ -143,11 +143,10 @@ test("Markdown gutter, dark interface and side-panel bookmarks work in every mod
     page.getByRole("button", { name: "展开编辑区", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "展开编辑区", exact: true }).click();
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.getByRole("button", { name: "收起样式面板", exact: true }).click();
-  await page.getByRole("button", { name: "展开右侧面板", exact: true }).click();
-  await page.getByRole("button", { name: "排版助手", exact: true }).click();
-  await expect(page.locator(".agent-panel")).toBeVisible();
-  await page.getByRole("button", { name: "排版助手", exact: true }).click();
+  await page.getByRole("button", { name: "模板", exact: true }).click();
+  await expect(page.getByRole("button", { name: "排版助手", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "拼接内容", exact: true }).click();
   await expect(page.locator(".library-scroll button").first()).toHaveText(
     "添加自定义板块",
@@ -155,9 +154,7 @@ test("Markdown gutter, dark interface and side-panel bookmarks work in every mod
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   await expect(page.locator(".free-icons button")).toHaveCount(20);
   await expect(page.locator(".free-upload-primary")).toBeVisible();
-  await page.getByRole("button", { name: "排版助手", exact: true }).click();
-  await expect(page.locator(".free-studio .agent-panel")).toBeVisible();
-  await page.getByRole("button", { name: "排版助手", exact: true }).click();
+  await expect(page.getByRole("button", { name: "排版助手", exact: true })).toHaveCount(0);
   await expect(page.locator(".free-right")).toBeVisible();
   await page.getByRole("button", { name: "收起编辑区", exact: true }).click();
   await page.getByRole("button", { name: "展开编辑区", exact: true }).click();

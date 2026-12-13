@@ -74,6 +74,7 @@ test("whiteboard creates a clean document while preserving the current resume", 
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   const original = await page.getByLabel("简历名称").inputValue();
   await page.getByRole("button", { name: "使用白板模板", exact: true }).click();
   await expect(page.getByLabel("简历名称")).toHaveValue("空白简历");
@@ -116,6 +117,7 @@ test("toolbar steppers, template previews and theme geometry", async ({
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   const spacing = page
     .locator(".source-toolbar")
     .getByLabel("行距", { exact: true });
@@ -155,6 +157,7 @@ test("segmented controls respect keyboard navigation and motion preferences", as
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "模板与内容" });
   const first = tabs.getByRole("tab", { name: "整套模板" });
   const last = tabs.getByRole("tab", { name: "拼接内容" });
@@ -187,15 +190,7 @@ test("panel navigation keeps drafts local and highlights the current Markdown li
   await expect(page.locator(".markdown-numbers [data-current]")).toHaveText(
     "2",
   );
-  await page.getByRole("button", { name: "排版助手", exact: true }).click();
-  await page.getByRole("tab", { name: "对话", exact: true }).click();
-  const example = page.locator(".agent-chips button").first();
-  await example.click();
-  const input = page.getByLabel("告诉助手你想怎么排");
-  await expect(input).toBeFocused();
-  await expect(input).toHaveValue(await example.innerText());
-  await expect(page.locator(".agent-msg")).toHaveCount(0);
-  await page.getByRole("button", { name: "关闭排版助手" }).click();
+  await expect(page.getByRole("button", { name: "排版助手", exact: true })).toHaveCount(0);
   await page.locator(".file-wrap > button").click();
   await expect(page.getByRole("group", { name: "文件操作" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -207,6 +202,7 @@ test("template hover is temporary and only a click persists the selection", asyn
 }) => {
   await page.setViewportSize({ width: 1500, height: 950 });
   await page.goto("/");
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   const sheet = page.locator(".resume-paper").first();
   const choice = page.locator(".style-choice").nth(1);
   const stored = () =>
@@ -291,4 +287,26 @@ test("document title stays visible across header breakpoints", async ({
     });
     expect(fits, String(width)).toBe(true);
   }
+});
+
+test("templates only take preview space while open", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "模板", exact: true });
+  const panel = page.locator(".library-panel");
+  const width = () => page.locator(".preview-panel").evaluate(el => el.clientWidth);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  const full = await width();
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await expect.poll(width).toBeLessThan(full);
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(width).toBe(full);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toggle).toBeHidden();
+  await page.getByRole("button", { name: "模板与内容" }).click();
+  await expect(panel).toBeVisible();
+  await page.getByRole("button", { name: "简历", exact: true }).click();
+  await expect(page.locator(".preview-panel")).toBeVisible();
 });

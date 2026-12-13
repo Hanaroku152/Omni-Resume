@@ -344,6 +344,7 @@ test("new icons and background rectangles remain visible through mode changes an
 test("all six templates preserve their entire source DOM when opening free mode", async ({
   page,
 }) => {
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   for (const template of [
     "花绿青经典",
     "紫图 · 研发履历",
