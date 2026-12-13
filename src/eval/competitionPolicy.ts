@@ -8,7 +8,6 @@ export function roleFamily(role: string) {
 }
 // Work, projects, education, research, fit, writing, layout.
 const stageWeights: Record<string, number[]> = {
-  首次实习: [0, 60, 10, 0, 15, 10, 5],
   日常实习: [20, 40, 10, 0, 15, 10, 5],
   暑期实习: [33, 32, 10, 0, 10, 10, 5],
   应届校招: [39, 26, 10, 0, 10, 10, 5],
