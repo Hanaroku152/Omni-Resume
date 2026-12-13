@@ -1,4 +1,5 @@
 import type { Plugin } from "vite";
+import { audit } from "./scripts/loop-quality";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdir, writeFile, rename } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -23,7 +24,7 @@ export async function archive(root: string, payload: any) {
   const base = resolve(root, "eval-reports");
   const dir = resolve(base, "runs", id);
   const meta = {
-    schema: 1,
+    schema: 2,
     id,
     mode: input.mode,
     total: scoring.total,
@@ -48,6 +49,7 @@ export async function archive(root: string, payload: any) {
       content,
     })),
     trace: {
+      elapsedMs: payload.elapsedMs,
       tasks,
       calls: calls.map(({ model, status, ms, tokens }: any, index: number) => ({
         index,
@@ -63,6 +65,7 @@ export async function archive(root: string, payload: any) {
     writeFile(resolve(dir, name), data, { flag: "wx", mode: 0o600 });
   for (const [name, value] of Object.entries(files))
     await write(name + ".json", json(value));
+  await write("quality.json", json(audit(files)));
   const html = json({
     meta,
     narrative: report.narrative,
