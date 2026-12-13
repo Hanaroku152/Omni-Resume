@@ -55,16 +55,17 @@ export function strategy(
     practice.length * 2 < skills.length
   )
     return;
-  const agent = primary === "Agent 开发";
-  const direction = agent
-    ? "可关注豆包、Trae 等产品的 Agent 相关团队，筛选职责涉及" +
-      focus +
-      "、且能参与效果评测与线上迭代的岗位。具体以当期职位描述为准。"
-    : "优先筛选能独立负责" +
-      focus +
-      "的" +
-      primary +
-      "岗位，面试时确认决策权限和效果验收方式。";
+  const direction =
+    primary === "Agent 开发" &&
+    /编程|代码生成|代码修复|IDE|Coding Agent/i.test(
+      practice.map((a) => a.quote).join(" "),
+    )
+      ? "优先看编程助手团队的代码修改、沙箱执行和回归评测岗位，确认能否参与真实任务的失败分析。"
+      : "优先筛选能独立负责" +
+        focus +
+        "的" +
+        primary +
+        "岗位，面试时确认决策权限和效果验收方式。";
   const next = repositories.length
     ? "与其再提交零散改动，更值得在「" +
       repositories[0] +
@@ -78,8 +79,10 @@ export function strategy(
         : "可将反复遇到的共性问题做成独立作品，用外部试用反馈验证价值。";
   return (
     "你已有" +
+    jobs.filter((j) => j.relevant).length +
+    "段相关经历，其中 " +
     direct.length +
-    "段与方向相关且职责明确的经历，" +
+    " 段有明确的个人职责和对口实践。" +
     (campus ? "再做同类实习" : "重复同等职责") +
     "的增益有限。" +
     direction +

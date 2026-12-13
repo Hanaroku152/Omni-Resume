@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:loop": "vite --host 127.0.0.1",
+    "eval:loop": "vite-node scripts/eval-loop.ts",
     "build": "tsc -b && vite build && node scripts/check-release.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",

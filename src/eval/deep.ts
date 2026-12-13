@@ -1,3 +1,4 @@
+import { contradictsBaseline } from "./structure";
 import { placeholder, isAssessment } from "./tone";
 import { uniqueSpan } from "./anchors";
 import { type Packet } from "./judge";
@@ -147,12 +148,46 @@ export function validateGroup(
       }
       if (refs.length === c.refs.length) comments.push({ note: c.note, refs });
     }
+    const sourceEntry = data.text.entries[index];
+    const conflict =
+      !visual &&
+      row?.state !== "pass" &&
+      comments.some((c) => {
+        const text = c.refs
+          .map((ref) => sources[ref.source ?? index]?.[ref.point ?? -1])
+          .join(" ");
+        return (
+          contradictsBaseline(c.note, text) ||
+          (sourceEntry.kind === "开源贡献" &&
+            sourceEntry.heading &&
+            !/^(?:开源贡献|社区贡献|项目|未命名)(?:\s|$)/.test(
+              sourceEntry.heading,
+            ) &&
+            /(?:未写|未说明|没写|缺少|补上|补充)(?:所属|对应|具体)?(?:项目名|仓库名|所属项目)/.test(
+              c.note,
+            ) &&
+            /^[\p{L}\d]/u.test(sourceEntry.heading.trim())) ||
+          (c.refs.every(
+            (ref) => sourceEntry.roles?.[ref.point ?? -1] === "背景",
+          ) &&
+            /个人任务|本人职责|个人贡献/.test(c.note))
+        );
+      });
     const ok =
       matched.length === 1 &&
       comments.length > 0 &&
       comments.length === input.length &&
       input.length <= 2 &&
       ["pass", "partial", "fail", "na"].includes(row?.state);
+    if (ok && conflict)
+      return {
+        id,
+        area,
+        title,
+        entry: index,
+        state: "na" as const,
+        note: "意见与原文上下文冲突，未参与评分。",
+      };
     const first = comments[0]?.refs[0];
     return {
       id,

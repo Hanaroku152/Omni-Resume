@@ -21,6 +21,7 @@ export type ReviewData = {
   sheets?: Sheet[];
   notes?: Note[];
   score?: ReturnType<typeof scoreReport>;
+  displayName?: string;
   name: string;
   pages: number;
   sections: string[];
@@ -180,6 +181,26 @@ export function collectReview(
   const bullets = Array.from(
     root.querySelectorAll<HTMLElement>(".resume-paper .row-bullet"),
   );
+  // Count rendered text lines, grouping inline bold/link fragments on the same baseline.
+  const rowCounts = new Map<string,number>();
+  if (pages && document.fonts.status === "loaded") {
+    for(const row of root.querySelectorAll<HTMLElement>(".resume-paper :is(.row-bullet,.row-ordered,.row-text)")){
+      const ink=row.querySelector<HTMLElement>(".ink") || row;
+      const id=row.dataset.edit || ink.dataset.edit || row.closest<HTMLElement>("[data-edit]")?.dataset.edit;
+      if (!id) continue;
+      const range=document.createRange();
+      if(!range.getClientRects) continue;
+      range.selectNodeContents(ink);
+      const centers:number[]=[];
+      for(const rect of Array.from(range.getClientRects())){
+        if(!rect.width || !rect.height) continue;
+        const y=rect.top+rect.height/2;
+        if(!centers.some(v=>Math.abs(v-y)<rect.height*.55)) centers.push(y);
+      }
+      if(centers.length) rowCounts.set(id,(rowCounts.get(id)||0)+centers.length);
+    }
+    for(const e of entries) if(e.pointIds) e.pointRows=e.pointIds.map(id=>rowCounts.get(id)||0);
+  }
   const styles = bullets.map((el) =>
     getComputedStyle(el.querySelector(".ink") || el),
   );
@@ -222,6 +243,7 @@ export function collectReview(
   };
   const data: ReviewData = {
     name: doc.name,
+    displayName: plain(doc.lines.find(line => line.kind === "name")?.text ?? ""),
     pages,
     sections,
     sectionLengths,

@@ -74,7 +74,7 @@ export const vocabulary: Record<string, RegExp> = {
     /持久化|落库|数据读写|增删改查|数据库|MySQL|PostgreSQL|SQL|Redis|缓存|索引/i,
   并发处理: /并发|线程|异步|消息队列|MQ|Kafka|WebSocket/i,
   可靠性:
-    /异常处理|错误处理|参数校验|输入校验|事务处理|回归测试|重试|熔断|恢复|隔离|容灾|幂等|容错|降级|一致性|回滚/,
+    /异常处理|错误处理|参数校验|输入校验|事务处理|回归用例|回归测试|重试|熔断|恢复|隔离|容灾|幂等|容错|降级|一致性|回滚/,
   可观测性:
     /可观测性|日志采集|日志追踪|服务监控|指标监控|链路追踪|分布式追踪|\bTrace\b|OpenTelemetry|链路跟踪|告警治理/i,
   任务编排: /编排|工作流|Workflow|DAG|任务调度/i,
@@ -96,9 +96,9 @@ export const vocabulary: Record<string, RegExp> = {
   数据质量: /清洗|校验|去重|缺失值/,
 };
 export const policy = {
-  version: "9.0",
-  longLine: 150,
-  bodyPt: 9,
+  version: "9.5",
+  longLine: 120,
+  bodyPt: 8.5,
   minLineRatio: 1.2,
   maxBold: 40,
   primary: 2,

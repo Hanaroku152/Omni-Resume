@@ -161,3 +161,6 @@ test-results/
 
 # Local static release archives
 /release/
+/eval-reports/runs/
+/eval-reports/latest.json
+/eval-reports/*.tmp

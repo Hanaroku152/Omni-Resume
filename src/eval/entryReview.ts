@@ -1,0 +1,124 @@
+import type { Entry } from "./engine";
+import type { WorkRecord } from "./experience";
+import { pointRole } from "./structure";
+
+export function entryReview(
+  e: Entry,
+  job?: WorkRecord,
+  assessment?: string,
+  design?: string,
+) {
+  const points = e.points.filter(
+    (p) =>
+      pointRole(p) === "正文" && !/尚未|未能|预计|计划|目标为|拟实现/.test(p),
+  );
+  const text = points.join("。");
+  const topics = points
+    .map((p) => p.match(/^([^：:。；，]{2,22})[：:]/)?.[1])
+    .filter(Boolean);
+  const subject = [...new Set(topics)].slice(0, 2).join("和");
+  // A task inventory says little about quality. Prefer a grounded design judgement
+  // when the primary assessment just lists duties or generalises across unrelated tasks.
+  const usable = (s?: string) =>
+    s &&
+    s.length <= 98 &&
+    !/建议|补充|可以先|改写|教程复刻|照搬|(?:其他|其余|所有|全部).{0,8}(?:缺少|缺乏|都没|均未)/.test(
+      s,
+    )
+      ? s
+      : "";
+  const primary = usable(assessment);
+  const inventory =
+    /^你(?:负责|参与|完成|实现|开发)/.test(primary) &&
+    !/独立|体现|证明|价值|优势|清楚|明确|难以|尚|但|不足|亮点/.test(primary);
+  const model = (!inventory && primary) || usable(design) || primary;
+  if (job) {
+    if (!job.merit)
+      return "这段经历只有岗位信息或背景介绍，暂时看不出具体交付。";
+    if (model) return model;
+    const focus = subject || "这段工作";
+    if (!job.relevant)
+      return (
+        focus +
+        "与目标岗位的核心职责关联有限。" +
+        (job.owned ? "个人分工比较清楚。" : "")
+      );
+    if (/复现|排查|定位/.test(text) && /回归|故障注入/.test(text))
+      return (
+        focus + "体现了处理异常的能力。从复现故障到回归验证，修复效果有据可查。"
+      );
+    if (job.owned && job.measured)
+      return focus + "有明确的个人分工，也有可核对的结果。" + job.summary;
+    if (job.owned) return focus + "能看出你负责的环节。" + job.summary;
+    return subject
+      ? "能看出团队在做" + subject + "，个人负责的部分还不够明确。"
+      : job.summary;
+  }
+  const common =
+    /苍穹外卖|瑞吉外卖|黑马(?:商城|点评)|谷粒商城|外卖系统|电商商城|秒杀商城|图书管理系统/.test(
+      e.title,
+    );
+  const extra =
+    /故障注入|对照组|冲突|回归|压测|复现|幂等|消融|实测|相比|改用|瓶颈|重试|超卖|并发验证/.test(
+      text,
+    );
+  const contrast = text.match(
+    /(?:由|从)\s*[\d,.]+\s*(?:道|条|次|%|ms|秒|MB)?\s*(?:增至|降至|提高到|提升至|缩短至)\s*[\d,.]+\s*(?:道|条|次|%|ms|秒|MB)?/i,
+  )?.[0];
+  const benchmark = points.find(
+    (p) => /P(?:95|99)/i.test(p) && /连接|请求量|并发数|QPS/.test(p),
+  );
+  const latency = benchmark?.match(
+    /P(?:95|99)\s*延迟(?:为|约)?\s*[\d.]+\s*(?:ms|毫秒|秒)/i,
+  )?.[0];
+  if (
+    common &&
+    !extra &&
+    !contrast &&
+    !latency &&
+    /登录|下单|购物车|增删改查|订单管理|商品管理|用户管理/.test(text) &&
+    points.length <= 3 &&
+    text.length < 130 &&
+    !/上线|落地|用户反馈|真实用户/.test(text)
+  )
+    return "题材常见，现有功能与入门练习重合较多。仅凭这些描述，很难看出你独立解决了什么难题。";
+  const prefix = common && !/常见|同质化|雷同/.test(model) ? "题材常见。" : "";
+  if (model) return prefix + model;
+  if (latency)
+    return (
+      prefix +
+      (benchmark?.match(/^([^：:。；，]{2,22})[：:]/)?.[1] || "性能测试") +
+      "的亮点是明确了负载条件。" +
+      latency +
+      "，这个结果可以和同等负载下的其他方案比较。"
+    );
+  if (contrast && /同一|相同|同样/.test(text))
+    return (
+      prefix +
+      "在相同条件下，" +
+      (points
+        .find((p) => p.includes(contrast))
+        ?.split(/[，。；：]/)
+        .find((t) => t.includes(contrast) && t.length <= 38) ||
+        "指标" + contrast) +
+      "，比单独列出最终成绩更能说明改动的价值。"
+    );
+  if (!text) return prefix + "项目的实现和验证过程尚不清楚。";
+  const focus = subject || "这项实践";
+  if (extra)
+    return (
+      prefix +
+      focus +
+      "涉及具体的工程难点。" +
+      (/回归|压测|故障注入/.test(text)
+        ? "测试记录让方案的可靠性更容易判断。"
+        : "现有描述更能说明解决思路，效果还缺少验证。")
+    );
+  return (
+    prefix +
+    focus +
+    (/上线|验收|用户反馈/.test(text)
+      ? "有交付或使用记录，实际用途比较清楚。"
+      : "主要展示了功能实现，独立设计和验证过程还不突出。")
+  );
+}

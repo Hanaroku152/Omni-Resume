@@ -1,3 +1,5 @@
+import { pointRole } from "./structure";
+import { observing, beginCall } from "./loop";
 import { placeholder, tonePrompt } from "./tone";
 import { quickReview, groups } from "./skills";
 import type { AgentConfig } from "../agent";
@@ -34,11 +36,17 @@ export function prepare(entries: Entry[], target: Target) {
     entries: entries.map((e, entry) => ({
       entry,
       kind: entryKind(e),
+      ...(e.heading ? { heading: mask(e.heading).slice(0, 180) } : {}),
+      roles: e.points.map(pointRole),
       points: e.points.map(mask),
     })),
   };
 }
-export type Packet = ReturnType<typeof prepare>;
+type Prepared = ReturnType<typeof prepare>;
+type Source = Prepared["entries"][number];
+export type Packet = Omit<Prepared, "entries"> & {
+  entries: (Omit<Source, "roles"> & Partial<Pick<Source, "roles">>)[];
+};
 export function verify(packet: Packet, raw: unknown): Comment[] {
   if (!Array.isArray(raw)) throw Error("模型结果格式异常");
   return packet.entries.map(({ entry, points }) => {
@@ -81,8 +89,8 @@ export const compatible: Judge = {
   async run(config, packet, signal) {
     const raw = await requestJudge(
       config,
-      prompt + tonePrompt(packet.tone),
-      JSON.stringify(packet),
+      prompt + tonePrompt(),
+      JSON.stringify({ ...packet, tone: "经典" }),
       signal,
     );
     return verify(packet, raw.comments);
@@ -120,42 +128,62 @@ export async function requestJudge(
     )
   )
     throw Error("请使用 HTTPS 或本机接口");
-  const response = await fetch(
-    base.href.replace(/\/+$/, "") + "/chat/completions",
-    {
-      method: "POST",
-      signal,
-      redirect: "error",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      headers: {
-        "Content-Type": "application/json",
-        ...(config.apiKey ? { Authorization: "Bearer " + config.apiKey } : {}),
+  const call = observing
+    ? beginCall(config.model, instruction, input)
+    : undefined;
+  const start = performance.now();
+  try {
+    const response = await fetch(
+      base.href.replace(/\/+$/, "") + "/chat/completions",
+      {
+        method: "POST",
+        signal,
+        redirect: "error",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: {
+          "Content-Type": "application/json",
+          ...(config.apiKey
+            ? { Authorization: "Bearer " + config.apiKey }
+            : {}),
+        },
+        body: JSON.stringify({
+          model: config.model,
+          ...(usesThinking(config)
+            ? {
+                thinking: { type: "enabled" },
+                reasoning_effort: "high",
+                max_tokens: 16384,
+                response_format: { type: "json_object" },
+              }
+            : { temperature: 0 }),
+          messages: [
+            { role: "system", content: instruction },
+            { role: "user", content: input },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model: config.model,
-        ...(usesThinking(config)
-          ? {
-              thinking: { type: "enabled" },
-              reasoning_effort: "high",
-              max_tokens: 16384,
-              response_format: { type: "json_object" },
-            }
-          : { temperature: 0 }),
-        messages: [
-          { role: "system", content: instruction },
-          { role: "user", content: input },
-        ],
-      }),
-    },
-  );
-  if (!response.ok) throw new ProviderError(response.status);
-  const result = await response.json();
-  if (Number.isSafeInteger(result.usage?.total_tokens))
-    usage?.(result.usage.total_tokens);
-  if (result.choices?.[0]?.finish_reason === "length")
-    throw new ProviderError(413);
-  const content = result.choices?.[0]?.message?.content;
-  if (typeof content !== "string") throw Error("缺少回复");
-  return JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+    );
+    if (call) call.status = String(response.status);
+    if (!response.ok) throw new ProviderError(response.status);
+    const result = await response.json();
+    const content = result.choices?.[0]?.message?.content;
+    if (call) {
+      call.tokens = result.usage?.total_tokens;
+      if (typeof content === "string") call.content = content;
+      call.status = "invalid";
+    }
+    if (Number.isSafeInteger(result.usage?.total_tokens))
+      usage?.(result.usage.total_tokens);
+    if (result.choices?.[0]?.finish_reason === "length")
+      throw new ProviderError(413);
+    if (typeof content !== "string") throw Error("缺少回复");
+    const parsed = JSON.parse(
+      content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),
+    );
+    if (call) call.status = "parsed";
+    return parsed;
+  } finally {
+    if (call) call.ms = Math.round(performance.now() - start);
+  }
 }

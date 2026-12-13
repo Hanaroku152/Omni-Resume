@@ -1,3 +1,4 @@
+import { pointRole } from "./structure";
 import type { Entry, Evaluation } from "./engine";
 import { asserted, substantiated } from "./claims";
 import { platforms, jobScope } from "./competitionPolicy";
@@ -22,7 +23,7 @@ export function assessWork(e: Entry, r: Evaluation) {
   const header = e.heading || e.title;
   const title = header.split(/[|｜]/)[0].trim();
   const roleText = compact(header.split(/[|｜]/).slice(1).join(" ") || header);
-  const bullets = e.points
+  const bullets = e.points.filter(t=>pointRole(t)==='正文')
     .map(asserted)
     .filter(
       (t) =>
@@ -110,7 +111,11 @@ export function assessWork(e: Entry, r: Evaluation) {
     scope?.[1] === "核心系统" ||
     /核心研发|核心团队|AI\s*Lab|研究院/i.test(header);
   const elite = platform?.[1] === "S" && core && complexity >= 2;
-  const prestige = elite ? 20 : platform ? platform[2] * 0.9 : 11;
+  const specialist = platform?.[1] === "基础模型" || platform?.[1] === "研究机构";
+  // A specialist employer only carries its full signal for aligned work.
+  const prestige = elite ? 20 : !platform ? 11 :
+    specialist && (!relevant || !/模型|算法|研究|训练|推理|评测|实验|论文|科研|Agent/i.test(roleText + text))
+      ? 18 : platform[2];
   const team = core ? 10 : scope ? scope[2] / 2 : 6;
   const ownership = owned ? 15 : bullets.length ? 10 : 0;
   const depth = Math.min(15, complexity * 5 + (trade ? 4 : 0));

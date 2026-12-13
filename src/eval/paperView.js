@@ -1,6 +1,8 @@
 if (report.score) {
   const { groups, total, extra } = report.score;
-  const dimensions = groups.filter((d) => d.score != null);
+  const dimensions = groups.filter((d) => d.score != null).map(d=>
+    ["方向覆盖","岗位匹配"].includes(d.label) ? {...d,label:"方向匹配度"} : d);
+
   const ev = report.evaluation;
   const cover = add($("scorehead"), "div", "", "folio");
   $("scorehead").prepend(cover);
@@ -9,11 +11,8 @@ if (report.score) {
     ev.target.roles.join(" × ") ||
     (ev.target.needs.length ? "自定义岗位" : "通用简历");
   const metaLine = add(intro, "div", "", "coverMeta");
-  add(
-    metaLine,
-    "small",
-    [ev.target.stage, roles, ev.target.tone || "经典"].join(" · "),
-  );
+  const contextLabel = [ev.target.stage, roles, ev.target.tone || "经典"].filter(Boolean).join(" · ");
+  add(metaLine, "small", contextLabel);
   renderCover(intro, metaLine, ev);
   if(ev.localLayout) add(metaLine,"small","排版含本地检查，视觉审阅未覆盖全部页面");
 
@@ -22,36 +21,56 @@ if (report.score) {
   intro.firstElementChild.after(heading);
   $("overview").prepend(cover);
   $("overview").classList.add("illustrated");
+  // Use the header's actual box so a scrollbar or wrapped navigation never adds overflow.
+  if (dimensions.length) {
+    const overview = $("overview");
+    const header = document.querySelector("header");
+    const band = add(overview, "div", "", "chapterBand");
+    const track = add(band, "div", "", "bandTrack");
+    band.setAttribute("aria-hidden", "true");
+    const loop = add(track, "div", "", "bandLoop");
+    add(loop, "b", "Omni-Resume");
+    const directions = ev.target.roles.length ? ev.target.roles : [roles];
+    for (const keyword of [ev.target.stage, ...directions, ev.target.tone || "经典"]) {
+      if (keyword) add(loop, "span", keyword);
+    }
+    for (let i = 1; i < 4; i++) track.append(loop.cloneNode(true));
+
+    const sizeBand = () => {
+      overview.style.setProperty("--pageWidth", header.offsetWidth + "px");
+      overview.style.setProperty("--navHeight", header.offsetHeight + "px");
+    };
+    sizeBand();
+    new ResizeObserver(sizeBand).observe(header);
+  }
   const run = report.run;
   const hero = add($("scorehead"), "article", "", "scoreHero");
   $("scorehead").prepend(hero);
-  interview($("interview"), ev);
   const scene = add(cover, "div", "", "scoreScene");
   intro.after(scene);
-  scene.innerHTML = `<svg class="art" viewBox="0 0 480 400" aria-hidden="true" fill="none">
-  <g class="orbit">
-  <circle cx="240" cy="200" r="181" stroke="#cbd3dd"/>
-  <circle cx="240" cy="200" r="148" fill="#fae4a9"/>
-  <path d="M95 58h14m-7-7v14M380 339h14m-7-7v14" stroke="#617590" stroke-width="1.6"/>
-  <path fill="#eab540" d="m407 109 4 13 13 4-13 4-4 13-4-13-13-4 13-4zM63 232l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
-  </g>
-  <g class="sheetsArt">
-  <g transform="rotate(12 240 200)" stroke-width="2">
-  <rect x="145" y="64" width="215" height="264" rx="19" fill="#fff" stroke="#243956"/>
-  <path d="M310 85h29m-23 11h23M323 251h16m-16 11h16m-16 11h10" stroke="#a5b1c4" stroke-linecap="round" stroke-width="4"/>
-  </g>
-  <g transform="rotate(-9 240 200)">
-  <rect x="119" y="74" width="209" height="242" rx="16" fill="#f0b83c" stroke="#203451" stroke-width="2"/>
-  <rect x="112" y="67" width="209" height="242" rx="16" fill="#fff" stroke="#203451" stroke-width="2"/>
-  <path d="M134 90h61m-61 13h102M134 126h26m-26 12h26m-26 12h26m-26 12h26" stroke="#b4c0d0" stroke-width="5" stroke-linecap="round"/>
-  <path d="M144 53v35a9 9 0 0 0 18 0V55a14 14 0 0 0-28 0v12" stroke="#213855" stroke-width="4" stroke-linecap="round"/>
-  </g></g>
-  <g class="pencil" stroke="#1d304c" stroke-width="2.4" stroke-linejoin="round" transform="translate(377 182) rotate(31)">
-  <path d="M0 0h24v129l-12 28L0 129z" fill="#fff4da"/>
-  <path d="M0 0h24v129l-6-4-6 4-6-4-6 4z" fill="#f3be46"/>
-  <path d="M7 18v102" stroke="white" stroke-width="3"/>
-  <path d="M0 6q0-7 7-7h10q7 0 7 7v14H0z" fill="#fff"/>
-  <path d="M8 147h8l-4 10zM0 13h24v8H0z" fill="#1d304c"/></g></svg>`;
+  scene.innerHTML = `<svg class="art" aria-hidden="true" viewBox="0 0 560 440" fill="none">
+<defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".85" fill="#7890a8" opacity=".38"/></pattern><filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="13" stdDeviation="13" flood-color="#182c47" flood-opacity=".13"/></filter></defs>
+<rect x="45" y="28" width="494" height="380" fill="url(#dots)"/><circle cx="285" cy="218" r="189" stroke="#c7ced2"/><circle cx="285" cy="218" r="160" fill="#fae8b6"/>
+<g class="sheetsArt"><g transform="translate(162 58) rotate(8 122 154)" filter="url(#shadow)"><rect width="244" height="309" rx="6" fill="#fffdf8" stroke="#9babb9"/></g>
+<g transform="translate(144 57) rotate(-8 122 154)" filter="url(#shadow)"><rect width="244" height="309" rx="6" fill="#fff" stroke="#213c5b" stroke-width="1.6"/>
+<path stroke="#253e59" stroke-width="2.6" stroke-linecap="round" d="M38 21V-6a9 9 0 0 1 18 0v34a6 6 0 0 1-12 0V4"/>
+<text x="22" y="64" fill="#1d354e" font-size="22" font-weight="bold" class="paperName"></text><text x="218" y="62" fill="#516075" text-anchor="end" font-size="11" class="paperRole"></text><path stroke="#213c5b" stroke-width="1.5" d="M22 76H222M22 95H80M22 163H73M22 231H80"/><path stroke="#ffe298" stroke-width="10" d="M22 126H153M22 193H107"/><path stroke="#9eb0bf" stroke-width="4" d="M22 111H208M22 126H184M22 141H130M22 178H214M22 193H188M22 208H125M22 246H204M22 261H180M22 276H107"/><path stroke="#c97a16" stroke-width="2" d="M16 116H10V145H16M121 210q-52 4-97 1"/></g></g>
+<path fill="#ecaa32" d="M460 73l6 20 19 6-19 6-6 20-6-20-19-6 19-6zM87 276l4 13 13 4-13 4-4 13-4-13-13-4 13-4z"/><path stroke="#516881" stroke-width="2" d="M105 92h18m-9-9v18M483 358h17m-8-9v18"/></svg>`;
+
+  function paperLabel(selector, text, width) {
+    const label = scene.querySelector(selector);
+    label.textContent = text;
+    if (label.getComputedTextLength() > width) {
+      label.style.fontSize = selector === ".paperName" ? "16px" : "10px";
+      const chars = Array.from(text).slice(0, 24);
+      while (chars.length && label.getComputedTextLength() > width) {
+        chars.pop();
+        label.textContent = chars.join("") + "…";
+      }
+    }
+  }
+  paperLabel(".paperName", report.displayName || "个人简历", 96);
+  paperLabel(".paperRole", ev.target.roles[0] || roles, 95);
   if (!reduce && matchMedia("(hover:hover) and (pointer:fine)").matches) {
     scene.addEventListener("pointermove", (event) => {
       const rect = scene.getBoundingClientRect();
@@ -133,7 +152,7 @@ if (report.score) {
     if (d.score > 100) row.classList.add("beyond");
     row.setAttribute(
       "aria-label",
-      d.label + " " + d.score + " 分，满分 150 分" + (d.plan?.target > d.score ? "，改进后预计 " + d.plan.target + " 分" : ""),
+      d.label + " " + d.score + " 分，满分 " + d.ceiling + " 分" + (d.plan?.target > d.score ? "，改进后预计 " + d.plan.target + " 分" : ""),
     );
     row.onclick = () => selectDimension(i);
     row.onkeydown = (e) => {
@@ -158,7 +177,7 @@ if (report.score) {
   const colors = ["#203958","#4877a6","#247e78","#a76c0d"];
   const series = horizons.map((_,i)=>dimensions.map(d=>d.plan?.stages[i-1]?.target ?? d.score));
   const targets = series[3];
-  const showGoal = total != null && dimensions.some(d=>d.plan);
+  const showGoal = total != null && (dimensions.some(d=>d.plan) || report.score.scenarios[3].condition);
   let phase = 0;
   const peak = Math.max(100, ...targets);
   const pad = Math.ceil((peak - 100) * 0.96);
@@ -166,7 +185,7 @@ if (report.score) {
     "viewBox",
     [-pad, -42 - pad, 390 + 2 * pad, 364 + 2 * pad].join(" "),
   );
-  svg.setAttribute("aria-label", "能力雷达图，基准 100 分，满分 150 分");
+  svg.setAttribute("aria-label", "能力雷达图，表达与排版满分 100，其他维度以 100 为基准，最高 150");
   const wheel = add(radar, "div", "", "wheel");
   wheel.append(svg, numbers);
   function draw(tag, attrs) {
@@ -276,6 +295,8 @@ if (report.score) {
     "stroke-width": 1.25,
     "pointer-events": "none",
   });
+  const motionLayer=draw("g",{class:"motionLayer"});
+  motionLayer.append(plotGroup,halo);
   let lastIndex;
   const insight = add(hero, "div", "", "insight");
   insight.setAttribute("aria-live", "polite");
@@ -291,59 +312,55 @@ if (report.score) {
       btn.setAttribute("aria-pressed", String(i === index)),
     );
 
-    insight.replaceChildren();
-    const content = add(insight, "div", "", "dimensionPage");
-    renderCompetition(content, d);
-    const score = series[phase][index];
-    const badge = add(content.querySelector("h3"),"span",score,"currentValue");
-    if (score > 100) badge.classList.add("highValue");
-    add(badge,"small"," / 150");
-    const kind = ({实习与工作:"工作实践",项目质量:"项目",方向覆盖:"岗位匹配"})[d.label] || d.label;
-    const suggestion = ev.readings?.find(r=>r.kind===kind)?.recommendation;
-    if (phase) {
-      const next = add(content,"section","","nextStep");
-      content.querySelector("h3").after(next);
-      next.style.setProperty("--phase",colors[phase]);
-      const heading = add(next,"strong",phase===1?"当天调整后":horizons[phase]+"后预估");
-      add(heading,"span",score > d.score ? "当前 "+d.score+" → "+score+"（累计 +"+(score-d.score)+"）" : "维持 "+score+" 分");
-      const action = d.plan?.stages[phase-1];
-      if (action?.steps.length) {
-        add(next,"b",action.title);
-        for (const text of action.steps) add(next,"p",text);
-      } else {
-        const later = d.plan?.stages.findIndex((p,i)=>i>=phase && p.target>score);
-        const previous=d.plan?.stages.slice(0,phase-1).findLast(p=>p.steps.length);
-        const reason = score > d.score ? (d.label==="视觉排版"?"完成当天的排版调整后，预计分数保持不变。增删经历时，留意正文大小和分页。":previous ? "完成「"+previous.title+"」后，预计本阶段保持这一水平。" : "前期调整的效果延续到本阶段。")
-          : d.label==="教育背景" ? "仅按已列出的教育经历评估，未假设获得新学位。"
-          : d.label==="实习与工作" ? "这一项需要真实岗位中的相关交付，修改措辞或完成个人项目不会直接加分。"
-          : later>=0 ? "需要完成"+horizons[later+1]+"阶段的「"+d.plan.stages[later].title+"」后再评估。"
-          : "现有材料不足以预估这一阶段的额外提升。";
-        add(next,"p",reason);
-      }
-      const basis=add(next,"small",d.label==="视觉排版"?"当前简历 · 排版实测":"当前简历 · 评分依据");
-      basis.className="basisLabel";
-    } else if (suggestion && kind !== "教育背景") {
-      add(add(content,"section","","nextStep"),"p",suggestion);
+    if (!refresh) {
+      const page = document.createElement("div");
+      page.className="dimensionPage";
+      renderCompetition(page,d);
+      const badge=add(page.querySelector("h3"),"span","","currentValue");
+      if(d.label==="方向匹配度" && ev.target.roles.length>1) add(badge,"small","主方向 ");
+      add(badge,"b",series[phase][index]);
+      add(badge,"small",d.ceiling===100?" / 100":" 分");
+      const panel=add(page,"section","","nextStep");
+      if(d.label==="视觉排版") page.querySelector(".scoreReason").before(panel);
+      if (!["表达质量","方向匹配度"].includes(d.label)) emphasizeReport(page.querySelector(".scoreReason"));
+      insight.replaceChildren(page);
+      if(dir && !reduce && page.animate) page.animate([
+        {opacity:.35,transform:"translateY(5px)"},{opacity:1,transform:"none"}
+      ],{duration:180,easing:"ease-out"});
     }
-    emphasizeReport(content);
-    if (dir && !reduce && content.animate) {
-      Array.from(
-        content.querySelectorAll("h3,.readingPoint,.scoreReason>p"),
-      ).forEach((el, i) =>
-        el.animate(
-          [
-            { opacity: 0, transform: "translateX(" + dir * 12 + "px)" },
-            { opacity: 1, transform: "none" },
-          ],
-          {
-            duration: 310,
-            delay: i * 44,
-            easing: "cubic-bezier(.2,.75,.2,1)",
-            fill: "backwards",
-          },
-        ),
-      );
+    const badge=insight.querySelector(".currentValue");
+    badge.classList.toggle("highValue",series[phase][index]>100);
+    const next=insight.querySelector(".nextStep");
+    const isFit = d.label==="方向匹配度";
+    const current=insight.querySelector(".scoreReason");
+    if(next.dataset.view===String(phase)) return;
+    next.dataset.view=String(phase);
+    next.replaceChildren();
+    const stages=d.plan?.stages || [];
+    const actions=stages.slice(0,phase).filter(s=>s.steps.length);
+    const immediate=["表达质量","视觉排版"].includes(d.label);
+    const action=immediate ? actions[0] : stages[phase-1];
+    const showPlan=phase && (isFit || action?.steps.length || series[phase][index]>d.score);
+    current.hidden=!!showPlan && d.label!=="视觉排版";
+    if(!showPlan) return;
+    next.style.setProperty("--phase",colors[phase]);
+    const heading=add(next,"strong",immediate?"当天可调整":horizons[phase]+" · 完成后预估");
+    if(!isFit && series[phase][index]!==d.score) add(heading,"span",d.score+" → "+series[phase][index]+" 分");
+    if(isFit) directionPanel(next,phase);
+    if(action?.steps.length){
+      if(action.title && !immediate) add(next,"b",action.title);
+      if(d.label==="表达质量"){
+        const focus=d.lines.filter(l=>l.max>l.earned).sort((a,b)=>b.max-b.earned-(a.max-a.earned)).slice(0,2);
+        for(const l of focus) add(next,"p",l.advice);
+      } else for(const text of action.steps) add(next,"p",text);
+    } else if(isFit && phase===1){
+      add(next,"p","当天可以梳理已有实践。仅调整措辞不会改变岗位匹配度。");
     }
+  }
+  if (!dimensions.some(d=>d.label==="方向匹配度") && ev.target.roles.length) {
+    const comparison = add(hero,"aside","","unratedFit");
+    add(comparison,"h3","方向匹配度");
+    directionPanel(comparison,0);
   }
   if (extra && total != null) {
     const bonus = add(hero, "aside", "", "bonusSummary");
@@ -357,6 +374,7 @@ if (report.score) {
   }
   if (showGoal) {
     const panel = add(radar,"div","","timePanel");
+    const condition = add(radar,"p","","bonusCondition");
     const summary = add(panel,"div","","timeSummary");
     summary.setAttribute("aria-live","polite");
     const bar = add(panel,"div","","timeBar");
@@ -375,27 +393,22 @@ if (report.score) {
     });
 
     const shape = plotGroup.querySelector("polygon");
-    const dots = plotGroup.querySelectorAll("circle");
+    const dots = plotGroup.querySelectorAll("circle:not(.axisHalo)");
     let animation;
     let position = 0;
     const valuesText = [...numbers.children].map(btn=>btn.querySelector("b"));
+    const scoreText=add(summary,"span");
+    const scoreNumber=add(summary,"b");
+    const scoreDelta=add(summary,"span");
     function update(next) {
       phase = next;
       const forecast = report.score.scenarios[phase];
-      const gain = Math.round((forecast.total-total)*10)/10;
+      condition.hidden = !forecast.condition;
+      condition.textContent = forecast.condition || "";
       panel.style.setProperty("--phase",colors[phase]);
-
-      summary.replaceChildren();
-      add(summary,"span",phase ? (phase===1?"当天调整后预计":horizons[phase]+"后预计") : "当前综合分");
-      add(summary,"b",forecast.total+" / 112");
-      if (phase) add(summary,"span",gain ? "+"+gain : "持平");
+      scoreText.textContent=phase ? (phase===1?"当天调整后预计":horizons[phase]+"后预计") : "当前综合分";
       input.setAttribute("aria-valuetext",horizons[phase]+"，"+forecast.total+" 分");
       [...labels.children].forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===phase)));
-      segments.forEach(({label,bar,max,indices})=>{
-        const earned = Math.round(indices.reduce((s,i)=>s+forecast.earned[i],0)*10)/10;
-        label.textContent = earned+" / "+max;
-        bar.style.width = (100*earned/max)+"%";
-      });
       if (reference) reference.setAttribute("visibility",phase?"visible":"hidden");
       if (shape) shape.setAttribute("stroke",colors[phase]);
       const values = series[phase];
@@ -405,7 +418,7 @@ if (report.score) {
         const delta = n - dimensions[i].score;
         btn.classList.toggle("beyond",n>100);
 
-        const name = dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分，满分 150 分"+(delta?"，提升 "+delta+" 分":"");
+        const name = dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分，满分 "+dimensions[i].ceiling+" 分"+(delta?"，提升 "+delta+" 分":"");
         btn.setAttribute("aria-label",name);
         dots[i].querySelector("title").textContent = name;
         dots[i].setAttribute("fill",n>100?"#df9d1c":colors[phase]);
@@ -417,6 +430,18 @@ if (report.score) {
       panel.style.setProperty("--progress",value*100/3+"%");
       const left = Math.min(2,Math.floor(value));
       const fraction = value-left;
+      const mix=(a,b)=>a+(b-a)*fraction;
+      const [a,b]=report.score.scenarios.slice(left,left+2);
+      const overall=Math.round(mix(a.total,b.total)*10)/10;
+      const gain=Math.round((overall-total)*10)/10;
+      const write=(node,text)=>{if(node.textContent!==text) node.textContent=text;};
+      write(scoreNumber,overall+" / 112");
+      write(scoreDelta,gain?"+"+gain:phase?"持平":"");
+      segments.forEach(({label,bar,max,indices})=>{
+        const earned=Math.round(indices.reduce((n,i)=>n+mix(a.earned[i],b.earned[i]),0)*10)/10;
+        write(label,earned+" / "+max);
+        bar.style.width=(earned*100/max)+"%";
+      });
       series[left].forEach((start,i)=>{
         const n = start+(series[left+1][i]-start)*fraction;
         const [x,y] = pts[i] = xy(i,n*.96);
@@ -427,7 +452,10 @@ if (report.score) {
         if(valuesText[i].dataset.gain!==gain) valuesText[i].dataset.gain = gain;
         dots[i].setAttribute("cx",x);
         dots[i].setAttribute("cy",y);
-        if(i===lastIndex) halo.style.transform = "translate("+x+"px,"+y+"px)";
+        if(i===lastIndex) {
+          halo.style.transform = "translate("+x+"px,"+y+"px)";
+          write(insight.querySelector(".currentValue b"),String(rounded));
+        }
       });
       if(shape) shape.setAttribute("points",pts.map(p=>p.join(",")).join(" "));
     }
@@ -436,7 +464,7 @@ if (report.score) {
       radar.classList.add("timeDragging");
       const from = position;
       const start = performance.now();
-      const duration = 115+Math.abs(target-from)*45;
+      const duration = 165+Math.abs(target-from)*75;
       if(phase!==target) update(target);
       function frame(now) {
         const t = reduce || from===target ? 1 : Math.max(0,Math.min(1,(now-start)/duration));
@@ -448,7 +476,7 @@ if (report.score) {
       }
       frame(start);
     }
-    input.onpointerdown = ()=>{cancelAnimationFrame(animation); radar.classList.add("timeDragging");};
+    input.onpointerdown = ()=>{cancelAnimationFrame(animation); motionLayer.getAnimations().forEach(a=>a.finish()); radar.classList.add("timeDragging");};
     input.oninput = ()=>{
       cancelAnimationFrame(animation);
       animation=requestAnimationFrame(()=>{
@@ -457,7 +485,8 @@ if (report.score) {
         paint(value);
       });
     };
-    input.onchange = ()=>snap(Math.round(input.valueAsNumber));
+    input.onchange = ()=>{const value=input.valueAsNumber; paint(value); snap(Math.round(value));};
+    input.onpointerup = ()=>{if(input.valueAsNumber===position && position===phase) radar.classList.remove("timeDragging");};
     input.onpointercancel = input.onchange;
     input.onkeydown = event=>{
       const next = {Home:0,End:3,ArrowLeft:phase-1,ArrowDown:phase-1,ArrowUp:phase+1,ArrowRight:phase+1,PageUp:phase+1,PageDown:phase-1}[event.key];
@@ -834,25 +863,6 @@ if (report.sheets) {
     card.onmouseleave = () => hover(-1);
   });
 
-  const rankedNotes=notes.map((n,i)=>({n,i,rank:n.severity==="优先"?0:n.edit?1+n.edit.order:/^(L3|D1|L2)$/.test(n.rule)?5:/^(C|M5)/.test(n.rule)?6:7}))
-    .filter(({n})=>n.type!=="亮点"&&n.severity!=="参考").sort((a,b)=>a.rank-b.rank);
-  const chosen=new Set();
-  const priorities=rankedNotes.filter(({n})=>{
-    const group=n.edit?"edit"+n.edit.order:/^(L2|D1|D2|L3)$/.test(n.rule)?"layout":n.dimension||n.rule||n.title;
-    if(chosen.has(group))return false;
-    chosen.add(group);return true;
-  }).slice(0,3);
-  if(priorities.length){
-    const list=add($("overview"),"section","","firstEdits");
-    add(list,"h3","本次优先修改");
-    priorities.forEach(({n,i},j)=>{
-      const button=add(list,"button");
-      add(button,"b","0"+(j+1));
-      add(button,"span",n.edit?.action||n.title);
-      add(button,"small","查看批注 →");
-      button.onclick=()=>{select(i,true);panels[i].focus({preventScroll:true});if(innerWidth<=840)side.scrollIntoView({block:"start"})};
-    });
-  }
   if (!sheets.length)
     add(stack, "p", "截图未生成。请检查字体和图片后重新评测。");
   sheets.forEach((sheet, page) => {
@@ -1027,7 +1037,7 @@ if (!reduce && "IntersectionObserver" in window) {
     .forEach((row, i) => row.style.setProperty("--lag", i * 45 + "ms"));
   document
     .querySelectorAll(
-      ".comparison,.splitScore,.scores,.radar,.interview,h2[data-section],#checks .panel",
+      ".comparison,.splitScore,.scores,.radar,h2[data-section],#checks .panel",
     )
     .forEach((el) => {
       if (el.getBoundingClientRect().top >= innerHeight)

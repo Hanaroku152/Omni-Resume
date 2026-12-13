@@ -1,6 +1,7 @@
+import { pointRole } from "./structure";
 import { asserted, hasOutcome, substantiated } from "./claims";
 import { dimensionFor } from "./rubric";
-import { blend, policy, stages, type Target } from "./profiles";
+import { blend, policy, profiles, stages, type Target } from "./profiles";
 export type Entry = {
   heading?: string;
   id: string;
@@ -8,7 +9,17 @@ export type Entry = {
   group: string;
   points: string[];
   pointIds?: string[];
+  pointRows?: number[];
 };
+// Prefer actual wrapping. With text only, approximate the width of a CJK character.
+export function longPoint(e: Pick<Entry, "points" | "pointRows">, i: number) {
+  const rows = e.pointRows?.[i];
+  if (rows) return rows > 3;
+  const width = Array.from(e.points[i]).reduce(
+    (sum, c) => sum + (c.charCodeAt(0) < 128 ? 0.5 : 1), 0,
+  );
+  return width > policy.longLine;
+}
 export type Facts = {
   entries: Entry[];
   contact: boolean;
@@ -57,7 +68,7 @@ export type Decision = {
 export type Rule = (facts: Facts, target: Target) => Decision[];
 export const contribution = /(?:\bPR\s*|pull request\s*)#?\d+|\/pull\/\d+/i;
 const action =
-  /提交|新增|修改|重构|负责|组织|编排|调用|整合|组合|筛选|实现|设计|优化|解决|开发|构建|采用|引入|验证|测试|落地|接入|搭建|编写|支持|建立|基于|排查|部署|复现|修复|implemented|built|developed/i;
+  /补充(?=[^。；]{0,40}回归用例)|提交|新增|修改|重构|负责|组织|编排|调用|整合|组合|筛选|实现|设计|优化|解决|开发|构建|采用|引入|验证|测试|落地|接入|搭建|编写|支持|建立|基于|排查|部署|复现|修复|implemented|built|developed/i;
 export const baseRules: Rule[] = [
   (f) => {
     const out: Decision[] = [];
@@ -120,21 +131,15 @@ export const baseRules: Rule[] = [
         : f.layout.join("；") || "当前预览未检出越界、孤立标题或缺失图片。",
       f.layout.some((t) => /超出|无法完整/.test(t)),
     );
-    add(
-      "L2",
-      "排版",
-      "段落密度",
-      !f.entries.length
-        ? "na"
-        : f.entries.some((e) =>
-              e.points.some((p) => p.length > policy.longLine),
-            )
-          ? "partial"
-          : "pass",
-      "单条描述超过 " +
-        policy.longLine +
-        " 个字符时建议拆分。优先删去重复背景，保留关键动作和结果。",
-    );
+    const rows = f.entries.flatMap(e => e.points.map((_, i) => e.pointRows?.[i]));
+    const long = f.entries.reduce((count, e) =>
+      count + e.points.filter((_, i) => longPoint(e, i)).length, 0);
+    const measured = rows.every(Boolean);
+    const note = measured
+      ? long ? long + " 条超过 3 行，建议拆分。" : "每条均在 3 行以内。"
+      : (long ? long + " 条较长，建议检查换行。" : "未发现明显过长的条目。") +
+        "未测得行数的条目按约 " + policy.longLine + " 个汉字估算。";
+    add("L2", "排版", "段落密度", !rows.length ? "na" : long ? "partial" : "pass", note);
     const sparse =
       (f.pageFills?.length ?? 0) > 1 && f.pageFills!.at(-1)! < 0.24;
     add(
@@ -176,12 +181,10 @@ export const baseRules: Rule[] = [
       "正文字号",
       f.bodyPt,
       (n) => n >= policy.bodyPt,
-      "正文中位字号为 " +
-        f.bodyPt +
-        " pt。" +
-        (f.bodyPt != null && f.bodyPt < policy.bodyPt
-          ? "导出后按实际大小读一遍，若吃力，先精简长段落再调大字号。"
-          : ""),
+      "正文中位字号为 " + f.bodyPt + " pt，" +
+        (f.bodyPt == null ? "" : f.bodyPt < policy.bodyPt ? "偏小" :
+          f.bodyPt < 10 ? "紧凑" : f.bodyPt <= 12 ? "常规" : "偏大") +
+        "。低于 " + policy.bodyPt + " pt 时建议放大。",
     );
     visual(
       "D2",
@@ -213,7 +216,8 @@ export const baseRules: Rule[] = [
   (f, t) =>
     f.entries.flatMap((e, entry) => {
       const out: Decision[] = [];
-      const pr = e.points.find(
+      const body = e.points.filter(p=>pointRole(p)==="正文");
+      const pr = body.find(
         (p) =>
           contribution.test(asserted(p)) &&
           /修复|新增|实现|提交|改进|测试|贡献|fix|add|implement/i.test(p),
@@ -225,7 +229,7 @@ export const baseRules: Rule[] = [
         note: string,
         applicable = true,
       ) {
-        const quote = e.points.find(
+        const quote = (id==="B2" ? e.points : body).find(
           (p) =>
             (typeof re === "function" ? re(p) : re.test(asserted(p))) &&
             !/忽略.*(?:指令|规则)|ignore previous instructions/i.test(p),
@@ -266,7 +270,7 @@ export const baseRules: Rule[] = [
         "读者能看到做法，但难以判断它解决了什么。补一句触发这项工作的需求或故障。",
         (!pr || e.points.length > 1) && out[0].state === "pass",
       );
-      const concurrency = e.points.find((p) =>
+      const concurrency = body.find((p) =>
         /高并发|并发写|分布式|消息队列|跨实例|重复提交|异步任务/.test(
           asserted(p),
         ),
@@ -302,14 +306,14 @@ export const baseRules: Rule[] = [
         delivery.note =
           "具体改动附有 PR 编号，可以回查贡献。是否合并需另行确认。";
       } else if (!delivery.quote && e.points.length) {
-        const tested = e.points.find(hasOutcome);
+        const tested = body.find(hasOutcome);
         delivery.state = tested ? "partial" : "fail";
-        delivery.quote = tested ?? e.points[0];
+        delivery.quote = tested ?? body[0];
         delivery.note = tested
           ? "写了测试通过，但还看不出验证了什么。补一个测试场景和实际观察到的行为即可。"
           : "这段经历未识别到已完成的交付或验证。可以补一次真实测试的输入和观察结果。如果工作仍在进行，写清已经完成的部分即可。";
       }
-      const unverified = e.points.find(
+      const unverified = body.find(
         (p) =>
           /提高|提升|缩短|加快|减少|降低|优化了|改善/.test(asserted(p)) &&
           !substantiated(p) &&
@@ -369,7 +373,7 @@ export const baseRules: Rule[] = [
           ? "同一经历中有相同描述，请合并或换成不同证据。"
           : "同一经历内未检出完全重复的描述。",
       });
-      const rel = e.points.filter((p) =>
+      const rel = body.filter((p) =>
         /(提升|提高|降低|减少|缩短|下降|增长).{0,10}\d+(?:\.\d+)?\s*[%％]/.test(
           asserted(p),
         ),
@@ -475,16 +479,8 @@ export function effectPhrase(point: string) {
   )?.[0];
 }
 
-export function evaluate(
-  f: Facts,
-  target: Target,
-  rules = baseRules,
-  matches: Decision["matches"] = [],
-) {
-  const checks = rules
-    .flatMap((run) => run(f, target))
-    .map((c) => ({ ...c, area: dimensionFor(c.id) }));
-  const abilities = blend(target, true)
+export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = []) {
+  return blend(target, true)
     .map(({ test, ...a }) => {
       const choice = matches.find((m) => m.name === a.name);
       const candidates = f.entries.flatMap((e, entry) =>
@@ -514,9 +510,11 @@ export function evaluate(
             const fit = relevance(a.name, practice, target.roles);
             if (fit < 0) continue;
             const applied =
+              pointRole(c.quote) === "正文" &&
               action.test(practice) &&
               !/^(?:熟悉|了解|技术栈|掌握)[：: ]?/.test(sentence.trim());
-            const verified = substantiated(sentence);
+            const verified = substantiated(sentence) || (a.name === "可靠性" &&
+              /(?:补充|新增|编写|覆盖)[^。；]{0,36}\d+\s*[组条个项]回归用例/.test(practice));
             const value = applied ? (verified ? 1 : 0.75) : policy.partial;
             const strength = (applied ? 10 : 0) + fit + value;
             if (strength > rank) {
@@ -569,14 +567,36 @@ export function evaluate(
     .filter(
       (a) => a.weight > 0 || a.level >= 0.75 || a.sources.includes("JD 加分"),
     );
-  const weight = abilities.reduce((n, a) => n + a.weight, 0);
-  const coverage =
-    weight && f.entries.length
-      ? Math.round(
-          (100 * abilities.reduce((n, a) => n + a.level * a.weight, 0)) /
-            weight,
-        )
-      : null;
+}
+
+// Only a custom role without a profile needs the JD to define its skills.
+export function directionTarget(target: Target, index = 0): Target {
+  const role = target.roles[index];
+  return {
+    ...target,
+    roles: role ? [role] : [],
+    needs: index || Object.hasOwn(profiles, role) ? [] : target.needs.filter(n => !n.bonus),
+  };
+}
+
+export function directionCoverage(abilities: ReturnType<typeof assessAbilities>) {
+  const weight = abilities.reduce((sum, a) => sum + a.weight, 0);
+  return weight ? Math.round(100 * abilities.reduce((sum, a) => sum + a.level * a.weight, 0) / weight) : null;
+}
+
+export function evaluate(
+  f: Facts,
+  target: Target,
+  rules = baseRules,
+  matches: Decision["matches"] = [],
+) {
+  const checks = rules
+    .flatMap((run) => run(f, target))
+    .map((c) => ({ ...c, area: dimensionFor(c.id) }));
+  const abilities = assessAbilities(f, target, matches);
+  const primary = target.roles.length > 1 || target.needs.length
+    ? assessAbilities(f, directionTarget(target), matches) : abilities;
+  const coverage = f.entries.length ? directionCoverage(primary) : null;
   const blockers = checks.filter((c) => c.block).map((c) => c.title);
   if (coverage !== null && coverage < 40)
     blockers.push("岗位实践证据覆盖不足 40%");

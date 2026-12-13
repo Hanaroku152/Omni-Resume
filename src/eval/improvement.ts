@@ -18,12 +18,13 @@ type Phase = { title: string; steps: string[]; target: number };
 
 export function improvement(d: Dimension, r: Evaluation, f: Facts) {
   const current = d.score;
-  if (current == null || current >= 150) return;
+  const ceiling = ["视觉排版","表达质量","方向覆盖","岗位匹配"].includes(d.label) ? 100 : 150;
+  if (current == null || current >= ceiling) return;
   const gap = (p: Item) => p.max > p.earned;
   const plan = (title: string, steps: string[], target = current): Phase => ({
     title,
     steps,
-    target: Math.max(current, Math.min(150, Math.round(target))),
+    target: Math.max(current, Math.min(ceiling, Math.round(target))),
   });
   function timeline(day?: Phase, weeks?: Phase, months?: Phase) {
     let last = current!;
@@ -35,7 +36,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
         target: last,
       };
     });
-    return { stages, target: last };
+    return { stages, target: last, skills: [] as string[] };
   }
   const base = (change: (l: Item) => number) => {
     const max = d.lines.reduce((s, l) => s + l.max, 0);
@@ -113,14 +114,14 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
       day,
       undefined,
       plan(
-        "完成一次对口交付",
+        "独立负责一项与目标岗位相关的任务",
         [
           (campus
             ? "争取一段" + role + "实习"
             : "在现有团队或转岗后承担" + role + "任务") +
             "，围绕" +
             focus +
-            "独立负责一个环节。保留方案选择、实际使用记录和同条件下的量化结果。仅投递或拿到录用通知不计分。",
+            "独立负责一个环节。保留方案选择、实际使用记录和同条件下的量化结果。",
         ],
         projected,
       ),
@@ -149,24 +150,16 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
           0,
         ),
       );
-      return d.lines.some(
-        (l) =>
-          l.name === "必备要求" &&
-          l.parts?.some(
-            (p) => !selected.includes(p) && p.earned < 0.75 * p.max,
-          ),
-      )
-        ? Math.min(79, score)
-        : score;
+      return score;
     };
-    return timeline(
+    const path = timeline(
       undefined,
       plan(
         role + "实践",
         [
           "围绕「" +
             names +
-            "」做一个可演示的任务，逐项展示输入、你的操作和交付结果。仅在技能栏列名不计实践。",
+            "」完成一次项目实践，用可运行的示例展示输入、关键操作和交付结果。",
         ],
         estimate(0.75),
       ),
@@ -180,6 +173,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
         estimate(1),
       ),
     );
+    return { ...path, skills: selected.map(p => p.name) };
   }
   if (d.label === "项目质量") {
     const line = d.lines.find((l) => l.parts?.some(gap));

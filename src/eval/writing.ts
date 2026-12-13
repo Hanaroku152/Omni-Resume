@@ -1,6 +1,7 @@
-import type { Evaluation, Facts } from "./engine";
-import { asserted, hasOutcome } from "./claims";
-import { policy } from "./profiles";
+import { taskGroups } from "./structure";
+import { longPoint, type Evaluation, type Facts } from "./engine";
+import { hasOutcome } from "./claims";
+
 
 // Assess the whole entry. A single bullet need not restate the context of its siblings.
 export function writing(r: Evaluation, f: Facts) {
@@ -43,36 +44,47 @@ export function writing(r: Evaluation, f: Facts) {
     ],
   ] as const;
   const cases = f.entries.map((e, entry) => {
-    const points = e.points.map(asserted).filter((t) => t.trim());
+    const tasks = taskGroups(e.points);
+    const points = tasks.flatMap((t) => t.lines);
     if (!points.length) return [];
     const text = points.join("。");
     const checks = r.checks.filter((c) => c.entry === entry);
     const weak = (id: string) =>
       checks.find((c) => c.id === id && ["partial", "fail"].includes(c.state));
-    const context =
-      /针对|面对|为了|为解决|需求|背景|场景|痛点|瓶颈|问题|冲突|故障|修复|用户反馈|因.{1,16}导致|challenge|problem/i.test(
-        text,
-      );
-    const task =
-      /负责|独立|主导|承担|牵头|目标|分工|受托|协调|交付|owned|led\b/i.test(
-        text,
-      );
-    const action =
-      /设计|分析|实现|搭建|开发|修复|调整|改为|调研|走访|访谈|撰写|策划|培训|组织|制作|运营|编写|测试|验证|复现|拆分|对比|制定|优化|改进|实施|上线|跟进|built|developed|designed/i.test(
-        text,
-      );
-    const outcome =
-      hasOutcome(text) ||
-      /被采纳|已合并|签约|复购|通过验收|采纳|获奖|录用|发表|采用了|减少了|不再出现|客户确认|复用|通过审核|increased|adopted/i.test(
-        text,
-      );
     const narrative = ["工作实践", "项目"].includes(r.kinds[entry]);
-    const missing = [
-      !context && "背景",
-      !task && "个人任务",
-      !action && "具体行动",
-      !outcome && "结果",
-    ].filter(Boolean);
+    const stories = tasks.map(({ context: background, lines }) => {
+      const text = lines.join("。");
+      const context =
+        !!background ||
+        /针对|面对|为了|为解决|需求|背景|场景|痛点|弱网|断网|中断|瓶颈|问题|冲突|故障|修复|用户反馈|因.{1,16}导致|challenge|problem/i.test(
+          text,
+        );
+      const task =
+        /负责|独立|主导|承担|牵头|目标|分工|受托|协调|交付|owned|led\b/i.test(
+          text,
+        );
+      const action =
+        /设计|分析|实现|搭建|开发|修复|调整|改为|调研|走访|访谈|撰写|策划|培训|组织|制作|运营|编写|测试|验证|复现|提取|抽取|提炼|重传|重试|记录|追踪|索引|生成|解析|切分|聚合|重构|标注|训练|部署|拆分|对比|制定|优化|改进|实施|上线|跟进|built|developed|designed/i.test(
+          text,
+        );
+      const outcome =
+        hasOutcome(text) ||
+        /(?:中断|断网|失败|重连|超时).{0,16}(?:只|仅|自动)(?:需|会)?(?:重传|重试|恢复|重发)|被采纳|已合并|签约|复购|通过验收|采纳|获奖|录用|发表|采用了|减少了|不再出现|客户确认|复用|点击.{1,20}可(?:以)?(?:跳转|查看|定位|恢复)|通过审核|increased|adopted/i.test(
+          text,
+        );
+      const missing = [
+        !context && "背景",
+        !task && "个人任务",
+        !action && "具体行动",
+        !outcome && "结果",
+      ].filter(Boolean);
+      return { missing, action, outcome, anchor: lines[0] };
+    });
+    const { missing, anchor } = stories
+      .slice()
+      .sort((a, b) => b.missing.length - a.missing.length)[0];
+    const outcome = stories.some((t) => t.outcome);
+    const action = stories.some((t) => t.action && t.outcome);
     const vague = points.find(
       (t) =>
         /赋能|抓手|深度协同|全面赋能|价值闭环|全面提升|沉淀能力|提质增效|全方位|打通全链路|显著提升|大幅改善/.test(
@@ -81,9 +93,10 @@ export function writing(r: Evaluation, f: Facts) {
     );
     const stacked = points.find(
       (t) =>
-        t.split(/[、,，+]/).length >= 4 &&
+        // Count adjacent tool names, not separate clauses describing the solution.
+        /(?:[A-Za-z][\w.#-]*\s*[、,，+]\s*){2,}[A-Za-z][\w.#-]*/.test(t) &&
         /技术栈|熟悉|基于|使用|精通/.test(t) &&
-        !/为了解决|用于|分别|改为|针对|避免/.test(t) &&
+        !/为了解决|用于|分别|改为|针对|避免|实现|解决|负责|处理/.test(t) &&
         !hasOutcome(t),
     );
     const inflated = points.find(
@@ -95,19 +108,23 @@ export function writing(r: Evaluation, f: Facts) {
     const counted = points.find((t) =>
       /\d+\s*(?:个接口|行代码|场活动|篇文章|份报告|次会议|个页面)/.test(t),
     );
-    const attribution = weak("C2") || weak("C4");
+    const baseline = weak("C2");
+    const attribution = baseline || weak("C4");
     const logic = weak("M4");
-    const dense = points.find((t) => t.length > policy.longLine);
+    const dense = e.points.find((_,i)=>longPoint(e,i));
     function check(value: number, reason = "", quote = points[0]) {
       return { value, reason, quote, entry };
     }
     return [
       narrative
         ? check(
-            1 - missing.length / 4,
+            1 -
+              stories.reduce((n, t) => n + t.missing.length, 0) /
+                (4 * stories.length),
             missing.length
-              ? "这段经历还难以辨认" + missing.join("、") + "。"
+              ? "这段描述还没交代清楚" + missing.join("、") + "。"
               : "",
+            anchor,
           )
         : null,
       vague || stacked || weak("W1")
@@ -131,7 +148,7 @@ export function writing(r: Evaluation, f: Facts) {
       !narrative
         ? null
         : attribution
-          ? check(0.5, "结果缺少对照或归因依据。", attribution.quote)
+          ? check(0.5, baseline ? "这项变化缺少比较基准。" : "还看不出这项效果是怎么验证的。", attribution.quote)
           : !outcome
             ? check(
                 0.25,
@@ -154,7 +171,7 @@ export function writing(r: Evaluation, f: Facts) {
         ? check(
             0.5,
             dense
-              ? "单条描述达 " + dense.length + " 字符，不同任务容易混在一起。"
+              ? "单条描述较长，扫读时容易错过关键动作和结果。"
               : "这段经历存在重复描述。",
             dense || weak("W2")?.quote,
           )

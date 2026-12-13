@@ -9,20 +9,12 @@ const packet = {
     { entry: 0, kind: "工作实践" as const, points: [quote + "，耗时下降30%"] },
   ],
 };
-const row = {
-  entry: 0,
-  quote,
-  why: "关注异步方案的边界",
-  questions: ["为何采用异步？", "如何保证消息不丢失？"],
-};
 const data = {
   headline: "突出异步处理能力",
   strength: "异步处理的经历体现了你对系统响应速度的关注",
   improvement: "实际收益的对照条件还不够清楚",
-  impression: "关注队列的使用场景",
-  interviews: [row],
 };
-it("keeps grounded interview evidence and ignores suggested scores", () => {
+it("综合评价不依赖面试题或模型给分", () => {
   expect(readNarrative({ ...data, score: 100 }, packet)).toEqual(data);
 });
 it("rejects ambiguous, fabricated, incomplete or sensitive output", () => {
@@ -34,27 +26,13 @@ it("rejects ambiguous, fabricated, incomplete or sensitive output", () => {
     { strength: "你的竞争力卓越，排名第一" },
     { strength: "耗时下降30%" },
     { improvement: "在「耗时」后补充样本量" },
-    { impression: "hello@example.com" },
+    { strength: "hello@example.com" },
     { headline: "entry 0" },
     { headline: "你能通过面试吗？" },
     { headline: "你是Top 1%的候选人" },
     { improvement: "[占位]" },
-    { interviews: [] },
-    { interviews: [row, row] },
-    ...[
-      { entry: 3 },
-      { quote: "没有出现过的原文短语" },
-      { questions: ["重复", "重复"] },
-      { questions: null },
-    ].map((p) => ({ interviews: [{ ...row, ...p }] })),
   ])
     expect(readNarrative({ ...data, ...bad }, packet)).toBeUndefined();
-  expect(
-    readNarrative(data, {
-      ...packet,
-      entries: [{ ...packet.entries[0], points: [quote, quote] }],
-    }),
-  ).toBeUndefined();
 });
 
 it("仅采用能定位到同类经历的解读，逐项丢弃无依据的判断", () => {
@@ -101,27 +79,6 @@ it("只接受原句精简和断句，不接受夸大职责、篡改数字或虚�
   ).toEqual([]);
 });
 
-it("不能借用另一段经历的数字发问", () => {
-  const other = "实现日志聚合并优化查询路径";
-  const raw = {
-    ...data,
-    interviews: [
-      row,
-      {
-        ...row,
-        entry: 1,
-        quote: other,
-        questions: ["为什么采用这个方案？", "如何证明耗时降低30%？"],
-      },
-    ],
-  };
-  expect(
-    readNarrative(raw, {
-      ...packet,
-      entries: [
-        ...packet.entries,
-        { ...packet.entries[0], entry: 1, points: [other] },
-      ],
-    }),
-  ).toBeUndefined();
+it("忽略历史回复里的面试题",()=>{
+  expect(readNarrative({...data,interviews:[{entry:1}]},packet)).toEqual(data);
 });

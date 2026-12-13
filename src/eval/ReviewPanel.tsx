@@ -11,6 +11,7 @@ import { scoreReport } from "./competition";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  ChevronDown,
   ClipboardCheck,
   X,
   Star,
@@ -46,6 +47,7 @@ import {
 import { compare, snapshot, type Snapshot } from "./engine";
 import { prepare, type Comment } from "./judge";
 import { pipeline } from "./registry";
+import { observing, clearCalls, record } from "./loop";
 import "./panel.css";
 
 export type Session = {
@@ -104,6 +106,12 @@ export function ReviewPanel({
   const [error, setError] = useState("");
   const [comments, setComments] = useState<Comment[] | null>(null);
   const { data, facts } = input;
+  useEffect(() => {
+    if (observing) {
+      clearCalls();
+      return clearCalls;
+    }
+  }, []);
   const [sheets, setSheets] = useState<Sheet[] | null>();
   useEffect(() => {
     let live = true;
@@ -145,6 +153,7 @@ export function ReviewPanel({
     2,
   );
   function reset() {
+    if (observing) clearCalls();
     setComments(null);
     setReviews([]);
     setSynthesis(undefined);
@@ -387,6 +396,22 @@ export function ReviewPanel({
       setError("未能打开报告，请允许弹出窗口。");
       return;
     }
+    if (observing) void record({
+      input: {
+        mode: ai ? (deep ? "deep" : "comment") : "local",
+        facts: { ...facts, pageFills }, target, jd,
+        rows: ai && deep ? reviews : [], pending: scorePending,
+      },
+      scoring: score,
+      report: {
+        checks: r.checks, blockers: r.blockers, coverage: r.coverage,
+        notes, comments: ai ? comments : null,
+        narrative: ai && deep ? synthesis?.value : undefined,
+        readings: ai && deep ? synthesis?.dimensions : undefined,
+        edits: ai && deep ? synthesis?.edits : undefined,
+      },
+      tasks,
+    }, mask);
     done({
       synthesis,
       target,
@@ -452,7 +477,7 @@ export function ReviewPanel({
         ) {
           const task: Task = {
             id: "synthesis",
-            title: "综合解读与面试追问",
+            title: "综合解读",
             state: "执行中",
             ms: 0,
             reuse: 0,
@@ -510,10 +535,14 @@ export function ReviewPanel({
     }
   }
   const proxy = localProvider(config.baseUrl);
-  const destination = proxy ? "本机代理" : config.baseUrl;
+  const visionProxy = localProvider(vision.baseUrl);
   const changedVision =
     visual &&
     (vision.baseUrl !== config.baseUrl || vision.model !== config.model);
+  const services = [
+    { label: visual && !changedVision ? "图文" : "文字", model: config, provider: proxy },
+    ...(changedVision ? [{ label: "视觉", model: vision, provider: visionProxy }] : []),
+  ];
   const progress = busy || comments !== null;
   return createPortal(
     <dialog
@@ -523,6 +552,7 @@ export function ReviewPanel({
       onCancel={close}
       onKeyDown={(e) => e.stopPropagation()}
     >
+      {observing && <small>Omni-Eval Loop 已开启。生成报告时会在本机保存简历文本、提示词与回复，可能含个人信息。</small>}
       {progress ? (
         <ReviewProgress
           tasks={tasks}
@@ -800,38 +830,35 @@ export function ReviewPanel({
                           ?.scrollTo(0, 0);
                       }}
                     >
-                      {ai
-                        ? (config.model || "配置模型") +
-                          (usesThinking(config) ? " · 思考" : "")
-                        : "更换服务"}
                       <Pencil size={13} />
+                      评测设置
                     </button>
                   </div>
                   {ai && (
                     <div className="oe-ai">
-                      {changedVision && (
-                        <p>
-                          视觉 · {vision.model} ·{" "}
-                          {localProvider(vision.baseUrl) || vision.baseUrl}
-                        </p>
-                      )}
+                      <dl className="oe-services">
+                        {services.map(({ label, model, provider }) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>
+                              {model.model || "未配置模型"}
+                              {usesThinking(model) && <span>思考</span>}
+                            </dd>
+                            <dd className="oe-route">
+                              {provider ? "经本机代理发往 " + provider :
+                                model.baseUrl ? "发往 " + model.baseUrl : "未配置接口"}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
                       {!proxy && modelFields("text", true)}
                       <details className="oe-privacy">
                         <summary>
                           <ShieldCheck size={16} />
-                          {visual && changedVision
-                            ? (privateMode ? "遮盖后图片" : "原图") +
-                              "发往 " +
-                              (localProvider(vision.baseUrl) ||
-                                vision.baseUrl) +
-                              "，文字发往 "
-                            : visual
-                              ? privateMode
-                                ? "遮盖后发送至 "
-                                : "原图发送至 "
-                              : "文本发送至 "}
-                          {proxy ? proxy + "（本机代理）" : destination}
-                          <span>发送预览</span>
+                          {visual
+                            ? privateMode ? "发送文字和遮盖后的截图" : "发送文字和未遮盖的原图"
+                            : "仅发送文字，排版在本机检查"}
+                          <span>发送预览 <ChevronDown size={14} /></span>
                         </summary>
                         {visual ? (
                           <>
@@ -848,7 +875,7 @@ export function ReviewPanel({
                             </label>
                             <p>
                               首次预计 {plannedRequests}{" "}
-                              次请求，含综合解读，可能计费。自动遮盖可能遗漏信息，请核对截图和文本。
+                              次请求，含综合解读，可能计费。文本包含经历标题、岗位和正文，请核对待发送的截图与文本。
                             </p>
                             {outbound?.map((s, i) => (
                               <details key={i}>
@@ -875,7 +902,7 @@ export function ReviewPanel({
                                 plannedRequests +
                                 " 次请求。"
                               : "仅发送下方文本一次，评语独立于本地评分。"}
-                            业务内容仍可能敏感，请检查后再发送。
+                            文本包含经历标题、岗位和正文，发送前请检查敏感信息。
                           </p>
                         )}
                         <details>
@@ -884,7 +911,7 @@ export function ReviewPanel({
                         </details>
                       </details>
                       {!facts.entries.length && (
-                        <p>没有可发送的经历，点击模型名称可改用本地检查。</p>
+                        <p>没有可发送的经历，点击「评测设置」可改用本地检查。</p>
                       )}
                     </div>
                   )}
@@ -893,7 +920,7 @@ export function ReviewPanel({
             </fieldset>
             {!advanced && deep && outbound === null && (
               <p role="alert">
-                截图不可用，点击模型名称可改用本地检查或文字审阅。
+                截图不可用，点击「评测设置」可改用本地检查或文字审阅。
               </p>
             )}
             {error && <p role="alert">{error}</p>}

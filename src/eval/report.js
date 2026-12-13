@@ -17,6 +17,7 @@ if (report.evaluation) {
             " 分"
         : "查看复评变化",
     );
+    diff.open=true;
     const d = r.diff;
     add(
       diff,
@@ -43,6 +44,7 @@ if (report.evaluation) {
     );
     for (const item of d.reviews || []) {
       const review = add(diff, "details");
+      review.open=true;
       add(review, "summary", item.status + "　" + item.title);
       if (item.prior) add(review, "blockquote", "上次 · " + item.prior);
       add(

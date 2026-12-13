@@ -1,0 +1,4 @@
+interface:
+  display_name: "Omni-Eval Loop"
+  short_description: "复盘本地简历测评报告，追溯模型判断，重放评分并对比优化结果"
+  default_prompt: "使用 $omni-eval-loop 复盘最近一次简历测评，定位最值得改进的问题并验证。"

@@ -130,7 +130,7 @@ nav a.active {
 }
 .scoreScene {
   position: relative;
-  aspect-ratio: 1.2;
+  aspect-ratio: 560 / 440;
   width: 100%;
   max-width: 510px;
   justify-self: center;
@@ -143,29 +143,29 @@ nav a.active {
   position: absolute;
   inset: 0;
 }
-.scoreGauge {
+.scoreScene .scoreGauge {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 69.64%;
+  top: 62.95%;
   translate: -50% -50%;
-  width: 43%;
+  width: 33%;
   max-width: none;
-  background: #1c304e;
+  background: #192f4a;
   color: white;
-  border-radius: 25%;
-  box-shadow: 1.35cqw 1.6cqw 0 #e7ad37;
+  border-radius: 50%;
+  box-shadow: 0 0 0 .85cqw #faf9f5, 0 2cqw 5cqw #182c4726;
   line-height: 1;
 }
-.scoreGauge .center b {
-  font:
-    700 15cqw/1 "Segoe UI",
-    sans-serif;
-  letter-spacing: -0.065em;
-  margin: 0 0.06em 1.4cqw 0;
+.scoreScene .scoreGauge svg { display:block }
+.scoreScene .scoreGauge .center b {
+  font: 700 8cqw/1 "Segoe UI",sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.04em;
+  margin-bottom: 1.3cqw;
 }
-.scoreGauge .center small {
-  font-size: 2.8cqw;
-  color: #ffe7ac;
+.scoreScene .scoreGauge .center small {
+  font-size: 2.35cqw;
+  color: #ffdb8a;
   max-width: none;
 }
 .floating {
@@ -443,9 +443,10 @@ li::marker {
   .radar polygon:last-of-type {
     animation: none;
   }
-  .radar.arrive .radarData {
+  .radar.arrive .motionLayer {
+    transform-box: view-box;
     transform-origin: center;
-    animation: plot 0.7s var(--ease) backwards;
+    animation: plot .48s var(--ease) backwards;
   }
   .marginCard.chosen:not(:hover) .noteRule {
     animation: enter 0.32s ease;
@@ -494,15 +495,6 @@ li::marker {
   grid-column: 1/-1;
   border-left: 3px solid var(--gold);
   padding: 4px 16px;
-}
-.interview {
-  margin-top: 42px;
-  background: #eff2f4;
-  border: none;
-  padding: 28px 32px;
-}
-.interview h3 {
-  font-size: 21px;
 }
 .reading,
 .roleReading {
@@ -580,9 +572,6 @@ li::marker {
     grid-template-columns: 1fr;
   }
 
-  .interview {
-    padding: 20px;
-  }
   .marginNotes {
     scroll-margin-top: 12px;
   }
@@ -1411,10 +1400,7 @@ li::marker {
   .splitScore.arrive > div:nth-child(2) i {
     animation-delay: 0.1s;
   }
-  .radar.arrive .radarData polygon {
-    stroke-dasharray: 900;
-    animation: traceShape 1.1s ease-out both;
-  }
+
   .marginCard {
     transition:
       background-color 0.25s,
@@ -1463,12 +1449,6 @@ li::marker {
   }
   .comparison.arrive tbody tr:nth-child(n + 3) {
     animation-delay: 130ms;
-  }
-  .interview.arrive li {
-    animation: enter 0.48s 0.1s var(--ease) backwards;
-  }
-  .interview.arrive li + li {
-    animation-delay: 0.19s;
   }
 }
 
@@ -1747,15 +1727,14 @@ main .questions li strong.keyPhrase {
 .timeBar input::-moz-range-thumb {width:18px;height:18px;background:white;border:3px solid var(--phase);border-radius:50%}
 .timeLabels {display:grid;grid-template-columns:repeat(4,1fr)}
 .timeLabels button {font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:4px 0 10px}
-.scoreHero .nextStep .basisLabel {display:block;margin:18px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:14px;font-weight:700;line-height:1.5;color:#526986}
 .scoreHero .nextStep + .scoreReason{margin:0}
-.scoreHero .dimensionPage:has(> .nextStep) > h3{margin-bottom:0}
+
 .scoreHero .nextStep + .scoreReason .readingPoint:first-child{margin-top:6px;padding-top:0}
 .scoreHero .visualVerdict.flagged strong{color:#925907}
 .scoreHero .nextStep > strong span{white-space:nowrap}
 @media(max-width:510px){.scoreHero .nextStep > strong{flex-wrap:wrap;row-gap:4px}.scoreHero .nextStep > strong span{font-size:13px}}
 .gradeLine b[data-gain]:not([data-gain=""])::after {content:attr(data-gain);position:absolute;font-size:clamp(10px,2.4cqw,13px);margin-left:3px;color:#247e78}
-@media(prefers-reduced-motion:no-preference){.scoreTrack i {transition:width .32s ease-out}}
+@media(prefers-reduced-motion:no-preference){.radarData polygon {transition:stroke .18s ease-out}}
 .scoreHero .nextStep > strong::before {content:"";width:19px;border-top:2px dashed var(--phase);margin-right:8px}
 .scoreHero .nextStep > strong span {margin-left:auto}
 .scoreHero .nextStep {margin:0;padding:16px 0 0;border:0;overflow-wrap:anywhere}
@@ -1768,16 +1747,155 @@ main .questions li strong.keyPhrase {
 .scoreHero .measurements{margin-top:16px}.scoreHero .measurements .visualVerdict:last-child{padding-bottom:0}
 
 .scoreScene .scoreGauge.overBase .center b {color:#ffcf62}
-.scoreScene .scoreGauge.decimalScore .center b {font-size:11.5cqw; font-variant-numeric:tabular-nums}
-.scoreScene .scoreGauge.decimalScore.overBase .center b {font-size:10cqw}
+.scoreScene .scoreGauge.decimalScore.overBase .center b {font-size:6.6cqw}
 .scoreScene:has(.scoreParts) {margin-bottom:60px}
 .scoreParts {position:absolute;top:100%;width:100%;display:flex;justify-content:center;flex-wrap:wrap;gap:4px 16px;color:#455f7d;font-size:clamp(12px,3.2cqw,16px);font-variant-numeric:tabular-nums}
 .scoreParts span:nth-child(2) {color:#905800;font-weight:600}
 .scoreParts span:nth-child(3) {width:100%;text-align:center}
 
-.coverAdvice {margin-top:18px;padding:3px 0 3px 15px;border-left:3px solid #eab540;font-size:16px;color:#455f7d;line-height:1.75;overflow-wrap:anywhere}
-.coverAdvice strong {color:#1d304c;margin-right:10px}
 .brief h2 {overflow-wrap:anywhere}
 .timePanel {box-sizing:border-box}
 
-.firstEdits{margin:22px 0 36px;min-width:0}.firstEdits h3{font-size:18px;margin:0 0 10px}.firstEdits button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;width:100%;border:0;border-top:1px solid #dae1e8;background:transparent;padding:13px 0;text-align:left;color:inherit;line-height:1.6;overflow-wrap:anywhere}.firstEdits b{color:#996009}.firstEdits small{color:#415b7a;white-space:nowrap}.firstEdits button:hover span{text-decoration:underline}@media(max-width:560px){.firstEdits button{gap:8px;font-size:14px}.firstEdits small{font-size:12px}}
+
+.scoreHero .visualVerdict small{display:block;font-size:12px;color:#30716b;font-weight:500}
+.scoreHero .visualVerdict.flagged small{color:#935509;font-weight:700}
+.scoreHero .measurements h4{font-size:15px;margin:16px 0 8px}
+.scoreHero .scoreReason .nextStep{padding:12px 0 0}
+.scoreHero .nextStep:empty{display:none}
+.prepEvidence{border-left:2px solid #d6a140;padding-left:12px}
+@media(max-width:540px){.scoreHero .visualVerdict small{display:inline;margin-left:10px}}
+
+.scoreHero .bonusCondition{color:#79500e;font-size:14px;line-height:1.6;overflow-wrap:anywhere;max-width:28em;margin:8px auto}
+
+.scoreHero .currentValue b{font:inherit}
+.timeSummary span:empty{display:none}
+.scoreHero .dimensionPage .nextStep:not(:empty){margin:16px 0;padding:2px 0 2px 16px;border-left:3px solid var(--phase)}
+.scoreHero .dimensionPage .nextStep>strong{display:block;margin:0 0 5px;font-size:15px;color:var(--phase)}
+.scoreHero .dimensionPage .nextStep>strong::before{display:none}
+.scoreHero .dimensionPage .nextStep>strong span{margin-left:10px;white-space:normal;color:var(--ink)}
+.scoreHero .dimensionPage .nextStep p{font-size:15px;margin:4px 0;line-height:1.7}
+.scoreHero .nextStep:not(:empty)+.readingPoint{padding-top:14px;border-top:1px solid var(--line)}
+
+.scoreHero .sourcePhrase{font-size:14px;line-height:1.65;margin-top:6px;color:#536985;overflow-wrap:anywhere}
+.scoreHero .currentValue{white-space:nowrap}
+.scoreHero .dimensionPage{overflow-wrap:anywhere}
+
+
+.scoreHero .scoreReason[hidden]{display:none}
+.scoreHero .quickTake {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.65;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.scoreHero .quickTake + .experienceReview { padding-top: 0; }
+@media(max-width: 600px) { .scoreHero .quickTake { font-size: 16px; } }
+.scoreHero .fitLine{padding:14px 0}
+.scoreHero .fitLine+.fitLine{border-top:1px solid var(--line)}
+.fitTitle{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+.fitTitle strong{font-size:16px;overflow-wrap:anywhere}
+.fitTitle strong span{color:#c67e12}
+.fitTitle b{font:600 20px "Segoe UI",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fitTitle small,.fitRequirements,.fitFoot{font-size:13px;font-weight:400;line-height:1.65;color:#546981}
+.fitTitle small{white-space:nowrap}
+.fitTrack{height:6px;margin:8px 0;background:#e2e7ea;border-radius:8px}
+.fitTrack i{display:block;height:100%;background:var(--phase,#557aa1);border-radius:inherit}
+.fitLine:first-child .fitTrack i{background:var(--phase,#203958)}
+.scoreHero .fitLine p{font-size:15px;line-height:1.7;margin:6px 0 0}
+.fitRequirements,.fitFoot{margin-top:6px}
+.scoreHero .nextStep .fitLine{padding:9px 0}
+.scoreHero .nextStep .fitFoot{margin-bottom:18px}
+.scoreHero .nextStep>strong span{margin-left:auto;color:var(--phase)}
+.scoreHero .reviewTitle{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.scoreHero .reviewTitle span{font-size:13px;color:#536985}
+.scoreHero .experienceReview + .experienceReview{border-top:1px solid var(--line);margin-top:20px;padding-top:20px}
+.scoreHero .writingGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;margin:16px 0}
+.writingGrid>div{display:flex;justify-content:space-between;gap:8px;padding:13px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
+.writingGrid dd{margin:0;color:#226962}
+.writingGrid .needsWork{color:#945800;font-weight:600}
+.educationFacts{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.educationFacts span{background:#f5eddb;color:#80520b;padding:4px 10px;border-radius:4px;font-size:14px}
+@media(max-width:1050px){.scoreHero .writingGrid{grid-template-columns:1fr}}
+
+.scoreHero .unratedFit{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+.scoreHero .unratedFit h3{font-size:22px}
+
+.scoreHero .dimensionPage .nextStep>strong span{margin-left:auto;color:var(--phase)}
+.scoreHero .dimensionPage .nextStep .fitLine p{margin-top:5px}
+
+/* A moving divider between the cover and the radar. */
+.chapterBand { display: none; }
+@media screen {
+  #overview.illustrated:has(.chapterBand) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100svh - var(--navHeight, 69px));
+  }
+  #overview .folio { flex: 1 0 auto; padding-block: clamp(24px, 3vw, 56px); }
+  .chapterBand {
+    position: relative;
+    display: block;
+    flex: none;
+    width: var(--pageWidth, 100%);
+    margin-left: calc((100% - var(--pageWidth, 100%)) / 2);
+    overflow: hidden;
+    --bandPaper: #faf8f2;
+    background: var(--bandPaper);
+    border-block: 1px solid #efebe2;
+    color: var(--accent);
+    font-size: clamp(18px, 1.9vw, 32px);
+  }
+  .bandTrack {
+    display: flex;
+    width: max-content;
+    animation: chapterDrift 64s linear infinite;
+  }
+  .bandLoop {
+    display: flex;
+    align-items: center;
+    min-width: calc(var(--pageWidth) / 2);
+    justify-content: space-around;
+    height: clamp(58px, 5.5vw, 86px);
+    font-weight: 600;
+    letter-spacing: .12em;
+    white-space: nowrap;
+  }
+  .bandLoop b, .bandLoop span { display: flex; align-items: center; }
+  .bandLoop b {
+    font: italic bold 1.18em Georgia, serif;
+    color: var(--ink);
+    letter-spacing: 0;
+  }
+  .bandLoop :is(b,span):before {
+    content: "";
+    margin-inline: 1em;
+    background: #df9f29;
+    width: .83em;
+    height: .93em;
+    clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+  }
+  .chapterBand::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, #fbfaf6, transparent min(14%,150px),
+      transparent calc(100% - min(14%,150px)), #fbfaf6);
+  }
+  #overview:has(.chapterBand) + #scorehead { padding-top: clamp(32px, 4vw, 64px); }
+}
+@keyframes chapterDrift { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .chapterBand::after { display: none; }
+  .chapterBand { overflow-x: auto; scrollbar-width: thin; }
+  .bandLoop { min-width: var(--pageWidth); }
+  .bandLoop + .bandLoop { display: none; }
+}
+
+.scoreHero .jdCheck { border-top:1px solid var(--line); padding-top:14px; margin-top:4px }
+.scoreHero .jdCheck small { display:inline-block; color:var(--muted); margin-left:10px; font-size:13px }
+.scoreHero .jdCheck > div { display:flex; justify-content:space-between; gap:12px; margin-top:7px; font-size:14px }
+.scoreHero .jdCheck > div span:last-child { white-space:nowrap; color:var(--gold-ink) }
+.scoreHero .jdCheck > div span.met:last-child { color:#226962 }

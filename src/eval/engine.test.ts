@@ -454,9 +454,8 @@ it("后端基础能力不要求专项经验，明确 JD 才核对专项", () => 
     level: 0.75,
   });
   const required = { ...backend, needs: parseJD("要求具备可观测性经验") };
-  expect(evaluate(points(basic), required).coverage!).toBeLessThan(
-    plain.coverage!,
-  );
+  expect(evaluate(points(basic), required).coverage).toBe(plain.coverage);
+  expect(evaluate(points(basic), required).abilities.find(a=>a.name==="可观测性")?.level).toBe(0);
   expect(
     evaluate(points(basic, "设计分布式 Trace 采集方案"), required).coverage,
   ).toBe(plain.coverage);
@@ -464,4 +463,26 @@ it("后端基础能力不要求专项经验，明确 JD 才核对专项", () => 
     evaluate(points(basic), { ...backend, needs: parseJD("可观测性经验优先") })
       .coverage,
   ).toBe(plain.coverage);
+});
+
+it("脱敏保留经历标题与行类型，已写清的项目名不重复索取",()=>{
+  const entry = {...f.entries[0],heading:"LightQueue | 社区贡献 | dev@example.com",group:"开源贡献",points:["修复超时后重复入队，提交 PR #42。"]};
+  const p = prepare([entry],target);
+  expect(p.entries[0].heading).toBe("LightQueue | 社区贡献 | [隐藏]");
+  expect(p.entries[0].roles).toEqual(["正文"]);
+  const result = validateGroup(5,evidence(p,[],f),[],[{index:0,state:"partial",note:"未写仓库名，建议补充",quote:"修复超时"}])[0];
+  expect(result.state).toBe("na");
+});
+it("真实起止值与缺少测量条件分别判断",()=>{
+  const p = prepare([{...f.entries[0],points:["接口耗时由 12 分钟降至 96.6 秒"]}],target);
+  const review=(note:string)=>validateGroup(1,evidence(p,[],f),[],[{index:0,state:"partial",note,quote:"接口耗时由 12 分钟降至 96.6 秒"}])[0];
+  expect(review("缺少基线").state).toBe("na");
+  expect(review("缺少基线条件").state).toBe("partial");
+});
+
+it("背景出现技术动作不能给个人贡献和交付加分",()=>{
+  const facts={...f,entries:[{...f.entries[0],points:["产品背景：平台基于 Redis 实现异步队列并上线。","查看用户反馈"]}]};
+  const r=evaluate(facts,target);
+  expect(r.checks.find(c=>c.id==="B1")?.state).toBe("fail");
+  expect(r.checks.find(c=>c.id==="C1")?.quote).toBe("查看用户反馈");
 });

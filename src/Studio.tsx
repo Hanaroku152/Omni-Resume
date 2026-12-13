@@ -518,6 +518,7 @@ export default function Studio() {
   const fileOperation = useRef(false);
   const [preparingReview, setPreparingReview] = useState(false);
   const [review,setReview]=useState<(ReturnType<typeof collectReview> & {documentId:string})|null>(null);
+  const [trialLayout,setTrialLayout] = useState('');
   const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;message:string}|null>(null)
   const reviewSessions=useRef(new Map<string,Session>());
   const [showHistory,setShowHistory]=useState(false);
@@ -1486,6 +1487,27 @@ export default function Studio() {
     headerContactHeight,
     contactId,
   ]);
+  useEffect(() => {
+    setTrialLayout("");
+    if (!reviewEdit || reviewEdit.documentId !== activeId || !reviewEdit.draft.trim() ||
+        reviewEdit.draft === reviewEdit.original || mode === "free") return;
+    const timer = window.setTimeout(() => {
+      const node = measureHost();
+      if (!node) return;
+      const trial = paginate(
+        view.lines.map(line => line.id === reviewEdit.id ? {...line,text:reviewEdit.draft} : line),
+        paperMode === "long" ? Infinity : paperHeight - view.settings.top - view.settings.bottom,
+        (line,text,continued) => measurements.current.measure(node,view.settings,view.template,
+          line.id === contactId,line,text,continued,designFor(line),beforeHeadings.has(line.id),entryIcons.get(line.id)),
+      );
+      const height = (layout: Piece[][]) => Math.round(layout.flat().reduce((sum,piece) =>
+        sum + (piece.line.id === reviewEdit.id ? piece.height : 0),0) * 25.4 / 96);
+      setTrialLayout("按当前版式试排 · 本段 " + height(pages) + " → " + height(trial) + " mm" +
+        (paperMode === "long" ? "" : " · 全文 " + pages.length + " → " + trial.length + " 页") +
+        (trial.length > pages.length ? "，新增分页，可先精简重复背景。" : ""));
+    },180);
+    return () => clearTimeout(timer);
+  }, [reviewEdit,activeId,mode,view,pages,paperMode,paperHeight,contactId,beforeHeadings,entryIcons]);
   useLayoutEffect(() => {
     if (preview && previewReveal.current) {
       previewReveal.current = false;
@@ -2770,6 +2792,7 @@ export default function Studio() {
         <div className="oe-head"><h2>根据批注修改原文</h2><button onClick={()=>setReviewEdit(null)}>关闭</button></div>
         <div className="oe-body"><p>{reviewEdit.message}</p><h3>当前原文</h3><p>{reviewEdit.original}</p><h3>修改稿</h3>
         <textarea aria-label="修改稿" style={{height:144}} value={reviewEdit.draft} onChange={e=>setReviewEdit({...reviewEdit,draft:e.target.value})}/>
+        {trialLayout && <p role="status">{trialLayout}</p>}
         <small>保留 Markdown 标记，只填写可核实的信息。确认后可撤销。</small></div>
         <div className="oe-foot"><button onClick={()=>{setReviewEdit(null);locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)}}>定位原文</button>
         <button className="oe-main" disabled={!reviewEdit.draft.trim()||reviewEdit.original===reviewEdit.draft} onClick={()=>{
@@ -2779,7 +2802,7 @@ export default function Studio() {
         }}>确认应用</button></div></dialog>}
       {review && review.documentId===activeId && <ReviewPanel input={review} onEdit={(id,note,original)=>{
         if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
-        setReviewEdit({documentId:activeId,id,original,draft:original,message:note.title+" · "+note.body})
+        setReviewEdit({documentId:activeId,id,original,draft:note.edit?.original===original && note.edit.draft ? note.edit.draft : original,message:note.title+" · "+(note.edit?.action || note.body)})
         window.focus()
         return true
       }} previous={reviewSessions.current.get(activeId)} close={()=>setReview(null)} done={session=>reviewSessions.current.set(activeId,session)}/>}
@@ -2922,40 +2945,6 @@ export default function Studio() {
           >
             <HelpCircle size={18} />
           </button>
-          <button className="review-trigger" title="简历评测 · 在新标签页打开本地报告"
-            aria-label="简历评测" disabled={preparingReview || mode==="maker" || mode==="free" || !!preview}
-            aria-busy={preparingReview}
-            onClick={async () => {
-              const root = workspace.current;
-              const doc = ref.current;
-              if (!root) return;
-              setPreparingReview(true);
-              let timer: ReturnType<typeof setTimeout> | undefined;
-              try {
-                // Layout may enqueue font requests on the first frame.
-                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-                await Promise.race([
-                  document.fonts.ready,
-                  new Promise<void>(resolve => { timer = setTimeout(resolve, 10000); }),
-                ]);
-                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-                if (workspace.current !== root || doc !== ref.current) {
-                  setNotice("简历内容已变化，请重新发起评测。");
-                  return;
-                }
-                if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
-                  setNotice("预览还在加载，请稍后重新评测。");
-                  return;
-                }
-                const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
-                setReview({...data,documentId:activeId});
-              } finally {
-                clearTimeout(timer);
-                setPreparingReview(false);
-              }
-            }}>
-            <ClipboardCheck size={17}/><span>{preparingReview ? "准备评测…" : "简历评测"}</span>
-          </button>
           <div className="file-wrap">
             <button
               disabled={mode === "maker"}
@@ -3037,6 +3026,40 @@ export default function Studio() {
               </div>
             )}
           </div>
+          <button className="review-trigger" title="简历评测 · 在新标签页打开本地报告"
+            aria-label="简历评测" disabled={preparingReview || mode==="maker" || mode==="free" || !!preview}
+            aria-busy={preparingReview}
+            onClick={async () => {
+              const root = workspace.current;
+              const doc = ref.current;
+              if (!root) return;
+              setPreparingReview(true);
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              try {
+                // Layout may enqueue font requests on the first frame.
+                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+                await Promise.race([
+                  document.fonts.ready,
+                  new Promise<void>(resolve => { timer = setTimeout(resolve, 10000); }),
+                ]);
+                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+                if (workspace.current !== root || doc !== ref.current) {
+                  setNotice("简历内容已变化，请重新发起评测。");
+                  return;
+                }
+                if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
+                  setNotice("预览还在加载，请稍后重新评测。");
+                  return;
+                }
+                const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
+                setReview({...data,documentId:activeId});
+              } finally {
+                clearTimeout(timer);
+                setPreparingReview(false);
+              }
+            }}>
+            <ClipboardCheck size={17}/><span>{preparingReview ? "准备评测…" : "简历评测"}</span>
+          </button>
           <button
             className="primary"
             disabled={exportBusy || mode === "maker" || preview?.kind==="fit"}

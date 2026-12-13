@@ -19,14 +19,13 @@
 .oe-evidence{background:#fff1cf;border-radius:6px}
 </style>
 <header><div class="wrap row"><div class="brand"><svg width="24" height="26" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2h10l6 6v16H4z M14 2v7h6M8 13h8m-8 5h6"/></svg>Omni-Resume</div>
-<nav><a href="#overview">综合评价</a><a href="#scorehead">竞争力</a><a href="#manuscript">原稿批注</a><a href="#assessment">求职方向</a><a href="#interview">面试准备</a></nav>
+<nav><a href="#overview">综合评价</a><a href="#scorehead">竞争力</a><a href="#manuscript">原稿批注</a><a href="#assessment">求职方向</a></nav>
 <button id="save" class="primary line"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg>下载 HTML</button></div><div id="read"></div></header>
 <main class="wrap">
 <section id="overview"><div class="row"><h1>简历评测报告</h1></div></section>
 <section id="scorehead"></section>
 <section id="manuscript"></section>
 <section id="assessment"><h2 data-section="04" class="title">求职方向分析</h2></section>
-<section id="interview"><h2 data-section="05" class="title">面试准备</h2></section>
 
 </main>
 <script>
@@ -50,7 +49,8 @@ function scrollState(){
  links.forEach((a,i)=>a.classList.toggle('active',i===idx))
 }
 addEventListener('scroll',scrollState,{passive:true});addEventListener('resize',scrollState);scrollState();
-$('save').onclick=()=>{
+if(location.protocol==='file:') $('save').remove();
+else $('save').onclick=()=>{
  if(!confirm('报告含完整简历截图和原文，将保存到本机。请谨慎分享。'))return;
  const url=URL.createObjectURL(new Blob([original],{type:'text/html;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download='Omni-Resume-评测报告.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);

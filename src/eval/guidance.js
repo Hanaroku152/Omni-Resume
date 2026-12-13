@@ -219,41 +219,21 @@ function renderCover(intro, meta, ev) {
   const jobs = report.score.groups[0].lines.flatMap(l=>l.work?[l.work]:[]);
   const mismatch = field && (ev.target.needs.some(n=>!n.bonus) || ev.abilities.some(a=>a.weight>0 && a.sources.includes(primary))) && jobs.length && jobs.every(j=>!j.relevant && j.merit>0);
   const focus = shown.find(a=>primary && supportsRole(a,primary)) || shown[0];
-  const task = focus && short(entries[focus.entry]);
   const missing = required.slice(0,2).map(a=>a.name).join("、");
-  const unclear = has("B1","partial") || has("B1","fail");
-  const weakFit = field && report.score.groups[4].score != null && report.score.groups[4].score < 55;
-  const proof = focus ? focus.name+"有实践依据" : hasProject ? "已有项目经历" : hasWork ? "已有工作经历" : "已列出相关经历";
-  const concern = missing ? missing+"缺少应用实例"
-    : mismatch ? field+"的对口工作经验仍不明确"
-    : weakFit ? field+"的核心任务体现不足"
-    : unclear ? "个人贡献还不清晰"
-    : !evidence || (agent && !covers("效果评测")) ? "实际效果仍待验证" : "";
+  const stage = ({"应届校招":"校招","首次实习":"实习","日常实习":"实习","暑期实习":"暑期实习","社招":"社招","转岗":"转岗"})[ev.target.stage] || "";
+  const targetName = primary && primary.length<=16 ? primary : "";
+  const directlyRelevant = focus && (!primary || supportsRole(focus,primary));
+  const background = directlyRelevant && focus.name.length<=12 ? focus.name+"实践经验"
+    : hasWork && jobs.some(j=>j.merit) ? "实际工作经验"
+    : hasProject && evidence ? "项目实践经验" : "";
+  const positionName = targetName+stage;
   const headline = !result ? report.score.incomplete ? "审阅尚未完成，暂不判断岗位匹配度" : "现有材料不足以判断岗位匹配度"
-    : ev.blockers.length && !concern ? "投递前请先核对关键信息"
     : !entries.length ? "还需具体经历来判断岗位匹配度"
-    : narrative?.headline && !/候选人|竞争力|排名|录用/.test(narrative.headline) ? narrative.headline
-    : concern ? proof+"，"+concern
-    : agent && backend ? "具备把智能体接入业务系统的后端工程经验"
-    : focus ? (task ? "「"+task+"」体现了你的"+focus.name+"能力" : focus.name+"有实际任务支撑")
-    : "从已有交付看你的工作方式";
+    : background ? "你是一名有"+background+"的"+positionName+"候选人"
+    : positionName ? "你的求职方向是"+positionName : "你的简历以技术实践为主";
   add(intro,"h2",headline);
   if (missing) perspective = "岗位明确要求的「"+missing+"」还缺少具体任务支撑。仅凭现有材料，难以判断你能否独立完成这部分工作。";
   else if (mismatch) perspective = "「"+jobs[0].title+"」体现了原岗位的交付经验，但没有写明你在工作中承担过哪些"+field+"任务。"+(hasProject?"目前招聘方主要得从项目中判断你与这个方向的匹配度。":"");
-  const preferred = role || field;
-  const targetTask = focus && role && supportsRole(focus,role) ? focus.name : "";
-  const route = ev.target.stage==="首次实习" ? "从课程、实践或个人作品里选一个完整案例"
-    : ev.target.stage==="转岗" ? "从原岗位挑一项能迁移到新方向的任务"
-    : ev.target.stage==="社招" ? "选一个由你负责、已经交付的业务案例" : "选一段最贴近岗位的经历";
-  const priority = ev.blockers.some(b=>!b.startsWith("岗位实践证据")&&!b.startsWith("全部经历")) ? "投递前先核对「"+ev.blockers[0]+"」，避免关键信息影响筛选。"
-    : !result || !entries.length ? "先核对经历正文是否完整，再评估岗位匹配度。"
-    : field && !ev.target.needs.length && !ev.abilities.some(a=>a.weight>0 && a.sources.includes(primary)) ? "补充一份"+field+"的职位描述，先对照核心职责筛选案例。当前只根据已有材料判断，未推断该岗位的专业门槛。"
-    : missing ? "先核对「"+missing+"」是否做过。做过就写清任务和结果，尚未实践时可先投递更符合现有经验的岗位。"
-    : ev.blockers.includes("全部经历缺少可识别的交付或验证") ? route+"，优先列出实际交付物、使用者或验收记录。若尚未交付，先找一位目标用户试用并记录反馈。"
-    : mismatch || weakFit ? (role && role!==field ? "可同时考虑"+role+"岗位。" : "")+
-        "主投"+field+"时，"+(hasProject ? "把对口项目放在前面，展示一个具体任务和验证结果。" : "优先完成一个能展示核心任务的作品，保留验收结果。")
-    : (preferred ? "优先关注"+(targetTask ? "涉及"+targetTask+"的" : "")+preferred+"岗位。" : "先选定一个目标岗位，对照它的主要职责筛选材料。")+
-        route+"，"+(unclear ? "区分团队成果和你独立负责的部分。" : "用实际结果说明你的决定带来了什么变化。");
   if (result) {
     const position = add(intro, "div", "", "standing");
     add(position, "strong", "预估" + result.position.replace(/^约/, ""));
@@ -306,9 +286,6 @@ function renderCover(intro, meta, ev) {
       add(intro, "p", narrative?.improvement || perspective);
   }
 
-  const advice = add(intro,"div","","coverAdvice");
-  add(advice,"strong",result ? "投递建议" : "下一步");
-  add(advice,"span",report.score.strategy || priority);
   const sample =
     has("A2", "partial") || issues.some(({ n }) => n.rule === "A2");
   const reasons = [...ev.blockers];
@@ -385,199 +362,6 @@ function noteHelp(card, n) {
     add(el, "small", hints[n.rule][0]);
     add(el, "p", hints[n.rule][1]);
   }
-}
-function interview(host, ev) {
-  const narrative = ev.narrative;
-  if (narrative) {
-    const box = add(host, "article", "", "interview");
-    add(box, "h3", "第一印象");
-    add(box, "p", narrative.impression);
-    const list = add(host, "div", "", "questions");
-    for (const item of narrative.interviews) {
-      const card = add(list, "article");
-      add(card, "h3", short(entries[item.entry]));
-      add(card, "blockquote", item.quote);
-      add(card, "p", item.why);
-      const questions = add(card, "ol");
-      for (const q of item.questions) add(questions, "li", q);
-    }
-    return;
-  }
-  const first = entries.find((e) => e.points.some((p) => p.trim()));
-  if (!first) {
-    add(host, "p", "补充一段具体经历后，就能根据原文准备面试追问。");
-    return;
-  }
-  const box = add(host, "article", "", "interview");
-  add(box, "h3", "模拟面试官视角");
-  const timeline = add(box, "div", "", "reading");
-  function column(label, title, body) {
-    const col = add(timeline, "div");
-    add(col, "small", label);
-    add(col, "strong", title);
-    add(col, "p", body);
-  }
-
-  // Keep the observation and the follow-up bound to the same resume bullet.
-  const split = (p) => p.trim().match(/^([^：:。]{2,22})[：:]\s*(.+)$/);
-  const excerpt = (p, length) =>
-    p.length <= length ? p : p.slice(0, length) + "…";
-  const points = first.points.filter((p) => p.trim());
-  const opening = split(
-    points.find((p) => /主导|负责|独立|牵头/.test(p)) || points[0],
-  );
-  const role = first.title
-    .split(/[｜|]/)
-    .slice(0, 2)
-    .map((s) => s.trim())
-    .join(" · ");
-  const intro = (
-    opening?.[2] ||
-    points.find((p) => /主导|负责|独立|牵头/.test(p)) ||
-    points[0]
-  ).split(/[。；]|，(?=[^，。]*?(?:从|由)\s*\d)/)[0];
-  const personal = /负责|主导|独立|牵头/.test(intro);
-  column(
-    "招聘负责人 · 第一印象",
-    role,
-    "「" +
-      excerpt(intro, 64) +
-      "」" +
-      (personal
-        ? "我能看出你负责的工作。接下来我想分清，哪些是团队已有的方案，哪些是你推动的改变。"
-        : "我会先区分项目目标和你个人的工作。面试时，你会用哪一句话说清自己负责的部分？"),
-  );
-
-  const compare = /(?:从|由)\s*\d[^，。；]{0,24}(?:至|到|为)\s*\d/;
-  const highlighted = strengths
-    .map(({ n }) => n.quote)
-    .filter((q) => q && q.length >= 6);
-  const score = (p) =>
-    (compare.test(p) ? 8 : 0) +
-    (highlighted.some((q) => p.includes(q)) ? 4 : 0) +
-    (/实测|压测|验证|复现|对照|回归|验收/.test(p) ? 2 : 0) +
-    (/\d+(?:\.\d+)?\s*(?:%|ms|秒|分钟|MB)/i.test(p) ? 1 : 0);
-  const point = points.slice().sort((a, b) => score(b) - score(a))[0];
-  const topic = split(point);
-  const body = topic?.[2] || point;
-  const result =
-    body.split(/[。；，]/).find((s) => compare.test(s)) ||
-    highlighted.find((q) => body.includes(q)) ||
-    body
-      .split(/[。；]/)
-      .find((s) => /实测|压测|验证|复现|对照|回归|验收/.test(s));
-  const anchor =
-    result ||
-    body
-      .split(/[。；]/)
-      .filter(Boolean)
-      .at(-1) ||
-    body;
-  const focus = compare.test(anchor)
-    ? "这组前后对照让我看到了变化幅度。我更想知道，你怎么定位到影响这个结果的关键环节。"
-    : result
-      ? "这句话值得展开。讲清楚你观察到了什么、据此改了什么，才能判断这个结果能否复现。"
-      : "我会从这里了解你的判断过程。说出当时的限制和一个被放弃的方案，比再列几个技术名词更有帮助。";
-  const quote = intro.includes(anchor)
-    ? ""
-    : "「" + excerpt(anchor.trim(), 64) + "」";
-  column("技术面试官 · 方案取舍", topic?.[1] || short(first), quote + focus);
-
-  if (ev.target.tone === "幼师") {
-    column(
-      "从你的经历出发",
-      topic?.[1] || short(first),
-      "当时你先发现了什么问题？能用一个实际例子，讲讲你做了什么、后来又发生了什么变化吗？",
-    );
-    return;
-  }
-  if (ev.target.tone === "mean") {
-    column(
-      "压力追问 · 反例",
-      topic?.[1] || short(first),
-      compare.test(anchor)
-        ? "如果改变请求量或测试样本，结论还成立吗？怎样排除其他改动的影响？如果只能撤回一个改动验证归因，你会选哪一个？"
-        : "哪种输入最容易让这个方案失效？如果现有测试都能通过，你会怎样构造反例，证明它在真实场景下仍然可靠？",
-    );
-    return;
-  }
-  const probes = [
-    [
-      /P50|中位数/i,
-      /报告生成|生成报告/,
-      "报告为什么快了？",
-      "从提交请求到首版报告可读，哪一步省的时间最多？换一批复杂度相近的任务，还能复现这个降幅吗？你怎么确认没有牺牲报告准确性？",
-    ],
-    [
-      /P50|中位数/i,
-      /耗时|延迟|生成时间/,
-      "中位数之外的体验",
-      "两次统计的任务复杂度和并发量怎么对齐？如果中位耗时下降，但最慢的那批请求没有改善，你会先查哪一段？",
-    ],
-    [
-      /传输量|流量|带宽/,
-      /缩略图|预览|图片/,
-      "少传了数据，用户更早看到图了吗？",
-      "如果占位图先出现，怎样界定首屏加载完成？在相同网络下，你会拿哪些时间点来判断缩略图方案是否真的改善了体验？",
-    ],
-    [
-      /P9[059]|延迟|耗时/i,
-      /延迟|耗时|响应时间/,
-      "耗时是怎么量的？",
-      "从哪一步开始计时，到哪一步结束？负载增加一倍后，哪个环节最可能先出现排队，你会用什么数据验证？",
-    ],
-    [
-      /召回|检索|重排/,
-      /召回|检索|重排/,
-      "检索收益来自哪一步？",
-      "能举一道原来答错、现在答对的题吗？固定测试集后，怎么区分检索策略和生成模型各自带来的变化？",
-    ],
-    [
-      /重试|去重|幂等/,
-      /重试|去重|幂等/,
-      "超时后能安全重试吗？",
-      "如果服务端已经处理成功，但响应丢了，再次提交会发生什么？你会怎么复现这个场景并验证最终状态？",
-    ],
-    [
-      compare,
-      /./,
-      "这组变化能归因于你的改动吗？",
-      "前后两次测量有哪些条件保持一致？如果只能撤回一项改动来做对照，你会选哪一项，预期看到什么变化？",
-    ],
-  ];
-  const probe = probes.find(
-    ([metric, context]) => metric.test(anchor) && context.test(point),
-  );
-  const others = entries
-    .filter((e) => e !== first)
-    .flatMap((e) => e.points.map((p) => ({ e, p })));
-  const value = others.find(({ p }) =>
-    /人天|节省|成本降低|定位时长降低/.test(p),
-  );
-  if (value) {
-    const metric = value.p
-      .split(/[。；，]/)
-      .find((s) => /人天|节省|成本降低|定位时长降低/.test(s));
-    const ask = /人天/.test(metric)
-      ? "用什么工时基线估算？扣掉人工复核和失败重跑后，还能节省多少时间？"
-      : /成本/.test(metric)
-        ? "请求量和任务难度相同时，单次成本如何变化？如何确认质量没有下降？"
-        : "问题严重程度和样本量如何对齐？从发现到定位，具体缩短了哪一步？";
-    column(
-      "业务负责人 · 结果归因",
-      short(value.e),
-      "「" + excerpt(metric, 52) + "」" + ask,
-    );
-    if (probe)
-      timeline.children[1].querySelector("p").textContent = quote + probe[3];
-    return;
-  }
-  column(
-    "业务负责人 · 结果归因",
-    probe?.[2] || "怎么验证你的判断？",
-    probe?.[3] ||
-      "请选一个这项工作中最容易出错的场景。改动前会发生什么？你亲自做了哪一步，又如何确认同样的问题不会再次出现？",
-  );
 }
 function roleReading(host, r) {
   const roles = r.target.roles;
@@ -835,6 +619,108 @@ function roleReading(host, r) {
   }
 }
 
+function quickTake(host, text) {
+  if (!text) return;
+  add(host, "div", /[。！？]$/.test(text) ? text : text + "。", "quickTake");
+}
+
+function experienceTake(lines, reviews, work, headline) {
+  const lead = lines.find(l => l.entry != null);
+  const job = lead?.work;
+  if (work && job?.merit) {
+    const e = entries[lead.entry];
+    const core = job.owned && e.points.some(p =>
+      !/未参与|不负责|未负责|未涉及|协助|旁听|熟悉|非核心|非.*核心|未主导|计划|拟负责/.test(p) &&
+      /(?:主导|负责|独立设计|独立开发)[^，。；]{0,14}核心(?:业务|链路|模块|系统)/.test(p));
+    const place = { "S+": "大厂", S: "大厂", A: "知名企业", "基础模型": "基础模型公司", "研究机构": "研究机构" }[job.platform] || "";
+    const experience = /实习/.test(job.type) ? "实习" : "工作";
+    if (!job.relevant) return place ? "这段"+place+experience+"有分量，和目标岗位的联系却偏弱" : "最突出的一段经历和目标岗位还有距离";
+    if (core) return "这段"+place+experience+"很有分量，你直接承担了核心任务";
+    if (place && job.owned && job.quality >= 30)
+      return "这段"+place+experience+"很扎实，能看出你承担的具体责任";
+    if (place && !job.owned) return place+"经历很亮眼，但还看不清你具体负责哪一块";
+  }
+  if (headline) return headline;
+  if (!lead) return work ? "这段经历还看不出具体交付" : "项目介绍还看不出实现深度";
+  if (work) {
+    const strong = lines.filter(l=>l.work?.owned && l.work.relevant && l.work.quality>=30);
+    if (strong.length>1) return "多段对口经历都有明确交付，实战积累很扎实";
+    if (job?.owned && job.measured) return "这段经历挺扎实，你做的改动有实实在在的效果";
+    if (job?.owned) return "你负责哪一块很清楚，实际效果还不够突出";
+    return "能看出团队做了什么，个人贡献还不够突出";
+  }
+  const named = short(entries[lead.entry]);
+  const subject = named.length <= 14 ? "「"+named+"」" : "最突出的项目";
+  const solid = (l,key) => l.parts?.some(p=>p.name===key && p.max && p.earned===p.max);
+  if (reviews.every(r=>r.text.includes("重合较多"))) return "题材和功能都很常见，个人设计还没显出差异";
+  if (solid(lead,"技术难度") && solid(lead,"架构取舍")) return subject+"有技术含量，难点和方案取舍都讲清了";
+  if (solid(lead,"测试验证")) return subject+"最有说服力，有具体的验证结果";
+  if (solid(lead,"使用价值")) return subject+"有实际使用记录，这点很加分";
+  if (solid(lead,"架构取舍")) return subject+"打动人的地方是讲清了为什么这么设计";
+  return solid(lead,"实际需求") ? subject+"要解决的问题很清楚，技术取舍还不突出" : "项目做了什么能看懂，为什么值得做还不清楚";
+}
+
+function directionPanel(host, phase) {
+  const rows = report.score.directions;
+  const measured = rows.filter(r => r.scores[phase] != null);
+  const best = measured.slice().sort((a,b)=>b.scores[phase]-a.scores[phase])[0];
+  const current = !phase;
+  const label = phase ? ["","当天","数周","数月"][phase]+"后预估" : "当前匹配度";
+  if (current) {
+    const main = rows[0];
+
+    const distinct = measured.length>1 && best.scores[0]>0 && measured.filter(r=>r.scores[0]===best.scores[0]).length===1;
+    if (!measured.length) quickTake(host,"现有材料还不足以判断岗位匹配度");
+
+    else if (!main.available) quickTake(host,"主方向还需要填写岗位的必备要求");
+    else if (distinct && !main.byJD && measured.every(r=>!r.byJD)) quickTake(host,"现有经历与「"+best.name+"」最匹配");
+    else if (main.strengths.length && main.missing.length) quickTake(host,"「"+main.strengths[0]+"」是亮点，「"+main.missing[0]+"」的实践还不明显");
+    else if (main.strengths.length) quickTake(host,"主方向的核心要求都有实践支撑");
+    else quickTake(host,"目前还看不出主方向的核心实践");
+  }
+  const list = add(host,"div","","fitList");
+  list.setAttribute("aria-label",label);
+  for(const [index,r] of rows.entries()){
+    const score = r.scores[phase];
+    const line = add(list,"div","","fitLine");
+    const title = add(line,"div","","fitTitle");
+    const name = add(title,"strong",r.name);
+    if (!index && report.evaluation.target.roles.length) {
+      const star = add(name,"span"," ★");
+      star.setAttribute("aria-label","主方向");
+    }
+    if(score==null){
+      if(r.available){ add(title,"small","缺少经历"); continue; }
+      add(title,"small","待补充要求");
+      add(line,"p",index?"将这个方向设为主方向并填写岗位要求后，可单独评估。":"填写目标岗位的必备要求后，可根据实际经历判断匹配度。");
+      continue;
+    }
+    const value=add(title,"b");
+    if(score>r.scores[0]) add(value,"small",r.scores[0]+"% → ");
+    value.append(score+"%");
+    const track=add(line,"div","","fitTrack");
+    add(track,"i").style.width=score+"%";
+    if(current){
+      const evidence = [];
+      if(r.verified.length) evidence.push(r.verified.join("、")+"有结果验证");
+      if(r.applied.length) evidence.push(r.applied.join("、")+"写清了做法，验证结果还不明确");
+      if(r.missing.length) evidence.push("尚未看到"+r.missing.join("、")+"的应用实例");
+      add(line,"p",evidence.join("。")+"。");
+    }
+  }
+  const main = rows[0];
+  if(current && main?.requirements.length){
+    const jd = add(host,"div","","jdCheck");
+    add(jd,"strong","职位要求核对");
+    add(jd,"small",main.byJD ? "自定义方向按必备项评估" : "单独核对，不计入方向匹配度");
+    for(const q of main.requirements){
+      const row=add(jd,"div");
+      add(row,"span",q.name+(q.optional?"（优先）":"（必备）"));
+      const state=q.applied?"有实践":q.evidence==="仅技能栏"?"仅技能栏":q.evidence==="正文提及"?"仅提及":"待确认";
+      add(row,"span",state,q.applied?"met":"");
+    }
+  } else if(rows.length>1 && measured.length) add(host,"div","★ 为主方向，各方向独立评估。","fitFoot");
+}
 function renderCompetition(root, d) {
   const ev = report.evaluation,
     tone = ev.target.tone || "经典";
@@ -856,13 +742,12 @@ function renderCompetition(root, d) {
     const p = part(l, n);
     return p?.max > 0 && p.earned === p.max;
   };
-  const topic = (p) => p?.match(/^([^：:。；，]{3,28})[：:]/)?.[1];
   const kind =
-    { 实习与工作: "工作实践", 项目质量: "项目", 方向覆盖: "岗位匹配" }[
+    { 实习与工作: "工作实践", 项目质量: "项目", 方向匹配度: "岗位匹配" }[
       d.label
     ] || d.label;
   const reading = ev.readings?.find((r) => r.kind === kind);
-  add(root, "h3", d.label);
+  add(root, "h3", kind === "岗位匹配" ? "方向匹配度" : d.label);
   const host = add(root, "div", "", "scoreReason");
   const displayed = new Set();
   function item(title, text) {
@@ -873,7 +758,7 @@ function renderCompetition(root, d) {
     if (title) add(box, "strong", title);
     if (text) add(box, "p", text);
   }
-  if (reading) item(reading.headline, reading.assessment);
+  const headline = reading?.headline && !/核心业务|大厂|核心团队|头部企业|顶尖/.test(reading.headline) ? reading.headline : "";
   if (kind === "教育背景") {
     const field = (name) =>
       lines.find((l) => l.name === name && l.earned)?.reason;
@@ -883,51 +768,48 @@ function renderCompetition(root, d) {
       rank = field("学业表现");
     const evidence = [band, major, degree, rank].filter(Boolean);
     const role = ev.target.roles[0] || "目标岗位";
-    const status = degree?.includes("在读") ? "在读阶段按当前学习进度计分，尚未按已获学位计算。" : "";
-    const context = major
-      ? major + "提供了专业基础。申请" + role + "时，还需结合相关项目、研究或实际职责判断方向匹配度。"
-      : "教育经历能说明学习背景，具体岗位能力还要结合实践判断。";
-    return item(evidence.join(" · "), status + context + " 学历按最高可识别阶段计算，短期计划不预设升学。");
+    const practice = ev.abilities.find(a=>a.level>=.75 && supportsRole(a,role) && entries[a.entry]);
+    quickTake(host,major ? (practice ? "专业对口，也有拿得出手的实践" : "专业背景对口，实践深度还得看具体经历") :
+      practice ? "比起专业名称，实际做过的工作更能说明你适合"+role :
+      evidence.length ? "学历信息已有体现，和目标岗位的联系还不明显" : "教育信息有限，暂时看不出专业匹配度");
+    const profile = add(host,"div","","educationFacts");
+    for (const fact of evidence) add(profile,"span",fact);
+    if (practice) item("", "「"+short(entries[practice.entry])+"」里的"+practice.name+"实践与"+role+"直接相关。");
+    return;
   }
   if (kind === "视觉排版") {
     const issue = (id) =>
       status(id)?.state === "partial" || status(id)?.state === "fail";
     const metric = (id) => status(id)?.note.split("。")[0];
-    const crowded = issue("D2") || issue("D7"),
-      bold = issue("D3"),
-      sparse = issue("L3");
     const problems = [
-      issue("D1") && "正文字号偏小",
-      crowded && "行距不够舒适",
-      bold && "加粗较多",
-      sparse && "末页留白较多",
-      issue("L1") && "页面布局存在异常",
-      issue("D9") && "标题样式不统一",
-    ].filter(Boolean);
-    const visual = model("M3");
-    item(
-      "",
-      visual ||
-        (problems.length
-          ? voice(
-              "你的版面中，" +
-                problems.join("、") +
-                "，部分信息读起来会有些费力。",
-              "你的简历" + problems.join("、") + "，影响快速浏览时的阅读节奏。",
-              "你的简历在扫读时有明显阻力。" +
-                problems.join("、") +
-                "，关键信息更难一眼抓住。",
-            )
-          : issue("M3")
-            ? "你的页面仍有影响扫读的局部细节。"
-            : "从当前能测量的项目看，你的版面没有明显的阅读障碍。"),
-    );
+      ["L1","版面有越界或分页问题，扫读容易被打断"],
+      ["D1","正文字号偏小，读长段落有点费劲"],
+      ["D2","行距偏紧，连续几行挤在一起不好读"],
+      ["D7","局部行距忽宽忽窄，读起来有些跳"],
+      ["L2","有些条目超过三行，重点容易被埋住"],
+      ["D3","加粗用得有点多，真正的重点反而不显眼"],
+      ["D9","标题样式不统一，章节层次不够清楚"],
+      ["D6","同级正文字号不一，读起来有些跳"],
+      ["D5","正文字体不够统一，版面显得有点杂"],
+      ["D4","字距不太自然，正文读起来有点费劲"],
+      ["D8","中英文间距不统一，细节有些乱"],
+      ["L3","末页空得有点多，内容分布不够均衡"],
+    ];
+    const problem = problems.find(([id])=>issue(id));
+    const visual = model("M3")?.trim();
+    const brief = visual && visual.length<=32 && !/先看到|最先|首先看到|第一眼看到|顺序定位|率先|[。！？].+/.test(visual);
+    const comfortable = ["D1","D2"].every(id=>status(id)?.state==="pass");
+    quickTake(host, problem ? problem[1] :
+      brief ? visual :
+      issue("M3") ? "扫读时不太容易抓住重点" :
+      comfortable ? voice("字号和行距都挺合适，读起来很舒服","字号和行距都很合适，正文读起来很顺","字号、行距都合适，排版没拖后腿") :
+      "排版信息有限，暂时看不出整体阅读效果");
     const rows = [
       [
         "字体与字号",
         [
           metric("D5")?.split("，")[0].replace("正文首选字体为 ",""),
-          metric("D1") && metric("D1").replace("正文中位字号为 ","正文中位字号 ") + (issue("D1") ? "，偏小" : ""),
+          metric("D1") && metric("D1").replace("正文中位字号为 ","正文中位字号 "),
           status("D6") &&
             (issue("D6") ? "同级正文字号变化较多" : "字号统一"),
         ],
@@ -946,7 +828,7 @@ function renderCompetition(root, d) {
         [
           status("D9") &&
             (issue("D9") ? "同级标题的样式有差异" : "同级标题样式一致"),
-          metric("D3") && metric("D3").replace("加粗文字约占正文的 ","正文加粗占比约 ") + (bold ? "，多处强调分散了注意力" : ""),
+          metric("D3") && metric("D3").replace("加粗文字约占正文的 ","正文加粗占比约 ") + (issue("D3") ? "，多处强调分散了注意力" : ""),
         ],
       ],
       [
@@ -962,21 +844,28 @@ function renderCompetition(root, d) {
         [
           status("L1") &&
             (issue("L1") ? "存在布局异常" : "未见明显越界或孤立标题"),
-          status("L3") && (sparse ? metric("L3") : report.sheets?.length>1 && "末页无大面积留白"),
+          status("L3") && (issue("L3") ? metric("L3") : report.sheets?.length>1 && "末页无大面积留白"),
         ],
       ],
     ];
-    const groups=[["D1","D5","D6"],["D2","D7","D4"],["D3","D9"],["D8"],["L1","L3"]];
+    if (status("L2")) rows.push(["单条长度",[status("L2").note]]);
+    const groups=[["D1","D5","D6"],["D2","D7","D4"],["D3","D9"],["D8"],["L1","L3"],["L2"]];
     if(!rows.some(([,values])=>values.some(Boolean)))return;
     const measurements = add(host,"div","","measurements");
     measurements.setAttribute("role","group");
     measurements.setAttribute("aria-label","排版检测明细");
-    for (const [i,[name, values]] of rows.entries()) {
+    const flagged = groups.map(ids=>ids.some(issue));
+    const visible = [...rows.entries()].filter(([,row])=>row[1].some(Boolean));
+    const count = visible.filter(([i])=>flagged[i]).length;
+    add(measurements,"h4","排版检测明细 · "+visible.length+" 组"+(count?"，"+count+" 组待调整":""));
+    for (const [i,[name, values]] of visible.sort(([a],[b])=>Number(flagged[b])-Number(flagged[a]))) {
       const detail = values.filter(Boolean);
       if (detail.length) {
         const row = add(measurements, "div", "", "visualVerdict");
         add(row, "strong", name);
-        if(groups[i].some(issue))row.classList.add("flagged");
+        if(flagged[i])row.classList.add("flagged");
+        const failed=groups[i].some(id=>status(id)?.state==="fail");
+        add(row.firstChild,"small",failed?"需修正":flagged[i]?"可优化":groups[i].some(id=>status(id)?.state==="pass")?"正常":"仅供参考");
         add(row, "span", detail.join(" · "));
       }
     }
@@ -1026,8 +915,10 @@ function renderCompetition(root, d) {
     return;
   }
   if (kind === "科研论文") {
-    if (reading) return;
     const paper = lines[0];
+    quickTake(host,headline || (!paper ? "暂时没有可以判断研究贡献的论文记录" :
+      full(paper,"实验设计") ? "研究结论有对照实验支撑，说服力不错" : "研究方向看得出来，实验依据还不够清楚"));
+    if (reading) return item("",reading.assessment);
     if (!paper)
       return item(
         "没有识别到论文记录",
@@ -1045,230 +936,53 @@ function renderCompetition(root, d) {
     );
   }
   if (kind === "岗位匹配") {
-    if (reading) return;
-    const by = (name) => lines.find((l) => l.name === name)?.parts || [];
-    const must = by("必备要求"),
-      bonus = by("优先条件");
-    const names = (xs) =>
-      xs
-        .slice(0, 3)
-        .map((p) => p.name)
-        .join("、");
-    const applied = (p) =>
-      ev.abilities.some((a) => a.name === p.name && a.level >= 0.75);
-    const gaps = (xs) => xs.filter((p) => !applied(p));
-    if (!must.length) {
-      for (const roleName of ev.target.roles) {
-        const hits = ev.abilities.filter(
-          (a) =>
-            supportsRole(a, roleName) &&
-            a.level >= 0.75 &&
-            entries[a.entry] &&
-            !a.sources.includes("JD 加分"),
-        );
-        const examples = new Map();
-        for (const a of hits) {
-          const key = a.entry;
-          if (!examples.has(key)) examples.set(key, []);
-          examples.get(key).push(a);
-        }
-        const summary = [...examples]
-          .slice(0, 3)
-          .map(([index, group], i) => {
-            const key = short(entries[index]);
-            const task = topic(group[0].quote);
-            const source =
-              "「" +
-              key +
-              "」" +
-              (task && group.every((a) => topic(a.quote) === task)
-                ? "中的“" + task + "”"
-                : "");
-            return (
-              "你在" +
-              source +
-              (i ? "里还展示了" : "里展示了") +
-              group
-                .map(
-                  (a) =>
-                    ({
-                      服务开发: "业务功能实现",
-                      数据存储: "数据读写",
-                      可靠性: "运行稳定性",
-                      可观测性: "系统监控与追踪",
-                    })[a.name] || a.name,
-                )
-                .join("、") +
-              "方面的经验。"
-            );
-          })
-          .join("");
-        if (summary) item(roleName, summary);
-      }
-    } else {
-      const shown = must.filter(applied);
-      if (shown.length)
-        item("符合要求的实践", names(shown) + "有具体实践支撑。");
-    }
-    if (gaps(must).length)
-      item(
-        "必备条件",
-        names(gaps(must)) + " 缺少明确的应用场景，尚不能确认你的实践水平。",
-      );
-    if (bonus.length)
-      item(
-        "优先条件",
-        bonus.map((p) => p.name + "（" + p.reason + "）").join("、") +
-          (gaps(must).length ? "。这部分不能替代必备条件。" : ""),
-      );
-    if (!host.children.length)
-      item("", "现有经历还不足以判断你与目标方向的契合程度。");
+    directionPanel(host,0);
     return;
   }
   if (kind === "表达质量") {
+    const names = {"STAR 叙事":"STAR 叙事","具体性":"表达具体性","职责与措辞":"职责与措辞","成果与归因":"成果归因","逻辑与专业表达":"逻辑与指代","精炼与可读性":"精炼程度"};
+    const labels = {
+      "STAR 叙事":["叙述完整","叙述不完整"],
+      "具体性":["动作明确","表述笼统"],
+      "职责与措辞":["措辞稳妥","范围待核实"],
+      "成果与归因":["结果明确","依据不足"],
+      "逻辑与专业表达":["逻辑清楚","指代待厘清"],
+      "精炼与可读性":["简洁","略显冗长"]
+    };
+    const gaps = lines.filter(l=>l.earned<l.max).sort((a,b)=>b.max-b.earned-(a.max-a.earned));
+    const focus = {
+      "STAR 叙事":"有些经历讲了过程，却没讲清你做了什么、结果如何",
+      "具体性":"技术名词抢了风头，具体解决的问题反而不突出",
+      "职责与措辞":"有些表述说得很满，个人分工却不够清楚",
+      "成果与归因":"结果写出来了，哪些变化是你带来的还不清楚",
+      "逻辑与专业表达":"句子主次不够分明，技术选择的理由容易被漏掉",
+      "精炼与可读性":"一条里塞了太多信息，重点有点难找"
+    };
+    quickTake(host, headline || (!lines.length ? "可评估的经历太少，暂时看不出表达质量" :
+      focus[gaps[0]?.name] || "做了什么、怎么做、结果如何，一眼就能看明白"));
+    const grid=add(host,"dl","","writingGrid");
     for(const l of lines) {
-      const source = l.quote && entries[l.entry];
-      const snippet = source ? short(source)+" · 「"+l.quote.slice(0,44)+(l.quote.length>44?"…":"")+"」" : "";
-      item(l.name, snippet ? snippet+"　"+l.reason : l.reason);
+      const row=add(grid,"div");
+      const issue=l.earned<l.max;
+      add(row,"dt",names[l.name]||l.name);
+      add(row,"dd",labels[l.name]?.[Number(issue)] || (issue?"待完善":"清晰"),issue?"needsWork":"");
     }
     return;
   }
   const work = kind === "工作实践";
-  if (!lines.some((l) => l.entry != null))
-    return item(
-      "",
-      work
-        ? "没有识别到实习或工作记录，暂时无法判断你在真实业务中的职责与交付范围。"
-        : "目前还没有足够的项目材料来判断你的独立实践水平。",
-    );
-  const jobs = lines.map(l => l.work).filter(Boolean);
-  const offTarget = work && jobs.length && jobs.every(j => !j.relevant);
-  if (offTarget) {
-    const known = jobs.find(j => ["S+","S","A"].includes(j.platform));
-    item("经历与方向的匹配度", (known ? known.title + "的平台背景有辨识度。" : "") +
-      "当前经历能说明原岗位的工作内容，但缺少直接承担" + (ev.target.roles[0] || "目标岗位") + "核心任务的证据。这限制了该项得分。");
-  }
-  if (!reading && !offTarget) {
-    const scope = work ? "工作经历" : "项目";
-    const strong = d.score >= 80;
-    item(
-      "",
-      work && d.score >= 115
-        ? voice(
-            "你已经在不同任务里证明了自己，能把技术方案落到真实业务中。",
-            "多段相关经历体现了持续交付能力。你能在不同业务场景中承担具体职责，并验证工作成效。",
-            "你的优势在于多次交付。即使只看与目标岗位直接相关的工作，也能看到你在复杂任务中的个人贡献。",
-          )
-        : strong
-          ? voice(
-              "你的" +
-                scope +
-                "中有值得肯定的实践细节。" +
-                "你能把具体问题和自己的工作联系起来。",
-              work
-                  ? "你的工作经历能体现具体职责和业务交付，两者之间的联系比较清楚。"
-                  : "你的项目已经展现了从问题到实现的完整过程，技术选择有实际场景支撑。",
-              "你的" +
-                    scope +
-                    "有实质内容。我更看重其中可以独立核对的个人决策和验证结果。",
-            )
-          : voice(
-              "你的" +
-                scope +
-                "已经提供了一些线索，现有内容还不足以看清完整的解决过程。",
-              "从你的" +
-                scope +
-                "中能看到部分实践，独立判断和交付范围仍不够清楚。",
-              "你的" + scope + "还没有充分证明独立处理复杂问题的能力。",
-            ),
-    );
-  }
-  for (const l of lines.filter((l) => l.entry != null)) {
-    const e = entries[l.entry];
-    const detail = model(work ? "M6" : "M2", l.entry);
-    const result = e.points
-      .map((p) => ({
-        title: topic(p),
-        sentence: p
-          .split(/[。；]/)
-          .filter(Boolean)
-          .at(-1)
-          ?.trim(),
-      }))
-      .find(
-        ({ sentence: s }) =>
-          s &&
-          s.length <= 68 &&
-          !/计划|目标|预计|尚未|示例|预期/.test(s) &&
-          /\d/.test(s) &&
-          /P(?:50|90|95|99)|降至|提高至|提升至|团队.{0,6}使用|缩短至/.test(s),
-      );
-    const name = l.name;
-    if (work && l.work) {
-      const position = (e.heading || "")
-        .split(/[|｜]/)
-        .slice(1)
-        .reverse()
-        .map((s) => s.trim())
-        .find(
-          (s) =>
-            s.length <= 24 && /开发|算法|工程师|实习生|研发|intern/i.test(s),
-        );
-      const context = [
-        name,
-        position && !name.includes(position)
-          ? position
-          : l.work.type === "工作"
-            ? ""
-            : l.work.type,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      const judgment =
-        l.work.summary +
-        (detail ||
-          (l.work.live && l.work.measured
-            ? "你写明了交付过程和可核对的结果。"
-            : l.work.owned
-              ? "你在这段工作中承担的职责比较明确。"
-              : ""));
-      item(context, judgment);
-      continue;
-    }
-    if (detail) {
-      item(name, detail);
-      continue;
-    }
-    if (result) {
-      const s = result.sentence;
-      item(
-        name + (result.title ? " · " + result.title : ""),
-        "「" +
-          s +
-          "」" +
-          (/P(?:50|90|95|99)/.test(s)
-            ? /连接|每秒|负载/.test(s)
-              ? "把性能数据和测试负载联系了起来。这个结果有明确的适用条件，不能据此推断持续高负载下的稳定性。"
-              : "提供了分位数指标，单凭这项数据还不能判断整体吞吐能力。"
-            : /团队/.test(s)
-              ? "体现了实际使用范围，说明成果已进入团队工作流程。"
-              : "呈现了变化幅度。指标本身还不能区分你的改动与其他因素分别贡献了多少。"),
-      );
-    } else {
-      const task = e.points.map(topic).find(Boolean);
-      item(
-        name + (task ? " · " + task : ""),
-        work
-          ? full(l, "个人贡献")
-            ? "你承担的职责比较明确，读者能够区分个人动作与团队任务。"
-            : "你参与的任务有明确对象，个人负责的决策范围仍不够清晰。"
-          : (full(l, "架构取舍")
-              ? "你的技术选择有具体约束支撑。"
-              : "实现思路比选型依据更清楚。") +
-              (part(l, "测试验证")?.reason === "有实际验证场景"
-                ? "测试场景使项目效果更容易核对。"
-                : "实际使用效果还缺少可核对的验证过程。"),
-      );
-    }
+  const reviews = report.score.entryReviews?.filter(r=>r.work===work && entries[r.entry]) || [];
+  if (!reviews.length) return quickTake(host,work
+    ? "暂时没有可评估的实习或工作记录。"
+    : "暂时没有可评估的项目记录。");
+  quickTake(host,experienceTake(lines,reviews,work,headline));
+  const platforms = {"S+":"头部企业","S":"头部企业","A":"知名企业","B":"中型企业","C":"小型企业","基础模型":"基础模型公司","研究机构":"研究机构"};
+  for (const review of reviews) {
+    const e=entries[review.entry];
+    const box=add(host,"div","","readingPoint experienceReview");
+    const header=add(box,"div","","reviewTitle");
+    add(header,"strong",short(e));
+    if(work && platforms[review.platform]) add(header,"span",platforms[review.platform]);
+    const summary = reviews.length===1 && reading && !model(work?"M6":"M2",review.entry) ? reading.assessment : "";
+    add(box,"p",summary || review.text);
   }
 }

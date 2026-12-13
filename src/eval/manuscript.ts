@@ -1,5 +1,5 @@
 import { asserted } from "./claims";
-import { effectPhrase } from "./engine";
+import { effectPhrase, longPoint } from "./engine";
 import { dimensionFor } from "./rubric";
 import {
   measure,
@@ -286,7 +286,7 @@ export function annotate(
       c.id === "A1"
         ? lines[0]
         : c.id === "L2"
-          ? lines.find((l) => l.text.length > r.weights.longLine)
+          ? lines.find(l=>entries.some(e=>e.pointIds?.some((id,j)=>id===l.id && longPoint(e,j))))
           : undefined;
     const id = c.lineId ?? locate(c.entry, c.quote) ?? fallback?.id;
     const focus =
@@ -317,8 +317,8 @@ export function annotate(
     }
     if (c.id === "L2")
       refs = entries.flatMap((e) =>
-        e.points.flatMap((p, j) =>
-          p.length > r.weights.longLine ? [{ id: e.pointIds?.[j] }] : [],
+        e.points.flatMap((_, j) =>
+          longPoint(e,j) ? [{ id: e.pointIds?.[j] }] : [],
         ),
       );
     attach(

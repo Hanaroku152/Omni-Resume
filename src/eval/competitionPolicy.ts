@@ -36,18 +36,20 @@ export function weightsFor(t: Target) {
 }
 // Editable reference bands, not a verified ranking. Unlisted employers are assessed on work alone.
 export const platforms: [RegExp, string, number][] = [
+  [/^(?:Google DeepMind|DeepMind|Microsoft Research|微软亚洲研究院|上海人工智能实验室|北京智源人工智能研究院|腾讯\s*AI\s*Lab|阿里巴巴达摩院)(?=$|[\s|｜·（(\-—/])/i, "研究机构", 20],
+  [/^(?:OpenAI|Anthropic|DeepSeek|深度求索|月之暗面|智谱(?:AI|华章)?|MiniMax|稀宇科技|阶跃星辰|百川智能)(?=$|[\s|｜·（(\-—/]|科技|公司)/i, "基础模型", 19],
   [
-    /^(腾讯|字节跳动|字节|阿里巴巴|阿里云|百度|美团|快手|华为|Microsoft|Google|Meta|ByteDance|TikTok|Tencent|微软|谷歌)(?=$|[\s|｜·（(\-—/]|集团|科技|中国|云|音乐|公司|控股|视频)/i,
+    /^(腾讯|字节跳动|字节|阿里巴巴|阿里云|Alibaba|Baidu|百度|美团|快手|华为|Microsoft|Google|Meta|ByteDance|TikTok|Tencent|微软|谷歌)(?=$|[\s|｜·（(\-—/]|集团|科技|中国|云|音乐|公司|控股|视频)/i,
     "S",
-    20,
+    18,
   ],
   [
-    /^(携程|哔哩哔哩|微博|金山软件|科大讯飞|小红书|网易|京东|滴滴|拼多多|小米|蚂蚁集团)(?=$|[\s|｜·（(]|集团|科技|中国)/i,
+    /^(携程|Bilibili|知乎|蔚来|理想汽车|美团优选|唯品会|得物|哔哩哔哩|微博|金山软件|科大讯飞|小红书|网易|京东|滴滴|拼多多|小米|蚂蚁集团)(?=$|[\s|｜·（(]|集团|科技|中国)/i,
     "A",
-    16,
+    15,
   ],
-  [/^(中型软件企业|中型科技公司)/, "B", 12],
-  [/^(小型研发企业|小型软件公司)/, "C", 9],
+  [/^(中型(?:软件|科技|互联网)?(?:企业|公司)|中厂(?=$|[\s|｜]))/, "B", 12],
+  [/^(小型(?:软件|研发|科技|互联网)?(?:企业|公司)|小厂(?=$|[\s|｜]))/, "C", 9],
 ];
 export const schoolBands: [RegExp, string, number][] = [
   [

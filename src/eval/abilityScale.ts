@@ -1,6 +1,6 @@
 import { educationRecord } from "./education";
 import { asserted, substantiated } from "./claims";
-import type { Evaluation, Facts } from "./engine";
+import type { Facts } from "./engine";
 
 // Piecewise linear conversion. The radar uses the original ability score.
 const knots = [
@@ -31,14 +31,8 @@ type Evidence = {
   parts?: Evidence[];
 };
 const pct = (l: Evidence) => (l.max ? (100 * l.earned) / l.max : 0);
-export function abilityScale(r: Evaluation, f: Facts) {
+export function abilityScale(f: Facts) {
   const tasks = f.entries.map((e) => e.points.map(asserted));
-  const checks = (pattern: RegExp) =>
-    r.checks.filter(
-      (c) => pattern.test(c.id) && !["unknown", "na"].includes(c.state),
-    );
-  const successful = (pattern: RegExp) =>
-    checks(pattern).filter((c) => c.state === "pass").length;
   function practice(lines: Evidence[]) {
     // Keep validation, decision and ownership in the same task. Never pool unrelated claims.
 
@@ -161,76 +155,6 @@ export function abilityScale(r: Evaluation, f: Facts) {
             (full("方向相关") ? 10 : 0) +
             (paper.reason === "已发表" ? 10 : 0);
         }
-      }
-    } else if (label === "岗位匹配" || label === "方向覆盖") {
-      if (
-        r.abilities.some((a) => a.sources.includes("JD 要求") && a.level < 0.75)
-      )
-        return Math.min(79, base);
-      const core = r.abilities.filter(
-        (a) =>
-          a.weight > 0 &&
-          (!a.sources.includes("JD 加分") || a.sources.includes("JD 要求")),
-      );
-      const strong = core.filter((a) => a.level === 1);
-      if (
-        core.length >= 2 &&
-        core.every((a) => a.level >= 0.75) &&
-        strong.length >= 2
-      ) {
-        const spread = new Set(strong.map((a) => a.entry)).size;
-        const proofs = new Set(strong.map((a) => a.quote).filter(Boolean)).size;
-        if (proofs >= 2) lift = Math.min(50, 5 * proofs + 10 * (spread - 1));
-      }
-    } else if (label === "表达质量" && base >= 95) {
-      const clear = tasks.filter((points) =>
-        points.some(
-          (t) =>
-            t.length <= 120 &&
-            /主导|独立|负责/.test(t) &&
-            substantiated(t) &&
-            /\d/.test(t),
-        ),
-      ).length;
-      const claims = tasks.flat().filter(Boolean);
-      const concise = claims.length > 0 && claims.every((t) => t.length <= 120);
-      if (
-        clear >= 2 &&
-        concise &&
-        !checks(/^M4$/).some((c) => c.state !== "pass")
-      )
-        lift = Math.min(
-          50,
-          Math.min(25, 5 * clear) + Math.min(25, 15 * successful(/^M4$/)),
-        );
-    } else if (
-      label === "视觉排版" &&
-      base >= 95 &&
-      f.stable &&
-      !f.layout.length
-    ) {
-      const measured = new Set(
-        checks(/^D\d$/)
-          .filter((c) => c.state === "pass")
-          .map((c) => c.id),
-      ).size;
-      if (measured >= 7 && !checks(/^M3$/).some((c) => c.state !== "pass")) {
-        lift =
-          5 * (measured - 6) +
-          (successful(/^M3$/) ? 10 : 0) +
-          (f.bodyPt != null &&
-          f.bodyPt >= 10 &&
-          f.lineRatio != null &&
-          f.lineRatio >= 1.35 &&
-          f.boldRatio != null &&
-          f.boldRatio <= 20
-            ? 5
-            : 0) +
-          (base === 100 ? 10 : 0) +
-          (f.pageFills?.length &&
-          f.pageFills.every((v) => v >= 0.7 && v <= 0.96)
-            ? 10
-            : 0);
       }
     }
     return Math.min(150, base + lift);

@@ -100,7 +100,7 @@ it("末页留白定位到对应页面，列表统计不伪造行号", () => {
     skills: "",
     layout: [],
     placeholders: 0,
-    bodyPt: 8.7,
+    bodyPt: 8.4,
     lineRatio: 1.5,
     boldRatio: 42,
     dateErrors: 0,
