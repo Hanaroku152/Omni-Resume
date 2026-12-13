@@ -1,9 +1,10 @@
 .oe-dialog {
+  --oe-field: light-dark(#f0f4f9, #263950);
   width: min(570px, 94vw);
   max-height: 90dvh;
   margin: auto;
-  border: 1px solid #8883;
-  background: light-dark(#fbfaf6, #19283c);
+  border: 0;
+  background: light-dark(#fff, #19283c);
   color: light-dark(#1d304c, #f7f5f0);
   border-radius: 19px;
   padding: 0;
@@ -52,19 +53,16 @@
 .oe-head,
 .oe-foot {
   padding: 16px 23px;
-  border-bottom: 1px solid #8883;
+  background: light-dark(#fff, #1e3047);
 }
 .oe-head > button,
 .oe-foot > button {
   margin-left: auto;
 }
-.oe-foot {
-  border: 0;
-  border-top: 1px solid #8883;
-}
 .oe-body {
   overflow: auto;
-  padding: 17px 24px;
+  scrollbar-width: thin;
+  padding: 18px 24px;
   overscroll-behavior: contain;
 }
 .oe-dialog button,
@@ -73,10 +71,14 @@
   font: inherit;
   color: inherit;
   background: transparent;
-  border: 1px solid #8885;
+  border: 0;
   border-radius: 9px;
   padding: 7px 12px;
   height: auto;
+}
+.oe-dialog :is(button, input, textarea, select):focus-visible {
+  outline: 2px solid light-dark(#34587f, #ffda83);
+  outline-offset: 1px;
 }
 .oe-dialog button {
   cursor: pointer;
@@ -84,7 +86,7 @@
   overflow-wrap: anywhere;
 }
 .oe-dialog button:hover {
-  background: #8881;
+  background: #8882;
 }
 .oe-dialog .oe-head button {
   border: none;
@@ -93,7 +95,6 @@
 .oe-dialog button[aria-pressed="true"] {
   color: light-dark(#1d304c, #ffda83);
   background: #ffcf6230;
-  border-color: #e3af3b;
   font-weight: 600;
 }
 .oe-tags {
@@ -106,6 +107,7 @@
 .oe-dialog input:not([type="checkbox"]) {
   display: block;
   min-width: 0;
+  background: var(--oe-field);
   width: 100%;
 }
 .oe-inline button {
@@ -206,6 +208,14 @@
 .oe-role {
   gap: 0;
 }
+.oe-dialog .oe-role button[aria-pressed="false"]:first-child:not(:hover),
+.oe-dialog .oe-stages button[aria-pressed="false"]:not(:hover) {
+  background: light-dark(#f3f6fa, #24354b);
+}
+.oe-role button:first-child svg {
+  vertical-align: -2px;
+  margin-right: 3px;
+}
 .oe-role button:first-child[aria-pressed="true"] {
   border-radius: 9px 0 0 9px;
   border-right: 0;
@@ -217,8 +227,7 @@
   align-items: center;
   border-radius: 0 9px 9px 0;
   border-left: 0;
-  padding: 0 10px 0 5px;
-  border-color: #e3af3b;
+  padding: 0 8px;
   background: #ffcf6230;
   color: light-dark(#1d304c, #ffda83);
 }
@@ -270,9 +279,9 @@
   width: 100%;
   padding: 8px;
   color: inherit;
-  background: light-dark(white, #19283c);
+  background: var(--oe-field);
   border-radius: 8px;
-  border: 1px solid #8885;
+  border: 0;
   font: inherit;
 }
 .oe-dialog input[type="checkbox"] {
@@ -352,7 +361,7 @@
   grid-template-columns: repeat(3, 1fr);
   padding: 3px;
   gap: 2px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
+  background: light-dark(#edf2f8, color-mix(in srgb, currentColor 6%, transparent));
   border-radius: 11px;
 }
 .oe-dialog .oe-tone button {
@@ -364,9 +373,8 @@
   min-width: 0;
 }
 .oe-dialog .oe-tone button[aria-pressed="true"] {
-  background: var(--panel, #fff);
+  background: light-dark(white, #344760);
   color: light-dark(#1d304c, #ffda83);
-  box-shadow: 0 1px 4px #20385821, inset 0 -2px var(--gold, #edb53e);
 }
 
 .oe-stages,
@@ -470,4 +478,22 @@
 @media(max-width:500px){
   .oe-services > div { grid-template-columns: 2em minmax(0,1fr); gap: 1px 10px; }
   .oe-services .oe-route {grid-column:2;text-align:left;max-width:none;font-size:12px}
+}
+
+@media (min-width: 511px) {
+  .oe-stages { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .oe-stages button { padding-inline: 3px; }
+}
+
+.oe-dialog .trialSample:not(:empty) {
+  margin-block: 12px;
+  padding: 10px;
+  background: white;
+  color: #202124;
+  border-radius: 8px;
+  overflow: auto;
+}
+.oe-dialog .trialSample .measure-host {
+  visibility: visible;
+  position: static;
 }
