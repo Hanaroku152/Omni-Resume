@@ -1,4 +1,4 @@
-import { contradictsBaseline, unsupportedDivision } from "./structure";
+import { asksForMoreProjects, contradictsBaseline, unsupportedDivision } from "./structure";
 import { placeholder, isAssessment } from "./tone";
 import { uniqueSpan } from "./anchors";
 import { type Packet } from "./judge";
@@ -151,15 +151,15 @@ export function validateGroup(
     const sourceEntry = data.text.entries[index];
     const conflict =
       !visual &&
-      row?.state !== "pass" &&
       comments.some((c) => {
         const text = c.refs
           .map((ref) => sources[ref.source ?? index]?.[ref.point ?? -1])
           .join(" ");
         return (
+          (asksForMoreProjects(c.note) && data.text.entries.some(e=>e.kind==="项目")) ||
           (sourceEntry.kind === "项目" && unsupportedDivision(c.note, [sourceEntry])) ||
           contradictsBaseline(c.note, text) ||
-          (sourceEntry.kind === "开源贡献" &&
+          (row?.state !== "pass" && sourceEntry.kind === "开源贡献" &&
             sourceEntry.heading &&
             !/^(?:开源贡献|社区贡献|项目|未命名)(?:\s|$)/.test(
               sourceEntry.heading,
@@ -168,7 +168,7 @@ export function validateGroup(
               c.note,
             ) &&
             /^[\p{L}\d]/u.test(sourceEntry.heading.trim())) ||
-          (c.refs.every(
+          (row?.state !== "pass" && c.refs.every(
             (ref) => sourceEntry.roles?.[ref.point ?? -1] === "背景",
           ) &&
             /个人任务|本人职责|个人贡献/.test(c.note))
