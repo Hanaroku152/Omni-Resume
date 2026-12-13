@@ -1,3 +1,4 @@
+import { overview } from "./overview";
 import { entryReview } from "./entryReview";
 import { pointRole, projectScope } from "./structure";
 import { assessWork, workScore, type WorkRecord } from "./experience";
@@ -6,12 +7,12 @@ import { portrait } from "./portrait";
 import { standing } from "./standing";
 import { paperSignals } from "./research";
 import { profiles } from "./profiles";
-import { educationRecord } from "./education";
+import { educationRecord, educationTake } from "./education";
 import { strategy } from "./strategy";
 import { writing } from "./writing";
 import { improvement } from "./improvement";
 import { grade } from "./grade";
-import { asserted } from "./claims";
+import { asserted, comparisonEvidence } from "./claims";
 import { assessAbilities, directionTarget, directionCoverage, type Evaluation, type Facts } from "./engine";
 import { weightsFor, schoolBands } from "./competitionPolicy";
 
@@ -21,6 +22,9 @@ type Line = {
   max: number;
   earned: number;
   reason: string;
+  summary?: string;
+  majorLabel?: string;
+  overallStar?: boolean;
   quote?: string;
   parts?: Line[];
   entry?: number;
@@ -84,10 +88,15 @@ export function compositeScore(core: number, bonus: number) {
   return round(core + bonus);
 }
 
-function credit(weight: number, score: number, ceiling: number) {
-  return round(
-    (weight * (ceiling === 100 ? score : performanceScore(score))) / 100,
-  );
+// Leave room for additional deliveries above 100, including in projected scores.
+function conversion(label: string, score: number, ceiling: number) {
+  if (ceiling === 100) return score;
+  if (label !== "实习与工作" || score <= 110) return performanceScore(score);
+  return Math.min(100, 96 + (score - 110) * 0.1);
+}
+
+function credit(weight: number, score: number, ceiling: number, label: string) {
+  return round(weight * conversion(label, score, ceiling) / 100);
 }
 
 export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
@@ -144,7 +153,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
             r.target.stage,
           )
         : groups.length === 4 ? primary.coverage : ability(label, baseScore, lines);
-    const earned = score == null ? 0 : credit(max, score, ceiling);
+    const earned = score == null ? 0 : credit(max, score, ceiling, label);
     groups.push({
       label,
       ceiling,
@@ -155,7 +164,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
       conversion:
         score == null
           ? 0
-          : round(ceiling === 100 ? score : performanceScore(score)),
+          : round(conversion(label, score, ceiling)),
       adjustment: round(earned - sum(normalized, "earned")),
       tip,
       ids,
@@ -215,7 +224,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
       /压测|同房间.{0,24}连接|回归测试|故障注入|验收|对照组|实测|测试集|逐题标注|A\s*\/\s*B/i.test(
         text,
       );
-    const live = /上线|投产|日活|日均|团队使用|真实用户|生产环境|落地至/.test(
+    const live = /上线(?!前|计划|准备|流程)|投产|日活|日均|团队使用|真实用户|生产环境|落地至/.test(
       text,
     );
     const action = rate("B1") === 1 || /负责|设计|实现|重构|开发/.test(text);
@@ -234,7 +243,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
           (independent ? 0.2 : 0) +
           (independent && (tested || live) ? 0.15 : 0),
       );
-    const comparison =
+    const comparison = e.points.some(p=>pointRole(p)==="正文" && comparisonEvidence(p).comparable) ||
       /(?:由|从).{0,18}\d.{0,10}(?:降至|提升至|提高至|缩短至|到)|对照组|故障注入|回归用例|基准测试|A\s*\/\s*B/i.test(
         text,
       );
@@ -412,7 +421,36 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     items.sort((a, b) => b.earned / b.max - a.earned / a.max);
   const jobs = ranked(work).slice(0, 3);
   const best = ranked(projects).slice(0, 2);
+  // Writing advice only. Compare each project on its own so a strong internship
+  // cannot hide the skills demonstrated by a project.
+  const projectFocus = projects.length > 2 ? directions.flatMap(({name}, index) => {
+    const target = directionTarget(r.target, index);
+    const candidates = projects.flatMap(p => {
+      if (p.entry == null || !p.earned) return [];
+      const abilities = assessAbilities({...f, entries:[f.entries[p.entry]], skills:""}, target)
+        .filter(a => a.level >= .75 && a.weight > 0);
+      return [{entry:p.entry, skills:abilities.map(a=>a.name), quality:p.earned}];
+    });
+    const picked: {entry:number; skills:string[]}[] = [];
+    const covered = new Set<string>();
+    while (picked.length < 2) {
+      const ranked = candidates.map(c=>({...c, extra:c.skills.filter(skill=>!covered.has(skill))}))
+        .filter(c=>c.extra.length && !picked.some(p=>p.entry===c.entry))
+        .sort((a,b)=>b.extra.length-a.extra.length || b.quality-a.quality);
+      const next = ranked[0];
+      if (!next) break;
+      picked.push({entry:next.entry, skills:next.extra});
+      next.extra.forEach(s=>covered.add(s));
+    }
+    return picked.length ? [{name,picked}] : [];
+  }) : [];
   const records = jobs.flatMap((j) => (j.work ? [j.work] : []));
+  // Only internship applicants without substantive work use a project-only portfolio.
+  const firstPlacement = r.target.stage.endsWith("实习") && !records.some(w=>w.merit > 0);
+  if (firstPlacement) {
+    weights[1] += weights[0];
+    weights[0] = 0;
+  }
   const pool = weights[0] + weights[1];
   const stageWeight = weights[0];
   // Transfer only toward demonstrated work. Freeze this split across all scenarios.
@@ -429,9 +467,13 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
   if (
     stageWeight &&
     strength &&
-    performanceScore(workLevel) > projectLevel * 100
+    conversion("实习与工作", workLevel, 150) > projectLevel * 100
   ) {
-    const room = Math.max(0, Math.round((pool * 2) / 3) - stageWeight);
+    // Keep the original split for one role. Two and three full deliveries unlock more room.
+    const second = Math.min(1, Math.max(0, strength - 1));
+    const third = Math.max(0, strength - 2);
+    const share = 2 / 3 + second / 12 + third / 20;
+    const room = Math.max(0, Math.round(pool * share) - stageWeight);
     const shift = Math.round(
       room * Math.min(1, strength / 2) * Math.min(1, (1 - projectLevel) * 4),
     );
@@ -439,7 +481,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     weights[1] -= shift;
   }
   const splitReason =
-    weights[0] === stageWeight
+    firstPlacement ? "未识别到实习或工作内容，按项目评估实践经历。" : weights[0] === stageWeight
       ? "按求职阶段和方向分配。"
       : "根据对口职责、验证和实际交付，工作权重从 " +
         stageWeight +
@@ -504,6 +546,11 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     row("学历", 1, degree ? (points + 25) / 45 : 0, degree || "未识别学历"),
     ...(performance ? [row("学业表现", 1, 1, performance[0])] : []),
   ];
+  const primaryRole = r.target.roles[0];
+  Object.assign(edu[1], educationTake(
+    education, degree, r.target.school === false ? "" : band?.[1] ?? "",
+    Object.hasOwn(profiles, primaryRole) ? primaryRole : "",
+  ));
   group(
     "教育背景",
     edu,
@@ -670,38 +717,29 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
         [patent, community].filter(Boolean).join("、"),
       ),
     );
-  // Count external adoption separately only when the same project has not
-  // already earned community credit. Traffic, benchmarks and stars are not users.
-  const adoptedProduct = projects.find((project) => {
-    if (
-      project.entry == null ||
-      contributions.some((c) => c.name === project.name)
-    )
-      return false;
-    const text = f.entries[project.entry].points.map(asserted).join("。");
-    return (
-      /独立开发|独立上线|独立完成|创办|自主开发/.test(text) &&
-      /(?:日活|月活|付费用户|活跃用户|服务企业客户)\s*(?:达到|超过|达|约|为)?\s*[1-9][\d,.]*|[1-9][\d,.]*万?\s*(?:名|位|家)\s*(?:付费用户|活跃用户|付费客户)/.test(
-        text,
-      )
-    );
+  // Stars and product usage are separate evidence, even for one repository.
+  const products = projects.flatMap(project => {
+    if(project.entry == null) return [];
+    const entry = f.entries[project.entry];
+    const text = entry.points.map(asserted).join("。");
+    const scope = projectScope(entry);
+    if(scope==="team" || /非独立|并非独立|非个人/.test(text) ||
+      (scope!=="solo" && !/独立开发|独立上线|独立完成|创办|自主开发/.test(text))) return [];
+    const measured = text.split(/[。；\n]/).filter(s=>!/预计|预期|目标|模拟|压测|计划|测试数据|尚未/.test(s)).join("。");
+    const usage = measured.match(/(?:日活|月活|DAU\b|MAU\b|付费用户|活跃用户|服务企业客户)\s*(?:达到|超过|达|约|为|[:：])?\s*[1-9][\d,.]*万?\+?|[1-9][\d,.]*万?\s*(?:名|位|家)\s*(?:付费用户|活跃用户|付费客户)/i);
+    if(!usage) return [];
+    const sustained = /(?:留存|复购|续费).{0,10}[1-9]\d*|持续运营.{0,5}[1-9]\d*个月/.test(measured);
+    return [{project, sustained, usage:usage[0]}];
   });
-  if (adoptedProduct) {
-    const evidence = f.entries[adoptedProduct.entry!].points
-      .map(asserted)
-      .join("。");
-    const sustained =
-      /(?:留存|复购|续费).{0,10}[1-9]\d*|持续运营.{0,5}[1-9]\d*个月/.test(
-        evidence,
-      );
+  const product = products.find(p=>p.sustained) ?? products[0];
+  if(product) {
+    const {project:adoptedProduct, sustained, usage} = product;
     extras.push(
       row(
         "独立产品",
         caps.独立产品,
         caps.独立产品 * (sustained ? 1 : 0.5),
-        sustained
-          ? "有使用和持续运营记录"
-          : "有使用数据，未见持续运营或留存记录",
+        usage + (sustained ? "，有持续运营记录" : "，体现了实际使用情况"),
         adoptedProduct.name,
       ),
     );
@@ -789,7 +827,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
   const scenarios = [-1, 0, 1, 2].map((index) => {
     const earned = planned.map((g) => {
       const target = g.plan?.stages[index]?.target;
-      return target == null ? g.earned : credit(g.weight, target, g.ceiling);
+      return target == null ? g.earned : credit(g.weight, target, g.ceiling, g.label);
     });
     const core =
       base.total == null
@@ -816,7 +854,9 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     ...base,
     dimensions: base.dimensions.map(({ label, ids }) => ({ label, ids })),
     splitReason,
+    projectFocus,
     groups: planned,
+    overview: overview(work.flatMap(l=>l.work ? [l.work] : []), projects, papers),
     // Score repeated evidence once, while still explaining every listed entry.
     entryReviews: f.entries.flatMap((e,entry)=>{
       const kind = r.kinds[entry];
@@ -831,8 +871,12 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
       const names = (min: number, max: number) => abilities.filter(a => a.level >= min && a.level < max).map(a => a.name);
       const requirements = i ? [] : r.abilities.filter(a=>a.sources.some(s=>s.startsWith("JD ")))
         .map(a=>({name:a.name, optional:!a.sources.includes("JD 要求"), applied:a.level>=.75, evidence:a.label}));
+      const required = requirements.filter(q=>!q.optional);
+      const jdMatch = required.length
+        ? { matched: required.filter(q=>q.applied).length, required: required.length }
+        : null;
       const affected = planned[4].plan?.skills || [];
-      const scores = [0, 0, .75, 1].map((level, stage) => {
+      const scores = [0, 0, .75, .75].map((level, stage) => {
         if (current == null) return null;
         if (!stage || !level) return Math.min(100, current);
         if (!i) return Math.min(100, planned[4].plan?.stages[stage-1]?.target ?? current);
@@ -842,7 +886,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
         return Math.min(100,Math.round(100*(sum(fit,"earned")+gain)/sum(fit,"max")));
       });
       return {name:name || "目标岗位", byJD, hasJD:requirements.length>0, available, scores,
-        strengths:names(.75,2), verified:names(1,2), applied:names(.75,1), missing:names(0,.75), requirements};
+        strengths:names(.75,2), verified:names(1,2), applied:names(.75,1), missing:names(0,.75), requirements, jdMatch};
     }),
     scenarios,
     strategy:
@@ -854,7 +898,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
             contributions
               .filter((c) => c.parts![1].earned > 0)
               .map((c) => c.name),
-            adoptedProduct?.name,
+            product?.project.name,
           ),
     extra,
     core,
