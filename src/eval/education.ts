@@ -65,3 +65,49 @@ export function educationRecord(text: string) {
       : -15,
   };
 }
+
+export function educationTake(
+  source: string,
+  degree: string,
+  band: string,
+  role: string,
+) {
+  const header = source.split(
+    /课程|主修课|辅修|获奖|竞赛|成绩|排名|绩点|GPA/i,
+  )[0];
+  const majorLabel = header.match(
+    /计算机(?:科学与技术|科学|技术)?|软件工程|人工智能|信息安全|数据科学(?:与大数据技术)?|电子信息(?:工程)?|网络工程|通信工程|自动化|数学与应用数学|统计学|汉语言文学|历史学|(?<![方算])法学|会计学|金融学|工商管理|市场营销|土木工程|机械工程|临床医学|英语专业/,
+  )?.[0];
+  const school =
+    band === "985"
+      ? /清华大学|北京大学/.test(header)
+        ? "院校背景顶尖"
+        : "院校背景很强"
+      : band === "211" || band === "双一流"
+        ? "院校背景有优势"
+        : "";
+  const opening = school || (/硕士|博士/.test(degree) ? "学历背景有优势" : "");
+  let fit = "";
+  if (!majorLabel) fit = "专业信息有限，暂时难判断是否对口";
+  else if (!role || role === "科研岗位") fit = "专业是否对口还要看具体岗位要求";
+  else {
+    const computing = /计算机|软件工程|网络工程|信息安全/.test(majorLabel);
+    const hardware = /电子信息|通信工程|自动化/.test(majorLabel);
+    const data = /人工智能|数据科学|数学|统计/.test(majorLabel);
+    const direct =
+      computing ||
+      (hardware && role === "嵌入式开发") ||
+      (data && /算法|数据|搜索|自然语言|视觉|大模型|Agent/.test(role));
+    fit = direct
+      ? "所学专业与" + role + "很对口"
+      : hardware || data
+        ? "所学专业与" + role + "有一定关联"
+        : "所学专业与" + role + "的直接关联较弱";
+  }
+  return {
+    majorLabel,
+    summary: opening
+      ? opening + (fit.endsWith("较弱") ? "，但" : "，") + fit
+      : fit,
+  };
+}
