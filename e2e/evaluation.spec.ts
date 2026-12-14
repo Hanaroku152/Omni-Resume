@@ -6,6 +6,8 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   const trigger = page.getByRole("button", { name: "简历评测" });
   await trigger.click();
   const dialog = page.locator(".oe-dialog");
+  await expect(dialog.locator(".oe-stages button")).toHaveCount(5);
+  await expect(dialog.locator(".oe-stages")).not.toContainText("首次实习");
   await expect(
     dialog.getByRole("button", { name: "经典", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -122,8 +124,8 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await expect(outline).toBeVisible();
   await expect(insight.locator(".nextStep")).toHaveCount(1);
   await expect(first.locator(".timeSummary")).toContainText("数月");
-  await expect.poll(()=>first.locator(".scores b").allTextContents()).not.toEqual(current);
-  await expect(first.locator(".splitScore")).not.toHaveText(initial!);
+  await expect.poll(()=>first.locator(".scores b").allTextContents()).toEqual(current);
+  await expect(first.locator(".splitScore")).toHaveText(initial!);
   await expect(scene.locator(".center b")).toHaveText(coverScore!);
   await slider.press("Home");
   await expect.poll(()=>first.locator(".scores b").allTextContents()).toEqual(current);
@@ -160,6 +162,8 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
     }
     if (axes[i] === "表达质量") {
       await expect(insight.locator(".nextStep")).toBeEmpty();
+      await expect(insight.locator(".quickTake")).toContainText("整体符合 STAR 原则");
+      await expect(insight.locator(".quickTake")).not.toContainText(/EchoFrame|拾页|缓存一致性|字节跳动/);
       await expect(insight.locator(".writingGrid dt")).toHaveCount(6);
       await expect(insight.locator(".writingQuote,.writingDraft")).toHaveCount(0);
       }
@@ -173,18 +177,26 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
       await expect(insight.locator(".visualVerdict").last()).toBeVisible();
       await expect(insight.locator("details,summary")).toHaveCount(0);
     }
-    if (axes[i] === "教育背景") await expect(insight).toContainText("985");
+    if (axes[i] === "教育背景") {
+      await expect(insight).toContainText("985");
+      await expect(insight.locator(".quickTake")).toContainText("院校背景很强");
+      await expect(insight).not.toContainText("字节跳动");
+    }
     if (axes[i] === "项目质量")
       await expect(insight.locator(".keyPhrase").first()).toBeVisible();
     if (axes[i] === "方向匹配度") {
+      await expect(insight.locator(".quickTake")).toContainText("主投职位仍有必备项待确认");
       await expect(insight).toContainText("Redis");
       await expect(insight.locator(".fitTitle strong")).toHaveText(["后端开发 ★","Agent 开发"]);
       await expect(insight.locator(".fitTitle b")).toHaveText(["83%","70%"]);
       await expect(insight.locator(".fitLine").first()).toContainText("可靠性有结果验证");
+      await expect(insight.locator(".jdCheck")).toContainText("必备项中 0 / 1 项有实践依据");
       await expect(insight.locator(".jdCheck")).toContainText("Java 或 Go（必备）待确认");
       await expect(insight.locator(".jdCheck")).toContainText("Redis（优先）有实践");
       await first.locator(".timeLabels button").last().click();
       await expect(insight.locator(".nextStep .fitLine")).toHaveCount(2);
+      await expect(insight.locator(".nextStep .fitTitle b")).toHaveText(["83%","70%"]);
+      await expect(insight.locator(".nextStep")).not.toContainText("验证已有实现");
       await expect(insight.locator(".scoreReason")).toBeHidden();
       await slider.press("Home");
       await expect(insight.locator(".scoreReason")).toBeVisible();
@@ -213,8 +225,7 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await first.mouse.up();
   await expect(slider).toHaveValue("3");
   await expect(first.locator(".timeSummary")).toContainText("数月");
-  const raised = first.locator('.gradeLine b[data-gain^="+"]').first();
-  await expect.poll(()=>raised.evaluate(el=>getComputedStyle(el,"::after").content)).toMatch(/\+\d+/);
+  await expect(first.locator('.gradeLine b[data-gain^="+"]')).toHaveCount(0);
   await expect
     .poll(() =>
       first.evaluate(
@@ -225,6 +236,26 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await first.locator(".scores button").last().click();
   await expect(insight.locator(".scoreReason")).toBeVisible();
   await first.setViewportSize({ width: 1800, height: 1200 });
+  const pane=first.locator(".marginNotes");
+  await expect(pane.locator(".proofTabs button")).toHaveCount(5);
+  const orderBy=first.getByLabel("排序",{exact:true});
+  await orderBy.selectOption({label:"按重要程度"});
+  await pane.locator(".proofTabs button").last().click();
+  await expect(pane.locator('.marginCard:visible:not([data-level="4"])')).toHaveCount(0);
+  await pane.locator(".proofTabs button").first().click();
+  await orderBy.selectOption({index:0});
+  await pane.locator(".marginCard").first().click();
+  await pane.getByRole("button",{name:"忽略",exact:true}).click();
+  await expect(pane.locator('[data-status="已忽略"]')).toHaveCount(1);
+  await pane.getByLabel("状态",{exact:true}).selectOption({label:"已忽略"});
+  await pane.getByText("撤销忽略").click();
+  await expect(pane.locator(".marginCard:visible")).toHaveCount(0);
+  await pane.getByLabel("状态",{exact:true}).selectOption({index:0});
+  await first.locator(".proofGrid").focus();
+  await first.keyboard.press("ArrowDown");
+  await expect(pane.locator(".marginCard.chosen b")).toContainText("02");
+  await first.keyboard.press("ArrowUp");
+  await expect(pane.locator(".marginCard.chosen b")).toContainText("01");
   const dims = first.getByLabel("维度", { exact: true });
   await dims.selectOption({ value: "成果说服力" });
   await expect(
@@ -306,6 +337,30 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await expect(page.getByText(/按当前版式试排/)).toBeVisible();
   await page.getByRole("button", { name: "定位原文", exact: true }).click();
   await first.close();
+  const preview = page.waitForEvent("popup");
+  await page.getByRole("button",{name:"查看报告",exact:true}).click();
+  const reopened = await preview;
+  await expect(reopened.locator("#manuscript")).toBeAttached();
+  await reopened.locator(".editOrigin").click();
+  await page.getByLabel("修改稿").fill("修改后的原文");
+  await page.getByText("确认应用",{exact:true}).click();
+  await expect(reopened.locator('.marginCard[data-status="原文已修改"]').first()).toBeAttached();
+  await page.keyboard.press("Control+z");
+  await expect(reopened.locator('.marginCard[data-status="原文已修改"]')).toHaveCount(0);
+  await reopened.close();
+  const marks = page.locator(".review-marks > button");
+  const desktop = page.viewportSize()!;
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(marks).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".zoom-control .zoom-value").first()).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(desktop);
+  await marks.click();
+  await expect(page.locator(".review-card")).toBeVisible();
+  await expect(page.locator(".paper-workspace [data-review-mark]").first()).toBeAttached();
+  await marks.click();
+  await expect(page.locator("[data-review-mark]")).toHaveCount(0);
   await trigger.click();
   const second = await open();
   await expect(second.locator(".marginCard").first()).toContainText("原文仍在");
@@ -358,6 +413,7 @@ test("image consent sends isolated inputs and verifies qualitative judgements", 
     prompts.push(route.request().postDataJSON().messages[0].content);
     const visual = Array.isArray(content);
     expect(JSON.parse(visual?content[0].text:content).roles[0]).toBe("Agent 开发");
+    if(!visual && JSON.parse(content).pointReview) return answerPoint(route, JSON.parse(content));
     kinds.push(
       visual ? "image" : JSON.parse(content).synthesis ? "summary" : "text",
     );
@@ -423,6 +479,7 @@ test("image consent sends isolated inputs and verifies qualitative judgements", 
 test("separate destinations, isolated JD, retry and reuse without secrets in exports", async ({
   page,
 }) => {
+  let segmentCalls=0;
   const calls: string[] = [];
   let fail = true;
   await page.route(/^https:\/\/(text|vision)\.invalid\//, async (route) => {
@@ -438,6 +495,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
         : json.jd
           ? "jd"
           : "text";
+    if(json.pointReview){segmentCalls++;return answerPoint(route,json);}
     calls.push(kind);
     expect(req.url()).toContain((image ? "vision" : "text") + ".invalid");
     expect(req.headers().authorization).toBe(
@@ -456,8 +514,14 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
         ? {
             headline: "你是有后端工程实践经验的实习候选人",
             strength: "测试岗位分析",
-            improvement: "补充验证方法",
+            strengthKey: "测试岗位分析",
+            improvement: "跨端同步已经写清了版本校验，但断网重连后的处理还不明确，招聘者难以判断结果是否可靠。",
+            improvementKey: "断网重连后的处理还不明确",
             impression: "测试第一印象",
+            findings:[{
+              dimension:"前后一致性",title:"对照两处描述",body:"核对两处描述是否对应同一任务。",
+              refs:[0,1].map(point=>({entry:0,point,quote:json.entries[0].points[point].slice(0,10)}))
+            }],
             dimensions: [
               {
                 kind: "工作实践",
@@ -534,9 +598,11 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   await d.getByText("完成", { exact: true }).click();
   await d.locator(".oe-main").click();
   await expect(d.getByText("仅重试未完成任务")).toBeVisible();
+  expect(segmentCalls).toBe(3);
   expect(calls).toHaveLength(8);
   await d.getByText("仅重试未完成任务").click();
   await expect(d.getByText(/已核对 16/)).toBeVisible();
+  expect(segmentCalls).toBe(3);
   expect(calls).toHaveLength(10);
   const [tab] = await Promise.all([
     page.waitForEvent("popup"),
@@ -547,6 +613,9 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
   await expect(tab.locator(".coverAdvice")).toHaveCount(0);
   await expect(tab.locator(".brief p").first()).toHaveText("测试岗位分析");
+  await expect(tab.locator(".brief p .keyPhrase")).toHaveText(["测试岗位分析","断网重连后的处理还不明确"]);
+  await expect(tab.locator(".marginCard",{hasText:"对照两处描述"}).locator(".refChip")).toHaveCount(2);
+  await expect(tab.locator('.pin[aria-label*="对照两处描述"]')).toHaveCount(2);
   await tab.locator(".scores button").first().click();
   await expect(tab.locator(".insight")).toContainText(
     "素材库跨端同步说明你能从用户看到的异常出发",
@@ -568,6 +637,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   const again = await enter();
   await again.locator(".oe-main").click();
   await expect(again.getByText(/已核对 16/)).toBeVisible();
+  expect(segmentCalls).toBe(3);
   expect(calls).toHaveLength(10);
 });
 
@@ -582,6 +652,7 @@ test("failed image review falls back to local layout, cancellation preserves the
       if (images === 1) await route.fulfill({ status: 429, body: "limit" });
       return;
     }
+    if(JSON.parse(content).pointReview)return answerPoint(route, JSON.parse(content));
     const reviews = JSON.parse(content).entries.map(
       (e: { points: string[] }, index: number) => ({
         index,
@@ -608,8 +679,28 @@ test("failed image review falls back to local layout, cancellation preserves the
   await d.getByText("仅重试未完成任务").click();
   await expect.poll(() => images).toBe(2);
   await expect(d.getByRole("progressbar")).toBeVisible();
+  await expect(d.locator(".oe-meter")).toHaveText("");
+  await expect.poll(() => d.evaluate(el => {
+    const center = (s:string) => {
+      const box = el.querySelector(s)!.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    return Math.abs(center(".oe-rail") - center("#oe-heading"));
+  })).toBeLessThan(1);
+  await d.getByText("后台运行").click();
+  await expect(d).toBeHidden();
+  const busyButton = page.locator(".review-trigger");
+  await expect(busyButton).toHaveAttribute("aria-busy", "true");
+  await expect(busyButton).toHaveCSS("background-color", "rgb(255, 245, 217)");
+  await expect(busyButton.locator("svg")).toHaveCSS("animation-name", "review-simmer");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(busyButton.locator("svg")).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.locator(".review-trigger").click();
+  await expect(d.getByRole("progressbar")).toBeVisible();
   await expect(d.locator("fieldset,.oe-foot,.oe-jobs")).toHaveCount(0);
   await d.getByText("停止请求").click();
+  await expect(busyButton).toHaveAttribute("aria-busy", "false");
   await expect(d.getByText("仅重试未完成任务")).toBeEnabled();
   const [tab] = await Promise.all([
     page.waitForEvent("popup"),
@@ -647,11 +738,20 @@ test("migrates old assistant keys to memory and clears them on reload", async ({
 
 test("full text analysis sends no screenshot and still synthesizes", async({page})=>{
   let summary=false,images=0;
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
   await page.route("https://analysis.invalid/**",async route=>{
     const value=route.request().postDataJSON().messages[1].content;
     if(typeof value!=="string"){images++;await route.abort();return;}
     const data=JSON.parse(value);
-    if(data.synthesis)summary=true;
+    if(data.pointReview){
+      const points:string[]=data.entries[0].points;
+      const point=points.findIndex(p=>p.includes("分页漏读"));
+      if(point<0)return answerPoint(route,data);
+      const findings=[{dimension:"语言表达",title:"压缩分页背景",body:"直接交代时间戳相同导致漏读。",refs:[{entry:0,point,quote:"分页漏读"}]}];
+      return route.fulfill({json:{choices:[{message:{content:JSON.stringify({checked:points.map((_,i)=>i),findings})}}]}});
+    }
+    if(data.synthesis){summary=true;expect(data.pointReviews[0][1]).toBe("压缩分页背景");await pending;}
     const reviews=data.entries.map((e:{points:string[]},index:number)=>({index,state:"pass",quote:e.points[0].slice(0,8),note:"原文"}));
     await route.fulfill({json:{choices:[{message:{content:JSON.stringify({reviews})}}]}});
   });
@@ -663,7 +763,63 @@ test("full text analysis sends no screenshot and still synthesizes", async({page
   await d.getByLabel("接口地址",{exact:true}).fill("https://analysis.invalid/v1");
   await d.getByText("完成",{exact:true}).click();
   await d.locator(".oe-main").click();
+  await d.getByText("后台运行").click();
+  const trigger = page.locator(".review-trigger");
+  await page.setViewportSize({width:1100,height:800});
+  await expect(trigger.locator("svg")).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-busy","true");
+  finish();
+  await expect(trigger.locator(".review-sparkles")).toHaveCount(1);
+  await expect(trigger).toHaveAttribute("title","查看报告");
+  await page.setViewportSize({width:1800,height:1200});
+  await trigger.click();
   await expect(d.getByText("报告已就绪")).toBeVisible();
   expect(images).toBe(0);
   expect(summary).toBe(true);
+  const [report]=await Promise.all([page.waitForEvent("popup"),d.locator(".oe-main").click()]);
+  await expect(report.locator(".marginCard",{hasText:"压缩分页背景"})).toHaveCount(1);
+  await expect(report.locator("body")).not.toContainText("独立产品 0 /");
+  await expect(report.locator("body")).toContainText("个人开源项目获得 100+ Stars");
 });
+
+test("段落批注合并、加粗预览、待填保护和试排应用",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Markdown",exact:true}).click();
+  await page.locator(".markdown-editor").fill("# 林同学\n电话：已隐藏 | 邮箱：demo@resume.test | 后端开发\n## 教育背景\n### 示例大学 | 软件工程 · 本科 | 2023.09 — 2027.06\n## 实习经历\n### 松林科技 | 后端实习生 | 2026.03 — 2026.07\n- **批量查询优化：** 对订单列表逐条查询的问题，合并商品与库存请求。相同请求集下，平均耗时从 100ms 降至 80ms，降低 50%。\n- **缓存更新：** 为解决商品详情页缓存更新不及时的问题，使用 **MySQL 变更日志** 捕获商品价格变化，由 **异步消费任务** 更新 Redis。对重复投递的消息按 **商品编号与版本号** 做幂等校验，**过期事件不再覆盖新价格**。在测试环境用 **同一商品连续调价** 的记录模拟消息重试与乱序到达，比较 **缓存与数据库中的最终价格**，**通过 24 组回归用例**。\n### 海湾软件 | 后端实习生 | 2026.06 — 2026.09\n- **文件预览：** 针对弱网下预览卡顿的问题，上传时生成缩略图。同一相册首屏图片传输量由 8.6 MB 降至 1.9 MB。\n- **导出任务：** 为异步导出增加失败重试，使用 Mysql 记录每个文件的处理状态。重复点击导出时复用已生成文件，任务失败率降低 63%。\n## 项目经历\n### 课程资料检索工具 | 个人项目\n- **检索与评测：** 整理 120 道课后题并逐题标注参考段落。对纯向量检索未能召回的算法名和课程缩写，引入 BM25 匹配并合并两路排名。在相同题集上，前五条结果命中参考段落的题数从 82 道增至 101 道。\n- **版本管理：** 在该项目中，为解决讲义更新后旧答案引用错位的问题，将引用绑定到文件版本和段落编号。在此过程中，上传新版时复用未变更页面的向量，并重建引用与页面之间的映射。在这一过程中，为避免不同课程之间的同名讲义被覆盖，按课程和学期隔离索引，使用 Mysql 维护文件版本和索引的对应关系，删除资料时保留历史问答中的引用快照，在本项目中，用户从旧答案中仍能打开当时采用的讲义原文，并直接跳转到对应段落查看上下文。");
+  await page.locator(".review-trigger").click();
+  const d=page.locator(".oe-dialog");
+  await d.getByLabel("评测设置").click();
+  await d.getByLabel("评测方式").selectOption("local");
+  await d.getByText("完成",{exact:true}).click();
+  const [tab]=await Promise.all([page.waitForEvent("popup"),d.locator(".oe-main").click()]);
+  const selected=tab.locator(".marginCard.chosen");
+  await tab.locator(".marginCard").filter({hasText:"加粗太多"}).click();
+  await expect(selected.locator(".proofDraft strong")).toHaveCount(2);
+  await tab.locator(".marginCard").filter({hasText:"降低 63%"}).first().click();
+  await expect(selected.locator(".proofFill")).toBeVisible();
+  await expect(selected.locator(".copyDraft")).toHaveCount(0);
+  await tab.locator(".leftProof").filter({hasText:"精简"}).first().click();
+  await expect(selected).toContainText("我建议改成");
+  await expect(tab.locator(".leftProof").filter({hasText:"精简"}).first()).toHaveAttribute("style",/top: [0-9]/);
+  await expect(selected.locator(".proofDraft")).toContainText("MySQL");
+  await tab.locator(".editOrigin").click();
+  const area=page.getByLabel("修改稿");
+  const draft=await area.inputValue();
+  expect(draft).toContain("**版本管理：**");
+  await area.fill(draft+"【待填写】");
+  await expect(page.getByText("确认应用",{exact:true})).toBeDisabled();
+  await area.fill(draft);
+  await expect(page.locator(".trialSample .ink").first()).toBeVisible();
+  await expect(page.getByText(/按当前版式试排/)).toContainText("行 →");
+  await page.getByText("确认应用",{exact:true}).click();
+  await expect(tab.locator(".proofProgress")).toContainText("已处理 1");
+  await page.keyboard.press("Control+z");
+  await expect(tab.locator(".proofProgress")).toContainText("已处理 0");
+});
+
+async function answerPoint(route:import("@playwright/test").Route,data:{entries:{points:string[]}[]}){
+  expect(data.entries).toHaveLength(1);
+  expect(data).not.toHaveProperty("jd");
+  const checked=data.entries[0].points.map((_,i)=>i);
+  await route.fulfill({json:{choices:[{message:{content:JSON.stringify({checked,findings:[]})}}]}});
+}
