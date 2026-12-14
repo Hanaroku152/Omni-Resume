@@ -29,6 +29,32 @@ const f: Facts = {
   dateErrors: 0,
   stable: true,
 };
+it("需求与个人动作独立判定，不假设项目来自团队交接", () => {
+  const fact = points("为方便复习时查找公式上一页的符号定义，点击引用可跳转原页。");
+  const r = evaluate(fact, {...target,stage:"日常实习"});
+  expect(r.checks.find(c=>c.id==="B2")).toMatchObject({state:"pass",quote:fact.entries[0].points[0]});
+  expect(r.checks.find(c=>c.id==="B1")?.note).not.toMatch(/接手|联调/);
+});
+it("只对同一指标的已知条件消除重复追问，保留具体的新问题", () => {
+  const review = (text:string, note:string) => {
+    const packet = prepare(points(text).entries,target);
+    return validateGroup(1,evidence(packet,[],f),[],[{index:0,state:"partial",note,quote:text}])[0].state;
+  };
+  const photo="同一相册冷启动加载首屏 24 张图，传输量由 8.6 MB 降至 1.9 MB。";
+  const search="抽取 120 道题并逐题标注。同一题集上，前 5 条结果命中数从 82 道增至 101 道。";
+  expect(review(photo,"把测试条件和这组数据放在一起")).toBe("na");
+  expect(review(search,"建议补充测试条件")).toBe("na");
+  expect(review(search,"未说明独立测试集上的表现")).toBe("partial");
+  expect(review("传输量由 8.6 MB 降至 1.9 MB。","建议补充测试条件")).toBe("partial");
+});
+it("功能行为和架构变化不要求对照实验，不能冒充性能实测",()=>{
+  const state=(p:string,id:string)=>evaluate(points(p),target).checks.find(c=>c.id===id)?.state;
+  expect(state("实现引用定位，点击引用后跳转至原页并高亮对应段落。","C1")).toBe("pass");
+  expect(state("实现异步同步，业务仅写 MySQL，通过 Canal 订阅 Binlog 更新 Redis，消除业务层双写。","C1")).toBe("pass");
+  expect(state("实现引用定位，点击引用后跳转至原页，显著提升检索速度。","C4")).toBe("partial");
+  expect(state("计划实现引用定位，尚未实现点击引用后跳转至原页。","C1")).not.toBe("pass");
+});
+
 const needs = parseJD("熟悉 Java 或 Go，具备 Redis 实践经验优先");
 const jd = { ...target, roles: [], needs };
 const points = (...p: string[]) => ({
@@ -485,4 +511,13 @@ it("背景出现技术动作不能给个人贡献和交付加分",()=>{
   const r=evaluate(facts,target);
   expect(r.checks.find(c=>c.id==="B1")?.state).toBe("fail");
   expect(r.checks.find(c=>c.id==="C1")?.quote).toBe("查看用户反馈");
+});
+
+it("单写和变更订阅可解释减少双写，不替同段其他性能结论背书",()=>{
+  const path="实现缓存更新，应用只写数据库，通过订阅变更日志更新缓存，减少应用层双写";
+  const check=(p:string)=>evaluate(points(p,"模拟断网重试后仅生成一份订单"),target).checks.find(c=>c.id==="C4");
+  expect(check(path+"，耗时从 50ms 降至 20ms。减少内存占用")?.note).toContain("减少内存占用");
+  expect(check(path)?.state).toBe("na");
+  expect(check(path+"，降低请求延迟")?.note).toContain("降低请求延迟");
+  expect(check("实现缓存更新，减少应用层双写")?.state).toBe("partial");
 });
