@@ -14,7 +14,7 @@ test("review is read-only and removed before printing", async ({ page }) => {
         : "ready");
   });
   const review = await open(page);
-  await expect(review.getByText("未发现明显排版问题")).toBeVisible();
+  await expect(review.getByText(/含示例信息或填写提示/)).toBeVisible();
   await expect(review.locator(".pdf-page")).toHaveAttribute("inert", "");
   await expect(review.locator(".row-name")).toHaveText("花绿青");
   await review.getByText("适应宽度").click();
@@ -25,7 +25,7 @@ test("review is read-only and removed before printing", async ({ page }) => {
         .evaluate((e) => e.scrollHeight > e.clientHeight),
     )
     .toBe(true);
-  await review.getByText("继续打印 / 保存 PDF").click();
+  await review.getByText("仍然导出 PDF").click();
   await expect(page.locator("body")).toHaveAttribute(
     "data-print-state",
     "ready",
@@ -76,4 +76,32 @@ test("mobile export closes back to the editor", async ({ page }) => {
   await expect(review.locator(".pdf-page")).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(page.locator(".editor-panel")).toBeVisible();
+});
+
+test("只换邮箱仍提示示例电话，替换后不再警告",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Markdown",exact:true}).click();
+  const editor=page.locator(".markdown-editor");
+  await editor.fill("# 测试稿\n电话：123 4567 8910 | 邮箱：me@site.cn");
+  await expect((await open(page)).getByText(/含示例信息或填写提示/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await editor.fill("# 测试稿\n电话：13812345678 | 邮箱：me@site.cn");
+  await expect((await open(page)).getByText("未发现明显排版问题")).toBeVisible();
+});
+
+test("完成简历后轻提示，继续输入即消失，导出前可直接评测",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Markdown",exact:true}).click();
+  const editor=page.locator(".markdown-editor");
+  const content=["# 测试稿","电话：13812345678 | 邮箱：me@site.cn","## 教育背景","软件工程本科","## 项目经历","- "+"搭建独立检索服务并验证不同条件下的检索效果。".repeat(6)].join("\n");
+  await editor.fill(content);
+  const invite=page.locator(".review-invite");
+  await expect(invite).toBeVisible({timeout:8000});
+  await expect(invite).toContainText("完成得差不多了？让我来评审一下你的简历吧~");
+  await expect(editor).toBeFocused();
+  await editor.fill(content+"已上线。");
+  await expect(invite).toBeHidden();
+  const dialog=await open(page);
+  await dialog.locator(".export-eval").click();
+  await expect(page.locator(".oe-dialog")).toBeVisible();
 });
