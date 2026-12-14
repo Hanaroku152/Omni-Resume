@@ -5,7 +5,11 @@
     --unit: 7px;
     --button: 10px;
     --sheet: 15px;
-    --muted-ink: #586b84;
+    --muted-ink: #56667c;
+    --hover: #2038580b;
+    --gold-ink: #88580a;
+    --field-fill: #f3f2ee;
+    --float-shadow: 0 2px 6px #1a304b08, 0 9px 30px #1a304b13;
     --subtle: #2038580c;
     --down: #20385817;
     --fine: #dce2e7;
@@ -16,28 +20,34 @@
     --popover-shadow:
       0 1px 3px #172b470a, 0 8px 18px #172b470e, 0 16px 42px #172b4713;
 
-    --panel: #fbfaf6;
-    --bar: #f6f5ef;
+    --panel: var(--omni-paper);
+    --bar: #f7f6f2;
     --surface: #fff;
-    --canvas: #edf0f3;
-    --group: #ebeff2;
-    --text: #1d304c;
-    --shadow: 0 0 0 0.5px var(--fine), 0 1px 3px #20385818;
+    --canvas: #f5f4f0;
+    --group: #f1f0ec;
+    --text: var(--omni-ink);
+    --shadow: 0 1px 3px #20385814;
     --motion-press: 110ms;
     --motion-color: 140ms;
     --motion-panel: 180ms;
     --ease-out: cubic-bezier(0.2, 0.75, 0.24, 1);
-    --brand-fill: #1d304c;
+    --brand-fill: var(--omni-ink);
     --brand-light: #243c5c;
     --brand-deep: #1d304c;
-    --brand-action: linear-gradient(180deg, var(--brand-light), var(--brand-fill) 55%, var(--brand-deep));
-    --brand-shadow: 0 1px 2px #182f4926, 0 3px 6px -3px #182f4933;
+    --brand-action: var(--brand-fill);
+    --brand-shadow: none;
     --brand-hover: #2b496e;
     --space-control: 6px;
     --space-panel: 12px;
   }
   .studio.is-dark {
     --brand-fill: #34567d;
+    --gold-ink: #ffda86;
+    --hover: #ffffff10;
+    --field-fill: #24344a;
+    --float-shadow: 0 4px 26px #0003;
+    --popover-shadow: 0 8px 32px #0005;
+    --shadow: 0 1px 4px #0002;
     --brand-hover: #426995;
     --brand-light: #385b84;
     --brand-deep: #2d496b;
@@ -47,7 +57,7 @@
     --fine: #fff2;
     --ring: #ffcf62;
     --accent-text: #ffda83;
-    --brand-shadow: 0 1px 2px #0004, 0 3px 6px -3px #0005;
+    --brand-shadow: none;
     --selected: #423a29;
     --selection-edge: #b99950;
 
