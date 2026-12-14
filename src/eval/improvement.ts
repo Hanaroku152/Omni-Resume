@@ -11,6 +11,7 @@ type Item = {
   entry?: number;
   work?: WorkRecord;
   advice?: string;
+  quote?: string;
 };
 type Dimension = { label: string; score: number | null; lines: Item[] };
 
@@ -75,6 +76,17 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
   if (d.label === "实习与工作") {
     const jobs = d.lines.flatMap((l) => (l.work ? [l.work] : []));
     const campus = stage.endsWith("实习") || stage === "应届校招";
+    const relevant = jobs.find(j=>j.relevant && j.owned && j.match >= 14);
+    if (relevant) {
+      if (relevant.live && relevant.measured) return;
+      const entry = f.entries[relevant.entry];
+      const topic = entry?.points.find(p=>/回归|重试|修复|测试|联调/.test(p))
+        ?.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
+      const title = [relevant.title, topic].filter(Boolean).join(" · ");
+      return timeline(undefined, plan(title, [relevant.measured
+        ? "已有可核对的结果。如果能查到发布记录，可追踪改动后同类问题是否复发。没有线上数据时，保留原有验证条件和结论即可。"
+        : "从这项工作中选一个你处理过的问题，找出修复前的复现步骤和修复后的验收记录。"]));
+    }
     const job = jobs.find((j) => !j.owned || !j.measured);
     const day =
       job &&
@@ -83,12 +95,6 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
           ? "核对已有验收记录，写清改动前后的比较条件和结果。没有记录时保留实际交付物。"
           : "将团队目标与你本人负责的决定、交付物和验收方式分开写，只写实际做过的部分。",
       ]);
-    if (
-      jobs.some(
-        (j) => j.relevant && j.match >= 14 && j.measured && j.owned && j.live,
-      )
-    )
-      return day && timeline(day);
     // Model one relevant delivery at an unspecified employer using the normal stage rules.
     const scenario: WorkRecord = {
       title: role,
@@ -140,9 +146,9 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
       )
       .slice(0, 3);
     if (!selected.length) return;
-    const names = selected.map((p) => p.name).join("、");
-    const estimate = (level: number) => {
-      const score = base((l) =>
+
+    const estimate = (level: number) =>
+      base((l) =>
         (l.parts || []).reduce(
           (s, p) =>
             s +
@@ -150,60 +156,61 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
           0,
         ),
       );
-      return score;
-    };
-    const path = timeline(
-      undefined,
-      plan(
-        role + "实践",
-        [
-          "围绕「" +
-            names +
-            "」完成一次项目实践，用可运行的示例展示输入、关键操作和交付结果。",
-        ],
-        estimate(0.75),
-      ),
-      plan(
-        "验证实际效果",
-        [
-          "将「" +
-            names +
-            "」用到真实场景，为每项保留基线、验收结果和失败案例，说明哪些变化来自你的工作。",
-        ],
-        estimate(1),
-      ),
-    );
+    const absent = selected.filter(p=>p.earned/p.max < 0.75);
+    const verify = plan("验证已有实现", selected.map(p=>{
+      const a = r.abilities.find(a=>a.name===p.name);
+      const entry = a?.entry == null ? undefined : f.entries[a.entry];
+      const topic = a?.quote?.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
+      const where = [entry?.title,topic].filter(Boolean).join(" · ");
+      const check = /回放/.test(a?.excerpt || "") ? "用同一时间段的写入记录核对回放结果，检查起止位置是否多播或漏播。"
+        : /同步/.test(a?.excerpt || "") ? "选一次中断重连，核对两端的数据能否恢复一致。"
+        : "用一个真实输入对照预期和实际结果，记录验证条件。";
+      return "「"+(where || p.name)+"」"+check;
+    }),estimate(1));
+    const path = absent.length ? timeline(undefined, plan(
+      "补充"+role+"实践",
+      ["优先在现有工作或项目中实践「"+absent.map(p=>p.name).join("、")+"」，说明具体输入、操作与结果。"],
+      estimate(0.75)
+    ), verify) : timeline(undefined,verify);
     return { ...path, skills: selected.map(p => p.name) };
   }
   if (d.label === "项目质量") {
-    const line = d.lines.find((l) => l.parts?.some(gap));
-    if (!line && !missing.length && d.lines.length) return;
+    if (d.lines.length) {
+      // Improve the existing work. Only credit the criteria the proposed check addresses.
+      const chosen = d.lines.find(l=>l.parts?.some(p=>gap(p) && ["测试验证","架构取舍"].includes(p.name)));
+      if (!chosen || chosen.entry == null || !chosen.parts) return;
+      const entry = f.entries[chosen.entry];
+      const measured = entry.points.find(p=>/P(?:95|99)|压测|题集|命中率|对照组/i.test(p));
+      const point = measured || entry.points[0] || "";
+      const topic = point.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
+      const task = /P(?:95|99)|压测/i.test(point)
+        ? "保持请求负载不变，对比改动前后的延迟分布，注明从哪里开始计时、到哪里结束。"
+        : /题集|命中率/.test(point)
+          ? "从没有命中的样例里选一类，检查问题出在召回还是排序。用同一批题复测，记录哪些题仍然失败。"
+          : "选一个容易失败的场景，保留复现步骤，比较修改前后的行为，说明为什么采用现在的方案。";
+      const checks = chosen.parts.filter(p=>p.name==="测试验证" || p.name==="架构取舍");
+      const total = chosen.parts.reduce((sum,p)=>sum+p.max,0);
+      const gain = checks.reduce((sum,p)=>sum+p.max-p.earned,0);
+      return timeline(undefined,plan([chosen.name,topic].filter(Boolean).join(" · "),[task],
+        base(l=>l===chosen && total ? l.max*gain/total : 0)));
+    }
+    const listed = f.entries.find((_,i)=>r.kinds[i]==="项目");
+    if (listed) return timeline(plan(listed.title, ["用一个具体功能说明它服务谁、你如何实现，以及怎样确认它能正常工作。"]));
+    if (!missing.length && r.abilities.some(a=>a.level>=0.75 && a.entry!=null && r.kinds[a.entry]==="工作实践")) return;
     const project = "完成一个" + role + "项目";
     const task =
       "围绕" +
       focus +
       "选择一个具体需求，独立交付可演示的版本。比较两种方案，用同一批案例记录效果和失败条件。";
-    const day =
-      line &&
-      plan(line.name, [
-        "用已有材料说明使用者、你负责的环节和已验证的结果。把尚未验证的设想移出成果描述。",
-      ]);
-    // 3 demand + 3 complexity + 4 trade-off + 3 ownership + 3 tests + 1 trial.
-    const best = d.lines[0];
-    const withProject = (value: number) => {
-      if (!best) return value;
-      const existing = (100 * best.earned) / best.max;
-      return 0.7 * Math.max(existing, value) + 0.3 * Math.min(existing, value);
-    };
     return timeline(
-      day,
-      plan(project, [task], withProject(85)),
+      undefined,
+      plan(project, [task], 85),
       plan(
         "让实际用户试用",
         [
           "跟踪真实使用情况，针对一类失败场景迭代并复测，保留用户反馈和前后对照。",
         ],
-        withProject(90),
+        90,
       ),
     );
   }
@@ -232,9 +239,11 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts) {
       .sort((a, b) => b.max - b.earned - (a.max - a.earned))
       .slice(0, 3);
     if (!gaps.length) return;
-    const steps = gaps.map(
+    // A concrete finding supersedes generic STAR advice on the same sentence.
+    const steps = gaps.filter(l=>l.name!=="STAR 叙事" || !l.quote ||
+      !gaps.some(other=>other!==l && other.entry===l.entry && other.quote===l.quote)).map(
       (l) =>
-        (l.entry == null ? "" : "「" + f.entries[l.entry].title + "」") +
+        (l.entry == null ? "" : "「" + [f.entries[l.entry].title,l.quote?.match(/^([^，。；：:]{2,18})[：:]/)?.[1]].filter(Boolean).join(" · ") + "」") +
         l.advice,
     );
     return timeline(

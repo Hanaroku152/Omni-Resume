@@ -1327,6 +1327,24 @@ li::marker {
 #overview .brief h2 {
   text-wrap: balance;
 }
+.candidateType {
+  display: inline-block;
+  white-space: nowrap;
+}
+.portraitLabel {
+  position: relative;
+  isolation: isolate;
+}
+.portraitLabel::before {
+  content: "";
+  position: absolute;
+  inset: auto .8em .04em;
+  height: .32em;
+  background: #f8d783;
+  transform: rotate(-2deg);
+  border-radius: 45% 10% 45% 12%;
+  z-index: -1;
+}
 @media (max-width: 760px) {
   #overview .coverMeta .quality[open] {
     width: 100%;

@@ -339,7 +339,7 @@ if (report.score) {
     const stages=d.plan?.stages || [];
     const actions=stages.slice(0,phase).filter(s=>s.steps.length);
     const immediate=["表达质量","视觉排版"].includes(d.label);
-    const action=immediate ? actions[0] : stages[phase-1];
+    const action=immediate ? actions[0] : (stages[phase-1]?.steps.length ? stages[phase-1] : series[phase][index]>d.score ? actions.at(-1) : undefined);
     const showPlan=phase && (isFit || action?.steps.length || series[phase][index]>d.score);
     current.hidden=!!showPlan && d.label!=="视觉排版";
     if(!showPlan) return;
@@ -349,10 +349,7 @@ if (report.score) {
     if(isFit) directionPanel(next,phase);
     if(action?.steps.length){
       if(action.title && !immediate) add(next,"b",action.title);
-      if(d.label==="表达质量"){
-        const focus=d.lines.filter(l=>l.max>l.earned).sort((a,b)=>b.max-b.earned-(a.max-a.earned)).slice(0,2);
-        for(const l of focus) add(next,"p",l.advice);
-      } else for(const text of action.steps) add(next,"p",text);
+      for(const text of action.steps) add(next,"p",text);
     } else if(isFit && phase===1){
       add(next,"p","当天可以梳理已有实践。仅调整措辞不会改变岗位匹配度。");
     }

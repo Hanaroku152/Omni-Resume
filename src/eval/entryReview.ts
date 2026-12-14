@@ -1,6 +1,6 @@
 import type { Entry } from "./engine";
 import type { WorkRecord } from "./experience";
-import { pointRole } from "./structure";
+import { pointRole, unsupportedDivision } from "./structure";
 
 export function entryReview(
   e: Entry,
@@ -22,6 +22,7 @@ export function entryReview(
   const usable = (s?: string) =>
     s &&
     s.length <= 98 &&
+    (job || !unsupportedDivision(s, [e])) &&
     !/建议|补充|可以先|改写|教程复刻|照搬|(?:其他|其余|所有|全部).{0,8}(?:缺少|缺乏|都没|均未)/.test(
       s,
     )
@@ -43,6 +44,12 @@ export function entryReview(
         "与目标岗位的核心职责关联有限。" +
         (job.owned ? "个人分工比较清楚。" : "")
       );
+    const regression = points.find(p=>/回归用例/.test(p));
+    const issue = points.find(p=>/漏读|重复提交|写冲突/.test(p) && /改用|改为/.test(p));
+    if (regression && issue) {
+      const label = issue.match(/^([^：:。；，]{2,18})[：:]/)?.[1];
+      if (label) return "「"+label+"」这段写清了问题成因和修复方法。联调时还考虑了异常场景，体现了你对接口可靠性的关注。";
+    }
     if (/复现|排查|定位/.test(text) && /回归|故障注入/.test(text))
       return (
         focus + "体现了处理异常的能力。从复现故障到回归验证，修复效果有据可查。"

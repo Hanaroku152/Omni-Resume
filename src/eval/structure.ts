@@ -60,3 +60,22 @@ export function contradictsBaseline(comment: string, source: string) {
     )
   );
 }
+
+type ProjectSource = { heading?: string; title?: string; points: string[] };
+
+export function projectScope(e: ProjectSource) {
+  const heading = [e.title, e.heading].join(" ");
+  const text = heading + " " + e.points.map(asserted).join(" ");
+  if (/团队项目|团队开发|小组项目|合作项目|团队合作|团队协作|共同开发|合作开发|多人协作|与.{1,10}(?:同学|同伴|成员)合作|团队分工|[2-9二两三四五六七八九]人(?:团队|小组)/.test(text)) return "team";
+  if (/非个人|并非独立|非独立/.test(text)) return "unknown";
+  if (/个人(?:开源|项目|作品|开发|独立)|独立(?:开发|完成|项目)|solo project|personal project/i.test(heading)
+    || /独立(?:开发|完成)(?:了)?(?:整个|该|本)(?:系统|项目|应用)/.test(text)) return "solo";
+  return "unknown";
+}
+
+export function unsupportedDivision(text: string, entries: ProjectSource[]) {
+  const division = /分工|与同伴|团队职责|个人与团队|团队与个人|和队友/.test(text);
+  const vague = /(?:个人边界|职责边界|个人贡献|个人职责|个人负责的部分).{0,8}(?:待|不明|不清|模糊|需|难)|(?:缺少|未说明|未交代|核实|明确).{0,5}(?:个人边界|职责边界|个人职责)/.test(text);
+  if (!division && !vague) return false;
+  return entries.some(e => projectScope(e) === "solo" || (division && projectScope(e) === "unknown"));
+}

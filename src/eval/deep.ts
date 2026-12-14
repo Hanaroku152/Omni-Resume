@@ -1,4 +1,4 @@
-import { contradictsBaseline } from "./structure";
+import { contradictsBaseline, unsupportedDivision } from "./structure";
 import { placeholder, isAssessment } from "./tone";
 import { uniqueSpan } from "./anchors";
 import { type Packet } from "./judge";
@@ -157,6 +157,7 @@ export function validateGroup(
           .map((ref) => sources[ref.source ?? index]?.[ref.point ?? -1])
           .join(" ");
         return (
+          (sourceEntry.kind === "项目" && unsupportedDivision(c.note, [sourceEntry])) ||
           contradictsBaseline(c.note, text) ||
           (sourceEntry.kind === "开源贡献" &&
             sourceEntry.heading &&

@@ -77,7 +77,9 @@ describe("requested examples", () => {
       expect(source).not.toContain("CityHub");
       expect(source).toContain("123 4567 8910");
       expect(readResume(doc).template).toBe(template);
-      expect(source).toContain("明日抖动");
+      expect(source).toContain("字节跳动");
+      expect(source).toContain("DickDoc");
+      expect(source).not.toContain("填写熟悉");
       expect(source).toContain("hello@example.com");
       const start = doc.lines.findIndex(
         (l) => l.kind === "section" && l.text === "技能及优势",

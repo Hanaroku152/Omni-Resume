@@ -82,3 +82,16 @@ it("只接受原句精简和断句，不接受夸大职责、篡改数字或虚�
 it("忽略历史回复里的面试题",()=>{
   expect(readNarrative({...data,interviews:[{entry:1}]},packet)).toEqual(data);
 });
+
+it("项目短评不凭空假设协作，明确的团队项目仍可评估分工",()=>{
+  const input = (heading:string)=>({...packet,entries:[{...packet.entries[0], kind:"项目" as const,heading}]});
+  const reading = {
+    kind:"项目", headline:"项目结果可核，个人边界待交代",
+    assessment:"使用队列异步处理耗时任务，耗时下降30%，但尚未说明你与同伴的分工。",
+    evidenceIds:["0.0"],
+  };
+  for(const heading of ["工具箱 | 个人开源","工具箱 | 后端开发"]) {
+    expect(readDimensions([reading],input(heading))).toEqual([]);
+  }
+  expect(readDimensions([reading],input("工具箱 | 团队项目"))).toHaveLength(1);
+});

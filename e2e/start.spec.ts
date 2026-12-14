@@ -49,9 +49,12 @@ test("opens the A4 demo as a separate document", async ({ page }) => {
   await expect(paper).toHaveCSS("height", "1123px");
   await expect(paper).toContainText("项目经历");
   await expect(paper).toContainText("素材库跨端同步");
+  await expect(paper).toContainText("DickDoc");
+  await expect(paper).toContainText("测试与排障");
   const name = page.getByLabel("简历名称");
   await name.fill("原稿");
   await name.blur();
+  await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.getByRole("button", { name: "打开示例副本" }).click();
   await expect(name).toHaveValue(/后端与 Agent 开发/);
   await expect.poll(() => page.evaluate(() =>

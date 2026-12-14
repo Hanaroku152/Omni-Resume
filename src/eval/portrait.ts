@@ -2,6 +2,10 @@ import type { Evaluation, Facts } from "./engine";
 import { asserted } from "./claims";
 import { roleFamily } from "./competitionPolicy";
 
+import { educationRecord } from "./education";
+import { paperSignals } from "./research";
+import { pointRole } from "./structure";
+
 const focus: Record<string, string> = {
   首次实习:
     "从课程或个人项目判断能否独立完成并验证一个功能，不把缺少实习当短板",
@@ -27,65 +31,132 @@ export function reviewFocus(stage: string, role: string) {
     .join("。");
 }
 
-// A portrait describes the work shown, never personality or hiring prospects.
-export function portrait(r: Evaluation, f: Facts) {
-  const practice = r.abilities.filter(
-    (a) => a.level >= 0.75 && a.entry != null && f.entries[a.entry],
-  );
-  const hits = (...names: string[]) =>
-    practice.filter((a) => names.includes(a.name));
-  const tasks = f.entries.map((e) => e.points.map(asserted).join("。"));
-  const direct = tasks
-    .map((text, i) => ({ text, i }))
-    .filter(({ text }) =>
-      /主导|独立|负责|实现|开发|设计|搭建|构建|维护|验证|复现/.test(text),
+// Compare evidence for the cover only. No portrait contributes to the score.
+type Evidence = {
+  jobs: import("./experience").WorkRecord[];
+  projects: { entry?: number; earned: number; max: number }[];
+  awards: string[];
+};
+
+export function portrait(r: Evaluation, f: Facts, evidence: Evidence) {
+  const { jobs, projects, awards } = evidence;
+  const candidates: { label: string; strength: number; entries: number[] }[] =
+    [];
+  const offer = (label: string, strength: number, entries: number[] = []) =>
+    candidates.push({
+      label,
+      strength,
+      entries: [...new Set(entries)].slice(0, 3),
+    });
+
+  const work = jobs.filter((j) => j.owned && j.merit > 0);
+  const proven = work.filter((j) => j.measured || j.live);
+  if (work.length) {
+    const weight = proven.length > 1 ? 94 : proven.length ? 84 : 57;
+    offer(
+      "实践派",
+      weight,
+      (proven.length ? proven : work).map((j) => j.entry),
     );
-  const research = direct.find(
-    ({ text }) =>
-      /实验|消融|复现|基线/.test(text) && /模型|论文|算法|假设/.test(text),
+  }
+
+  const { degree, source } = educationRecord(f.education || "");
+  const graduate = /博士|硕士/.test(degree);
+  const academic =
+    /(?:专业|年级|成绩|排名)\s*(?:前|第)?\s*(?:10|[1-9])\s*%|国家奖学金/.test(
+      source,
+    );
+  if (graduate || academic)
+    offer("学院派", /博士/.test(degree) ? 80 : graduate && academic ? 76 : 65);
+
+  const competitions = awards.filter(
+    (a) => !/奖学金/.test(a) && /赛|竞赛|ACM|ICPC|CCPC|OI\b/i.test(a),
   );
-  const independent = direct.find(
-    ({ text, i }) =>
-      r.kinds[i] === "项目" &&
-      /独立开发|独立设计|个人开发|独立完成/.test(text) &&
-      /发布|上线|维护|迭代/.test(text),
-  );
-  const product = direct.find(
-    ({ text }) =>
-      /用户反馈|用户调研|用户访谈|用户行为/.test(text) &&
-      /迭代|改进|优化|转化率|留存率/.test(text),
-  );
-  const delivery = direct.find(({ text }) =>
-    /上线|交付|投产|部署|验收|落地/.test(text),
-  );
-  const agent = hits("任务编排", "工具调用", "上下文管理", "模型接入");
-  const service = hits("服务开发", "数据存储", "并发处理");
-  const systems = hits("并发处理", "可靠性", "推理优化", "数据管道");
-  const distinct = (ids: number[]) => [...new Set(ids)].slice(0, 3);
-  const make = (label: string, ids: number[]) => ({
-    label,
-    entries: distinct(ids),
+  const major = competitions.some((a) => /国际|世界|全国|国家级|ICPC/i.test(a));
+  if (competitions.length) {
+    offer("竞赛派", major ? (competitions.length > 1 ? 92 : 81) : 56);
+  }
+
+  const seen = new Set<string>();
+  const actions: number[] = [];
+  const open: number[] = [];
+  const research: number[] = [];
+  const product: number[] = [];
+  const fields = new Map<string, number[]>();
+  const domains = {
+    服务: /服务端|后端|接口|数据库|MySQL|Redis|WebSocket/i,
+    智能体: /工具调用|智能体|Agent 编排|提示词|上下文管理/i,
+    界面: /前端|组件库|浏览器渲染|React|Vue/i,
+    算法: /模型训练|损失函数|模型微调|特征工程|召回排序/,
+    嵌入式: /嵌入式|单片机|传感器|固件/,
+  };
+  f.entries.forEach((entry, i) => {
+    const text = entry.points
+      .filter((p) => pointRole(p) === "正文")
+      .map(asserted)
+      .join("。");
+    const action = r.checks.some(
+      (c) => c.entry === i && c.id === "B1" && c.state === "pass",
+    );
+    const key = text.replace(/\s/g, "");
+    if (!action || !key || seen.has(key)) return;
+    seen.add(key);
+    actions.push(i);
+    for (const [field, pattern] of Object.entries(domains)) {
+      if (pattern.test(text))
+        fields.set(field, [...(fields.get(field) || []), i]);
+    }
+    const kind = r.kinds[i];
+    if (kind === "科研论文" || /消融实验|对照实验|复现实验/.test(text)) {
+      const { parts } = paperSignals(entry, false);
+      if (parts[1][2] >= 20 && (parts[0][2] >= 18 || parts[3][2] >= 15))
+        research.push(i);
+    }
+    const community =
+      kind === "开源贡献" ||
+      /开源|github\.com/i.test(entry.heading || entry.title);
+    if (
+      community &&
+      /修复|实现|设计|重构|新增|优化|维护|适配|兼容|改进/.test(text) &&
+      /持续维护|长期维护|维护者|合入主干|已合并|被采纳|\bmerged\b/i.test(
+        text,
+      ) &&
+      !/未被采纳|未合并|未合入|未被合并|not merged|仅修改文档|错别字/i.test(
+        text,
+      )
+    )
+      open.push(i);
+    if (
+      /用户反馈|用户访谈|用户行为|真实用户|活跃用户/.test(text) &&
+      /迭代|改进|优化|转化率|留存率/.test(text)
+    )
+      product.push(i);
   });
-  const ids = (items: typeof practice) => items.map((a) => a.entry!);
-  if (
-    research &&
-    ["algorithm", "research"].includes(roleFamily(r.target.roles[0] || ""))
-  )
-    return make("研究探索型", [research.i]);
-  if (agent.length && service.length)
-    return make("跨域融合型", [service[0].entry!, agent[0].entry!]);
-  if (independent) return make("独立创造型", [independent.i]);
-  if (product) return make("产品驱动型", [product.i]);
-  if (systems.length >= 2) return make("系统构建型", ids(systems));
-  if (research) return make("研究探索型", [research.i]);
-  if (delivery) return make("工程实战型", [delivery.i]);
-  const repeated = practice.find(
-    (a) => direct.filter(({ text }) => text.includes(a.name)).length >= 2,
+  const built = projects.filter(
+    (p) => p.entry != null && actions.includes(p.entry),
   );
-  if (repeated)
-    return make(
-      "技术深耕型",
-      direct.filter(({ text }) => text.includes(repeated.name)).map((d) => d.i),
-    );
-  return null;
+  const strong = built.filter((p) => p.max && p.earned / p.max >= 0.8);
+  const projectIds = built.map((p) => p.entry!);
+  if (built.length) offer("实干派", strong.length ? 74 : 52, projectIds);
+  if (research.length) offer("科研派", research.length > 1 ? 97 : 88, research);
+  if (open.length) offer("开源派", open.length > 1 ? 96 : 82, open);
+  if (product.length) offer("产品派", product.length > 1 ? 95 : 86, product);
+  const repeated = [...fields.values()].sort((a, b) => b.length - a.length)[0];
+  if (repeated?.length >= 2)
+    offer("深耕派", repeated.length >= 3 ? 89 : 70, repeated);
+  const combined = actions.filter(
+    (i) => [...fields.values()].filter((ids) => ids.includes(i)).length >= 2,
+  );
+  if (combined.length)
+    offer("跨界派", combined.length >= 2 ? 83 : 71, combined);
+  if (
+    proven.length &&
+    strong.length &&
+    (graduate || academic || research.length || open.length || major)
+  )
+    offer("全能派", 100, [proven[0].entry, strong[0].entry!]);
+  if (fields.size >= 2 && actions.length >= 2) offer("探索派", 54, actions);
+  if (f.entries.some((e) => e.points.some((p) => p.trim()))) offer("成长派", 1);
+  const best = candidates.sort((a, b) => b.strength - a.strength)[0];
+  return best ? { label: best.label, entries: best.entries } : null;
 }

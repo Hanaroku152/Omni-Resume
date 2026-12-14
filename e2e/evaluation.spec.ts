@@ -49,7 +49,9 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
   await expect(badge.locator("div").first()).toBeVisible();
   await badge.locator("summary").press("Escape");
   await expect(badge.locator("div").first()).not.toBeVisible();
-  await expect(first.locator(".brief h2")).toContainText("候选人");
+  await expect(first.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
+  await expect(first.locator(".brief .portraitLabel")).toHaveCount(1);
+  await expect(first.locator(".brief p").first()).toContainText("8.6 MB 降至 1.9 MB");
   await expect(first.locator(".coverAdvice")).toHaveCount(0);
   await expect(first.locator("#appendix,footer,.runSummary")).toHaveCount(0);
   await expect(first.locator("#interview, nav a[href='#interview']")).toHaveCount(0);
@@ -542,7 +544,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   ]);
   await expect(tab.locator(".standing")).toHaveText(/^预估(前|第|低于)/);
   await expect(tab.locator(".brief")).not.toContainText("非真实排名");
-  await expect(tab.locator(".brief h2")).toContainText("候选人");
+  await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
   await expect(tab.locator(".coverAdvice")).toHaveCount(0);
   await expect(tab.locator(".brief p").first()).toHaveText("测试岗位分析");
   await tab.locator(".scores button").first().click();

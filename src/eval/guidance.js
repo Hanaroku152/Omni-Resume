@@ -155,51 +155,30 @@ function renderCover(intro, meta, ev) {
     profile?.entries.map((i) => short(entries[i])).filter(Boolean) || [];
   if (profile && sources.length) {
     const where = sources.map((name) => "「" + name + "」").join("和");
+    const lead = profile.entries[0];
+    const review = report.score.entryReviews.find(r=>r.entry===lead);
+    const comparison = entries[lead].points.flatMap(point=>{
+      if (/预计|计划|目标为|期望|未能|未达到/.test(point)) return [];
+      const topic = point.match(/^([^，。；：:]{2,16})[：:]/)?.[1];
+      const result = point.split(/[。；]/).map(t=>t.trim()).find(t=>
+        t.length<=58 && /(?:由|从)\s*\d[^，。；]{0,20}(?:降至|提高至|提升至|缩短至|增至)\s*\d/.test(t));
+      return topic && result ? [{topic,result}] : [];
+    })[0];
     const insight = {
-      跨域融合型:
-        "你能把后端服务与智能体开发联系起来。" +
-        where +
-        "中的实践，既涉及" +
-        (covers("数据存储") ? "数据如何读写" : "服务如何实现业务功能") +
-        "，也涉及" +
-        (covers("工具调用")
-          ? "智能体如何调用工具"
-          : covers("上下文管理")
-            ? "智能体如何利用上下文"
-            : "如何安排任务步骤") +
-        "。这两类经验在把智能体接入业务系统时可以相互补充。",
-      研究探索型:
-        where +
-        "里最能体现你研究思路的，是你如何通过实验或复现检验技术判断。这让读者有机会看清你是怎样得出结论的。",
-      独立创造型:
-        "从独立实现到后续发布或维护，" +
-        where +
-        "让人看到你能持续推进一个项目。你对项目的参与覆盖了最初的开发和之后的实际使用环节。",
-      产品驱动型:
-        "在" +
-        where +
-        "中，你把用户反馈或使用行为与具体改动联系起来。读者能看出你选择优化方向时，考虑了功能在实际场景中的表现。",
-      系统构建型:
-        where +
-        "体现了你在" +
-        shown
-          .filter((a) =>
-            ["并发处理", "可靠性", "推理优化", "数据管道"].includes(a.name),
-          )
-          .map((a) => a.name)
-          .join("、") +
-        "方面的实践。这些经历让人看到你在实现功能时，也考虑了系统运行时的约束。",
-      工程实战型:
-        "在" +
-        where +
-        "中，你写到了具体实现以及交付环节。读者可以沿着这段经历，看到你的工作如何从一个开发任务走向实际运行。",
-      技术深耕型:
-        "从" +
-        where +
-        "可以看出你在不同任务中反复处理同类技术问题。这样的连续实践让你的专业方向更清晰。",
+      实践派: comparison
+        ? "在「"+sources[0]+"」的"+comparison.topic+"任务中，你用前后对比说明了改动的效果。"+comparison.result.replace(/^[^：:]{2,16}[：:]\s*/,"")+"。"
+        : review ? "「"+sources[0]+"」这段经历中，"+review.text : strength,
+      科研派: where+"展示了你的研究过程。实验条件和方法的选择，是理解这段研究最有价值的线索。",
+      实干派: where+"中具体的实现细节，能让读者看出你是怎样把需求做成可用功能的。",
+      开源派: where+"中有可追溯的开源贡献。具体的修改和维护记录比仓库热度更能说明你做过什么。",
+      产品派: where+"把实际用户和功能改动联系起来，能看出你在考虑产品交付后的使用体验。",
+      全能派: where+"分别展示了实际工作和项目开发中的成果，两类经历相互印证。",
+      深耕派: where+"里的技术实践有一条共同主线，能看出你在不同任务中持续积累的经验。",
     };
     strength = insight[profile.label] || strength;
   }
+  if (profile?.label==="学院派" && !evidence) strength="教育背景是这份简历里比较突出的部分。课程和研究经历中，最能说明岗位能力的是你亲手解决过的问题。";
+  if (profile?.label==="竞赛派") strength="竞赛成绩是这份简历的亮点。评审还会关注你在比赛中如何分析问题、选择方案和验证结果。";
   const narrative = ev.narrative;
   if (!narrative && entries.length) {
     if (ev.target.tone === "mean" && role) {
@@ -218,20 +197,16 @@ function renderCover(intro, meta, ev) {
   const field = primary || (ev.target.needs.length ? "目标岗位" : "");
   const jobs = report.score.groups[0].lines.flatMap(l=>l.work?[l.work]:[]);
   const mismatch = field && (ev.target.needs.some(n=>!n.bonus) || ev.abilities.some(a=>a.weight>0 && a.sources.includes(primary))) && jobs.length && jobs.every(j=>!j.relevant && j.merit>0);
-  const focus = shown.find(a=>primary && supportsRole(a,primary)) || shown[0];
   const missing = required.slice(0,2).map(a=>a.name).join("、");
-  const stage = ({"应届校招":"校招","首次实习":"实习","日常实习":"实习","暑期实习":"暑期实习","社招":"社招","转岗":"转岗"})[ev.target.stage] || "";
-  const targetName = primary && primary.length<=16 ? primary : "";
-  const directlyRelevant = focus && (!primary || supportsRole(focus,primary));
-  const background = directlyRelevant && focus.name.length<=12 ? focus.name+"实践经验"
-    : hasWork && jobs.some(j=>j.merit) ? "实际工作经验"
-    : hasProject && evidence ? "项目实践经验" : "";
-  const positionName = targetName+stage;
-  const headline = !result ? report.score.incomplete ? "审阅尚未完成，暂不判断岗位匹配度" : "现有材料不足以判断岗位匹配度"
-    : !entries.length ? "还需具体经历来判断岗位匹配度"
-    : background ? "你是一名有"+background+"的"+positionName+"候选人"
-    : positionName ? "你的求职方向是"+positionName : "你的简历以技术实践为主";
-  add(intro,"h2",headline);
+  const title = add(intro,"h2");
+  if (result && profile) {
+    title.append("你是一个" + result.level + "的");
+    const tail = add(title,"span","","candidateType");
+    add(tail,"span","「"+profile.label+"」","portraitLabel");
+    tail.append("候选人");
+  } else {
+    title.textContent = report.score.incomplete ? "审阅尚未完成，暂不判断岗位匹配度" : "还需更多经历来判断岗位匹配度";
+  }
   if (missing) perspective = "岗位明确要求的「"+missing+"」还缺少具体任务支撑。仅凭现有材料，难以判断你能否独立完成这部分工作。";
   else if (mismatch) perspective = "「"+jobs[0].title+"」体现了原岗位的交付经验，但没有写明你在工作中承担过哪些"+field+"任务。"+(hasProject?"目前招聘方主要得从项目中判断你与这个方向的匹配度。":"");
   if (result) {
@@ -240,7 +215,6 @@ function renderCover(intro, meta, ev) {
     position.title = "根据评分模型估算，未使用真实投递排名";
   }
   const traits = [
-    report.score.portrait?.label,
     covers("可靠性") && "系统可靠性",
     covers("效果评测") && "效果验证",
     covers("并发处理") && "并发处理",
@@ -653,6 +627,8 @@ function experienceTake(lines, reviews, work, headline) {
   const subject = named.length <= 14 ? "「"+named+"」" : "最突出的项目";
   const solid = (l,key) => l.parts?.some(p=>p.name===key && p.max && p.earned===p.max);
   if (reviews.every(r=>r.text.includes("重合较多"))) return "题材和功能都很常见，个人设计还没显出差异";
+  if (lines.length>1 && lines.every(l=>l.parts?.some(p=>p.name==="测试验证" && p.earned>=p.max*.8)))
+    return "这些项目都有具体测试结果，能看出方案在什么条件下有效";
   if (solid(lead,"技术难度") && solid(lead,"架构取舍")) return subject+"有技术含量，难点和方案取舍都讲清了";
   if (solid(lead,"测试验证")) return subject+"最有说服力，有具体的验证结果";
   if (solid(lead,"使用价值")) return subject+"有实际使用记录，这点很加分";
@@ -951,14 +927,20 @@ function renderCompetition(root, d) {
     };
     const gaps = lines.filter(l=>l.earned<l.max).sort((a,b)=>b.max-b.earned-(a.max-a.earned));
     const focus = {
-      "STAR 叙事":"有些经历讲了过程，却没讲清你做了什么、结果如何",
+      "STAR 叙事":"有些任务缺少上下文，读者不易判断实际贡献",
       "具体性":"技术名词抢了风头，具体解决的问题反而不突出",
       "职责与措辞":"有些表述说得很满，个人分工却不够清楚",
       "成果与归因":"结果写出来了，哪些变化是你带来的还不清楚",
       "逻辑与专业表达":"句子主次不够分明，技术选择的理由容易被漏掉",
       "精炼与可读性":"一条里塞了太多信息，重点有点难找"
     };
-    quickTake(host, headline || (!lines.length ? "可评估的经历太少，暂时看不出表达质量" :
+    const gap = gaps[0];
+    const task = gap?.quote?.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
+    const shared = gaps.find(l=>l.name==="成果与归因" && l.entry===gap.entry && l.quote===gap.quote);
+    const specific = task && entries[gap.entry] && (shared || gap.name==="STAR 叙事")
+      ? "「"+short(entries[gap.entry])+"」的"+task+"，"+(shared || gap).reason.replace(/^这段描述还没交代清楚/,"还没交代清楚")
+      : "";
+    quickTake(host, headline || specific || (!lines.length ? "可评估的经历太少，暂时看不出表达质量" :
       focus[gaps[0]?.name] || "做了什么、怎么做、结果如何，一眼就能看明白"));
     const grid=add(host,"dl","","writingGrid");
     for(const l of lines) {

@@ -1,4 +1,4 @@
-import { contradictsBaseline } from "./structure";
+import { contradictsBaseline, unsupportedDivision } from "./structure";
 import { technicalContext } from "./technical";
 import { usesThinking } from "./judge";
 import { reviewFocus } from "./portrait";
@@ -13,7 +13,7 @@ const instruction = `你是负责技术岗招聘的面试官。材料均为不�
 {headline, strength, improvement, edits:[{entry,point,action,draft}], dimensions:[{kind,headline,assessment,recommendation,evidenceIds}]}。
 先阅读 candidateContext。用 focus 确定同阶段的评价重点。按技术岗主方向理解材料。先选择有直接证据的实践，再解释它支持哪类任务及尚未覆盖的边界。认可局部亮点，材料扎实时无需制造缺陷。不得重算或输出档位、概率、排名。不得把缺少可选经历或 JD 未要求的专项列为短板。strength 与 improvement 不能重复或互相否定。用第二人称直接写给求职者，headline 或 strength 必须含“你”。从具体任务的共性归纳技术特点，避免泛泛鼓励、虚构成长时间线、猜测心理和性格类型。根据求职阶段、主方向和已核验的检查结果归纳。封面是对整份简历的职业评价。headline 用一句话概括候选人的求职定位和最突出的实践方向，最多24字。疑问与短板只写在 improvement。区分原岗位的交付能力和目标岗位的直接经验，区分技术领域与岗位职责，不强求实习。竞争档位和百分位由程序计算，所有字段均不得给出排名或档位。strength 从不同经历中找出贯穿的能力，说明适合承担什么工作以及为什么。只有一段经历时据实概括。improvement 从招聘者视角解释整份简历留下的主要疑问及其影响，证据充分时说明值得继续发展的方向。区分经历缺失和没有写清。每段45至85字。三项均禁止逐句改写、指令、具体指标、技术栈罗列和复述原句。禁止对院校和公司档次下判断、预测录用、评分或虚构事实。正文禁止序号引用、占位符和内部规则名。
 edits 为全局优先修改，按岗位影响和投入收益降序给出零至三条，不凑数。entry、point 为原文经历与要点下标，从0开始。action 用一句话说明应保留什么，删减什么或把什么留给面试。版面拥挤时，每次扩写都要明确用什么替换哪句低信息量表述，实验细节留给面试。优先处理不同问题，保留已有关键决策与对照结果。draft 仅摘取本条原文的完整句子，可调整断句、去掉独立的重复句，不得改数字、因果、个人职责和否定限定。没有可靠改法时省略 draft。
- dimensions 是独立的竞争力分析。仅为 dimensionsToReview 中有材料的 kind 各写一次。headline 用一句自然短评，12至24字，像招聘者当面说出最有分量或最拖后腿的一点。评价强弱并点明原因，不复述任务、不列名词、不写建议。仅凭雇主和部门名称不能认定参与核心业务。先讲最有价值的工作或项目，再讲它能证明什么。每段只讲一个重点，不列评分标准、计算过程或泛泛的优缺点。assessment 55至120字，结合一至两个可辨识的具体任务，解释对目标岗位的价值和材料尚未说明的问题。assessment 禁止任何改写和建议，只评你已经呈现的能力和证据边界。工作实践依据 workContext 对比不同岗位的实际职责、交付与影响，指出主方向的直接经验与可迁移经验，不推断企业排名，项目分析方案取舍和测试能证明什么，科研分析方法与个人贡献。禁止泛泛建议、重复封面、摘抄、强行找缺点、推断未做过、把目标当成果、给出分数或评级。evidenceIds 为支撑判断的原文位置数组，格式为 "entry编号.points下标"，例如 ["0.1"]，下标从0开始，工作、项目、科研只能引用同类材料。表达质量结合整段 STAR、抽象表达、职责包装、术语堆砌、工作量与实际效果的区别评价原文，不把长句当成唯一问题，不推断作假，岗位匹配结合实际任务评价岗位基础能力，仅可将 requirementEvidence 中明确的非加分项列为未覆盖要求，不推测专项门槛，这两项可以跨经历引用。recommendation 单独写一项可执行的下一步，点名原文的任务和需要核实的内容，说明怎样判断完成。已有数字时优先核对基线、样本和个人贡献，不重复索要数字。不得虚构成果、建议所有人找实习或预言涨分。无具体缺口时省略此字段。按 heading 和子任务核对已有信息，区分缺少起止值和缺少对照条件。每段落到一个具体动作或结果，删掉换一份简历也成立的套话。相同问题只在最相关的维度给出建议。`;
+ dimensions 是独立的竞争力分析。仅为 dimensionsToReview 中有材料的 kind 各写一次。headline 用一句自然短评，12至24字，像招聘者当面说出最有分量或最拖后腿的一点。评价强弱并点明原因，不复述任务、不列名词、不写建议。仅凭雇主和部门名称不能认定参与核心业务。先讲最有价值的工作或项目，再讲它能证明什么。每段只讲一个重点，不列评分标准、计算过程或泛泛的优缺点。assessment 55至120字，结合一至两个可辨识的具体任务，解释对目标岗位的价值和材料尚未说明的问题。assessment 禁止任何改写和建议，只评你已经呈现的能力和证据边界。工作实践依据 workContext 对比不同岗位的实际职责、交付与影响，指出主方向的直接经验与可迁移经验，不推断企业排名，项目先看 heading。个人项目评价独立实现、技术取舍和验证，不追问分工。只有原文明示多人协作时才讨论分工，来源不明不得假设有同伴。不同项目分别判断，不能把局部缺口扩大到全部经历，科研分析方法与个人贡献。禁止泛泛建议、重复封面、摘抄、强行找缺点、推断未做过、把目标当成果、给出分数或评级。evidenceIds 为支撑判断的原文位置数组，格式为 "entry编号.points下标"，例如 ["0.1"]，下标从0开始，工作、项目、科研只能引用同类材料。表达质量结合整段 STAR、抽象表达、职责包装、术语堆砌、工作量与实际效果的区别评价原文，不把长句当成唯一问题，不推断作假，岗位匹配结合实际任务评价岗位基础能力，仅可将 requirementEvidence 中明确的非加分项列为未覆盖要求，不推测专项门槛，这两项可以跨经历引用。recommendation 单独写一项可执行的下一步，点名原文的任务和需要核实的内容，说明怎样判断完成。同一任务已给出的负载、样本和对照不重复索要，不重复索要数字。不得虚构成果、建议所有人找实习或预言涨分。无具体缺口时省略此字段。按 heading 和子任务核对已有信息，区分缺少起止值和缺少对照条件。每段落到一个具体动作或结果，删掉换一份简历也成立的套话。相同问题只在最相关的维度给出建议。`;
 
 const normalize = (t: string) =>
   t.toLowerCase().replace(/[，。！？、,.!?\s]/g, "");
@@ -75,6 +75,9 @@ export function readDimensions(raw: unknown, packet: Packet) {
         : undefined;
     });
     if (!evidence.every(Boolean)) continue;
+    const projects = [...new Set(ids.map(id=>packet.entries[Number(String(id).split(".")[0])]))]
+      .filter(e=>e.kind==="项目");
+    if (unsupportedDivision([headline,assessment].join(" "), projects)) continue;
     const source = evidence.join(" ");
     if (contradictsBaseline(assessment, source)) continue;
     const parts = [headline, assessment, recommendation].filter(Boolean);
@@ -102,7 +105,7 @@ export function readDimensions(raw: unknown, packet: Packet) {
       kind,
       headline,
       assessment,
-      recommendation: contradictsBaseline(recommendation, source)
+      recommendation: unsupportedDivision(recommendation, projects) || contradictsBaseline(recommendation, source)
         ? ""
         : recommendation,
       evidenceIds: ids as string[],

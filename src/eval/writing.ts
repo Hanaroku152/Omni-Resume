@@ -1,4 +1,4 @@
-import { taskGroups } from "./structure";
+import { taskGroups, projectScope } from "./structure";
 import { longPoint, type Evaluation, type Facts } from "./engine";
 import { hasOutcome } from "./claims";
 
@@ -52,11 +52,12 @@ export function writing(r: Evaluation, f: Facts) {
     const weak = (id: string) =>
       checks.find((c) => c.id === id && ["partial", "fail"].includes(c.state));
     const narrative = ["工作实践", "项目"].includes(r.kinds[entry]);
+    const scope = r.kinds[entry] === "项目" ? projectScope(e) : undefined;
     const stories = tasks.map(({ context: background, lines }) => {
       const text = lines.join("。");
       const context =
         !!background ||
-        /针对|面对|为了|为解决|需求|背景|场景|痛点|弱网|断网|中断|瓶颈|问题|冲突|故障|修复|用户反馈|因.{1,16}导致|challenge|problem/i.test(
+        /漏读|过期|跳错页|超时|为避免|为方便|针对|面对|为了|为解决|需求|背景|场景|痛点|弱网|断网|中断|瓶颈|问题|冲突|故障|修复|用户反馈|因.{1,16}导致|challenge|problem/i.test(
           text,
         );
       const task =
@@ -64,7 +65,7 @@ export function writing(r: Evaluation, f: Facts) {
           text,
         );
       const action =
-        /设计|分析|实现|搭建|开发|修复|调整|改为|调研|走访|访谈|撰写|策划|培训|组织|制作|运营|编写|测试|验证|复现|提取|抽取|提炼|重传|重试|记录|追踪|索引|生成|解析|切分|聚合|重构|标注|训练|部署|拆分|对比|制定|优化|改进|实施|上线|跟进|built|developed|designed/i.test(
+        /改用|校验|写入|订阅|广播|解耦|绑定|比对|设计|分析|实现|搭建|开发|修复|调整|改为|调研|走访|访谈|撰写|策划|培训|组织|制作|运营|编写|测试|验证|复现|提取|抽取|提炼|重传|重试|记录|追踪|索引|生成|解析|切分|聚合|重构|标注|训练|部署|拆分|对比|制定|优化|改进|实施|上线|跟进|built|developed|designed/i.test(
           text,
         );
       const outcome =
@@ -74,7 +75,7 @@ export function writing(r: Evaluation, f: Facts) {
         );
       const missing = [
         !context && "背景",
-        !task && "个人任务",
+        !task && scope !== "solo" && !(action && (scope === "unknown" || /改用|改为|排查|校验|联调/.test(text))) && "个人任务",
         !action && "具体行动",
         !outcome && "结果",
       ].filter(Boolean);
@@ -192,7 +193,11 @@ export function writing(r: Evaluation, f: Facts) {
         max,
         earned,
         reason: worst.reason || good,
-        advice,
+        advice: name === "STAR 叙事" && worst.reason
+          ? worst.reason.replace("这段描述还没交代清楚","结合这项任务，交代清楚")
+          : name === "成果与归因" && /最终一致|缓存一致/.test(worst.quote || "")
+            ? "如果测过同步延迟或更新失败后的恢复过程，写明测试结果。否则只写已经实现的同步方式。"
+            : advice,
         entry: worst.entry,
         quote: worst.reason ? worst.quote : undefined,
       },

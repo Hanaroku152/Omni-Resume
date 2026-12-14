@@ -19,28 +19,31 @@ export function standing(total: number | null) {
     Math.round(1000000 * (z === 0 ? 0.5 : z > 0 ? 1 - tail : tail)) / 10000;
   // Compare before display rounding, so e.g. 92 points never qualifies for top 1%.
   const top = (1000000 - Math.round(percentile * 10000)) / 10000;
+  // Use the published score after bonuses and caps, independent of the estimated rank.
   const level =
-    top <= 0.5
+    total >= 100
       ? "极具竞争力"
-      : top <= 1
-        ? "具备顶尖竞争力"
-        : top <= 3
-          ? "竞争力卓越"
-          : top <= 10
-            ? "竞争力突出"
-            : percentile >= 75
-              ? "竞争力较强"
-              : percentile >= 50
+      : total >= 90
+        ? "竞争力卓越"
+        : total >= 85
+          ? "竞争力突出"
+          : total >= 80
+            ? "竞争力较强"
+            : total >= 75
+              ? "颇具竞争力"
+              : total >= 65
                 ? "具备一定竞争力"
-                : percentile >= 25
-                  ? "竞争优势尚不明显"
-                  : percentile >= 5
-                    ? "竞争力偏弱"
-                    : "基础竞争力不足";
+                : total >= 55
+                  ? "尚有提升空间"
+                  : "仍需积累";
   const position =
     percentile >= 75
       ? "约前 " +
-        (top < 0.1 ? Number(top.toPrecision(1)) : top < 3.5 ? Math.round(top * 10) / 10 : Math.round(top)) +
+        (top < 0.1
+          ? Number(top.toPrecision(1))
+          : top < 3.5
+            ? Math.round(top * 10) / 10
+            : Math.round(top)) +
         "%"
       : percentile < 1
         ? "低于第 1 百分位"

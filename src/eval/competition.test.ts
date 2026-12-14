@@ -261,20 +261,19 @@ it("定位只读取最终分，缺分不估算，不能输出前零", () => {
   expect(result.standing).toEqual(standing(result.total));
 });
 
-it("九档竞争力按未取整的百分位定性", () => {
+it("八档竞争力按最终分数划分，独立于预估排名", () => {
   for (const [score, level] of [
-    [0, "基础竞争力不足"],
-    [46, "竞争力偏弱"],
-    [57, "竞争优势尚不明显"],
+    [0, "仍需积累"],
+    [55, "尚有提升空间"],
     [65, "具备一定竞争力"],
-    [74, "竞争力较强"],
-    [81, "竞争力突出"],
-    [88, "竞争力卓越"],
-    [93, "具备顶尖竞争力"],
-    [96, "极具竞争力"],
+    [75, "颇具竞争力"],
+    [80, "竞争力较强"],
+    [85, "竞争力突出"],
+    [90, "竞争力卓越"],
+    [100, "极具竞争力"],
   ] as const) {
     expect(standing(score)?.level).toBe(level);
-    expect(standing(score - 1)?.level).not.toBe(level);
+    expect(standing(score - 0.1)?.level).not.toBe(level);
   }
   expect(standing(81)?.position).toBe("约前 9%");
 });
@@ -291,7 +290,7 @@ it("画像只认实际任务，附加分不进入主维度", () => {
     ],
     awards: "全国一等奖",
   });
-  expect(sample.portrait).toEqual({ label: "跨域融合型", entries: [0, 1] });
+  expect(sample.portrait).toEqual({ label: "实践派", entries: [0] });
   expect(sample.extra?.earned).toBe(1);
   expect(sample.groups.map((g) => g.label)).not.toContain("附加分");
   expect(sample.standing).toEqual(standing(sample.total));
@@ -299,7 +298,7 @@ it("画像只认实际任务，附加分不进入主维度", () => {
     run({
       entries: [{ ...work, points: ["计划实现工具调用，准备开发服务端接口"] }],
     }).portrait,
-  ).toBeNull();
+  ).toEqual({label:"成长派",entries:[]});
 });
 
 it("单项150分按递减曲线折算，不影响附加分", () => {
@@ -713,4 +712,51 @@ it("逐段短评优先采用有依据的方案判断，避免笼统否定",()=>{
   expect(entryReview(work,undefined,"其余改动缺少验证。",design)).toBe(design);
   expect(entryReview(work,undefined,"你负责开发接口。",design)).toBe(design);
   expect(entryReview(work,undefined,"你独立实现版本校验。",design)).toContain("独立");
+});
+
+it("对口实习和已有个人项目优先复用，按具体任务验证",()=>{
+  const job={...work, heading:"某公司 | 后端开发实习生",points:[
+    "增量同步：负责素材库的增量同步接口，修复分页漏读问题。与客户端联调，补充断网重连等 24 组回归用例。"
+  ]};
+  const project={...work,id:"p",group:"项目",title:"直播间",heading:"直播间 | 个人开源",points:[
+    "弹幕广播：基于 Redis 实现消息回放，单机同房间一万个连接，P95 延迟为 69 ms。",
+    "文件上传：实现分片上传，中断后只重传缺失分片。"
+  ]};
+  const report=run({entries:[job,project]}, {needs:[]});
+  const [jobs,projects,,,fit]=report.groups;
+  expect(JSON.stringify([jobs.plan,projects.plan,fit.plan])).not.toMatch(/争取一段|完成一个后端|完成一次项目实践/);
+  expect(projects.plan?.stages[1].title).toContain("直播间");
+  expect(projects.lines[0].parts?.find(p=>p.name==="独立完成度")?.earned).toBe(3);
+  expect(run({entries:[project]}).groups[5].lines[0].reason).not.toContain("个人任务");
+  const weak=run({entries:[{...project,points:["技术栈：Redis、Go"]}]});
+  expect(weak.groups[1].lines).toHaveLength(0);
+  expect(JSON.stringify(weak.groups[1].plan)).not.toContain("完成一个后端开发项目");
+});
+it("提取和标注是可识别的动作，不能因此跳过需求判断",()=>{
+  const entry={...work,group:"项目",title:"学习助手",points:["为避免插页后引用错页，将引用绑定到段落 ID。","逐题标注参考答案，按章节切分讲义。"]};
+  expect(run({entries:[entry]}).groups[1].lines[0].parts?.find(p=>p.name==="实际需求")?.earned).toBe(3);
+});
+
+it("画像以实际经历为准，不以岗位头衔、计划和仓库链接认定成果",()=>{
+  const project = (point:string,title="项目")=>({...work,group:"项目",title,points:[point]});
+  const label = (entries:Facts["entries"],change:Partial<Facts>={})=>run({entries,...change}).portrait?.label;
+  const basic=project("实现课程资料管理功能");
+  expect(label([basic])).toBe("实干派");
+  expect(label([basic],{education:"软件工程 硕士在读"})).toBe("学院派");
+  expect(label([basic],{education:"本科，计划攻读硕士"})).toBe("实干派");
+  expect(label([basic],{awards:"全国大学生数学建模竞赛一等奖"})).toBe("竞赛派");
+  expect(label([basic],{awards:"校级奖学金"})).toBe("实干派");
+  expect(label([{...work,points:["产品背景：企业办公工具"]}])).not.toBe("实践派");
+  expect(label([project("实现文件上传","个人开源 | github.com/demo/a")])).not.toBe("开源派");
+  expect(label([project("修复解析错误，PR #23 已合并","社区贡献")])).toBe("开源派");
+  expect(label([project("负责收集用户反馈，优化页面并迭代发布")])).toBe("产品派");
+  expect(label([{...work,group:"科研论文",title:"第一作者 已发表",points:["负责设计模型消融实验，比较测试集准确率"]}])).toBe("科研派");
+  const api=project("设计并实现评论接口");
+  expect(label([api,api])).not.toBe("深耕派");
+  expect(label([api,project("实现用户管理接口")])).toBe("深耕派");
+  expect(label([api,project("实现前端组件")])).toBe("探索派");
+  expect(label([project("实现后端服务与智能体工具调用")])).toBe("跨界派");
+  const strong=project("独立设计核心接口，为解决请求冲突，改用 Redis 实现幂等重试，通过压测并上线，延迟由 90ms 降至 25ms。");
+  expect(label([strong,work],{education:"计算机专业 硕士"})).toBe("全能派");
+  expect(run({entries:[work]},{tone:"mean"}).portrait).toEqual(run({entries:[work]}).portrait);
 });

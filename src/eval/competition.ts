@@ -1,5 +1,5 @@
 import { entryReview } from "./entryReview";
-import { pointRole } from "./structure";
+import { pointRole, projectScope } from "./structure";
 import { assessWork, workScore, type WorkRecord } from "./experience";
 import { abilityScale, performanceScore } from "./abilityScale";
 import { portrait } from "./portrait";
@@ -200,7 +200,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     const agency = rate("B1", "M6"),
       method = rate("B3", "B4", "M1"),
       result = rate("C1", "C2", "C3", "C4", "M2");
-    const lead = /独立|主导|牵头|负责人|个人开源/.test(e.title + text);
+    const solo = kind === "项目" && projectScope(e) === "solo";
+    const lead = solo || /主导|牵头|负责人|独立(?:设计|开发|完成)/.test(text);
     const trade = /改为|取舍|替代|对比|权衡|回退|改用|瓶颈|避免|相比|根因/.test(
       text,
     );
@@ -217,11 +218,11 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     const live = /上线|投产|日活|日均|团队使用|真实用户|生产环境|落地至/.test(
       text,
     );
-    const action = /负责|设计|实现|重构|开发/.test(text);
+    const action = rate("B1") === 1 || /负责|设计|实现|重构|开发/.test(text);
     const decision = /取舍|权衡|替代|放弃|改为|对比|相比|改用/.test(text);
     const context = rate("B2") === 1;
     const owned = lead || (action && decision && context);
-    const responsibility = agency * (owned ? 1 : action ? 0.8 : 0.5);
+    const responsibility = solo && rate("B1") === 1 ? 1 : agency * (owned ? 1 : action ? 0.8 : 0.5);
     const independent =
       action && (trade || /定位|复现|修复|迭代|回归/.test(text));
     const complexity =
@@ -297,7 +298,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
           "独立完成度",
           3,
           3 * responsibility,
-          lead ? "明确说明责任范围" : "区分自己的工作和团队工作",
+          solo && action ? "个人项目有具体实现记录" : owned ? "明确说明责任范围" : "看具体做法和方案选择",
           sample("B1"),
         ),
         row(
@@ -861,6 +862,6 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false) {
     raw,
     total,
     standing: standing(total),
-    portrait: total == null ? null : portrait(r, f),
+    portrait: total == null ? null : portrait(r, f, { jobs: records, projects: best, awards }),
   };
 }
