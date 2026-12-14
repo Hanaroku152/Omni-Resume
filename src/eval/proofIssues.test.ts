@@ -154,3 +154,23 @@ it("groups placeholder fields without losing their individual anchors", () => {
     check(["用 Redis 缓存用户信息"]).some((n) => n.rule === "skillEvidence"),
   ).toBe(false);
 });
+it("rejects personal project division advice and demands for extra projects", () => {
+  const packet = {
+    entries: [{ kind: "项目", heading: "个人项目", points: ["实现消息广播"] }],
+  } as unknown as Packet;
+  for (const body of ["再做一个后端项目", "明确团队分工"]) {
+    expect(
+      verifiedFindings(
+        [
+          {
+            title: "修改",
+            body,
+            dimension: "内容价值",
+            refs: [{ entry: 0, point: 0, quote: "消息广播" }],
+          },
+        ],
+        packet,
+      ),
+    ).toEqual([]);
+  }
+});
