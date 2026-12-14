@@ -44,3 +44,13 @@ it("retains the report on punctuation edits but flags metrics and layout changes
   expect(reviewStamp(other)).not.toEqual(stamp);
 });
 
+it("hides individual marks as soon as the source changes", () => {
+  const doc = draft();
+  const session = {
+    notes: [{ lineId: "6" }],
+    originals: new Map([["6", doc.lines[5].text]]),
+  } as Session;
+  expect(liveNotes(session, doc)).toHaveLength(1);
+  doc.lines[5].text += "更新";
+  expect(liveNotes(session, doc)).toHaveLength(0);
+});
