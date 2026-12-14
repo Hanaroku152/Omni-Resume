@@ -108,3 +108,49 @@ it("does not turn a missing verb match into a responsibility warning", () => {
   );
 });
 
+it("groups placeholder fields without losing their individual anchors", () => {
+  const texts = [
+    "123 4567 8910 | hello@example.com",
+    "202x.09 - 202x.06",
+    "2026.0x - 2026.0x",
+    "2026.08 - 2026.09",
+    "精通 Redis",
+  ];
+  const sheets = [
+    {
+      image: "",
+      width: 600,
+      height: 800,
+      regions: texts.map((text, i) => ({
+        text,
+        id: String(i),
+        kind: "text",
+        page: 0,
+        x: 0,
+        y: i / 6,
+        w: 1,
+        h: 0.1,
+      })),
+    },
+  ];
+  const check = (points: string[]) =>
+    annotate(
+      sheets,
+      { checks: [], abilities: [] } as unknown as Evaluation,
+      [],
+      [{ location: "全文", message: "示例", placeholderLines: 3 }],
+      [job("甲", "", points)],
+      [],
+      undefined,
+      texts[4],
+    );
+  expect(
+    check([])
+      .filter((n) => n.rule === "A2")
+      .map((n) => n.targets?.length),
+  ).toEqual([2, 4]);
+  expect(check([]).some((n) => n.rule === "skillEvidence")).toBe(true);
+  expect(
+    check(["用 Redis 缓存用户信息"]).some((n) => n.rule === "skillEvidence"),
+  ).toBe(false);
+});
