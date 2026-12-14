@@ -47,8 +47,8 @@
     background: var(--panel);
     color: var(--text);
     border-radius: 18px;
-    border: 1px solid var(--fine);
-    box-shadow: var(--popover-shadow);
+    border: 0;
+    box-shadow: var(--float-shadow);
   }
   .studio .modal-heading {
     align-items: center;
@@ -111,8 +111,8 @@
       textarea
     ) {
     color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--fine);
+    background: var(--field-fill);
+    border: 0;
     border-radius: var(--unit);
     font-variant-numeric: tabular-nums;
     min-width: 0;
