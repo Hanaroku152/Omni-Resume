@@ -66,8 +66,15 @@ describe("experience blocks and export checks", () => {
       }
     }
   });
-  it("does not warn on the authorized example, checks empty text and off-page images", () => {
+  it("flags example contacts independently and checks empty text and off-page images", () => {
     const doc = initialResume();
+    const contact = doc.lines.find(l=>l.text.includes("123 4567 8910"))!;
+    expect(checkContent(doc,1)[0]).toMatchObject({lineId:contact.id,placeholderLines:1});
+    contact.text = "电话：12345678910 | 邮箱：me@site.cn";
+    expect(checkContent(doc,1)[0].lineId).toBe(contact.id);
+    contact.text = "电话：13812345678 | 邮箱：hello@example.com";
+    expect(checkContent(doc,1)[0].lineId).toBe(contact.id);
+    contact.text = "电话：13812345678 | 邮箱：me@site.cn";
     expect(checkContent(doc, 1)).toEqual([]);
     const incomplete = insertModule(
       doc,
