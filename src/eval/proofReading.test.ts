@@ -54,3 +54,13 @@ it("combines feedback and preserves emphasis, qualifiers and figures in every vo
   }
   expect(new Set(versions.map((x) => x[0].title)).size).toBe(3);
 });
+it("keeps incomplete facts out of ready-to-apply drafts", () => {
+  const [n] = run([note("C2", "需要对照", "降低 63%"), typo]);
+  expect(n.edit?.draft).toBeUndefined();
+  expect(incompleteDraft(n.fill!)).toBe(true);
+  expect(n.fill).toContain("只在压测中耗时降低 63%");
+  expect(
+    run([long], "**示例：**在本项目中，保留[记录](https://example.org)")[0]
+      .edit,
+  ).toBeUndefined();
+});
