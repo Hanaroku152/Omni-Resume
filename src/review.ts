@@ -1,6 +1,7 @@
 import { inspectType } from "./eval/typography";
 import guidance from "./eval/guidance.js?raw";
 import journal from "./eval/journal.css?raw";
+import brand from "./design/brand.css?raw";
 import paperStyle from "./eval/paperView.css?raw";
 import { captureManuscript, type Sheet, type Note } from "./eval/manuscript";
 import type { scoreReport } from "./eval/competition";
@@ -39,10 +40,24 @@ export type ReviewData = {
   findings: {
     location: string;
     message: string;
+    placeholderLines?: number;
     lineId?: string;
     page?: number;
   }[];
 };
+
+export function renderedRows(ink: HTMLElement) {
+  const range = document.createRange();
+  if (!range.getClientRects) return 0;
+  range.selectNodeContents(ink);
+  const centers: number[] = [];
+  for (const rect of Array.from(range.getClientRects())) {
+    if (!rect.width || !rect.height) continue;
+    const y = rect.top + rect.height / 2;
+    if (!centers.some(v => Math.abs(v-y) < rect.height * .55)) centers.push(y);
+  }
+  return centers.length;
+}
 
 function plain(source: string) {
   const template = document.createElement("template");
@@ -67,7 +82,7 @@ export function collectReview(
   const skillLines: string[] = [];
   const locations = new Map<string, string>();
   const findings: ReviewData["findings"] = [];
-  const prompts = new Map<string, { count: number; lineId: string }>();
+  let placeholderLines = 0;
   for (const line of doc.lines) {
     if (line.kind === "section") {
       group = plain(line.text);
@@ -131,16 +146,6 @@ export function collectReview(
     if (/技能|优势|skills/i.test(group)) skillLines.push(plain(line.text));
     const location = current?.title || group || "页首";
     locations.set(line.id, location);
-    if (
-      /202X|20XX|X 等奖|填写(熟悉|使用|常用|相关|其他|与)|@example\.com/i.test(
-        line.text,
-      ) &&
-      !/\[填写[^\]]*\]/.test(line.text)
-    )
-      prompts.set(location, {
-        count: (prompts.get(location)?.count ?? 0) + 1,
-        lineId: prompts.get(location)?.lineId ?? line.id,
-      });
   }
   for (const e of entries)
     if (
@@ -154,25 +159,22 @@ export function collectReview(
     ...checkContent(doc, pages, size),
     ...checkRendered(root),
   ]) {
+    placeholderLines += item.placeholderLines ?? 0;
     const location = item.lineId && locations.get(item.lineId);
     findings.push({
       location:
         location ||
         (item.page == null ? "全文" : "第 " + (item.page + 1) + " 页"),
       message: item.message,
+      placeholderLines: item.placeholderLines,
       lineId: item.lineId,
       page: item.page,
     });
   }
   const layout = findings
+    .filter(f=>!f.placeholderLines)
     .map((f) => f.message)
     .filter((m) => !m.includes("填写"));
-  for (const [location, { count, lineId }] of prompts)
-    findings.push({
-      location,
-      lineId,
-      message: count + " 行可能含示例日期、联系方式或填写提示，请核对。",
-    });
   if (!pages || document.fonts.status !== "loaded")
     findings.push({
       location: "排版",
@@ -188,16 +190,8 @@ export function collectReview(
       const ink=row.querySelector<HTMLElement>(".ink") || row;
       const id=row.dataset.edit || ink.dataset.edit || row.closest<HTMLElement>("[data-edit]")?.dataset.edit;
       if (!id) continue;
-      const range=document.createRange();
-      if(!range.getClientRects) continue;
-      range.selectNodeContents(ink);
-      const centers:number[]=[];
-      for(const rect of Array.from(range.getClientRects())){
-        if(!rect.width || !rect.height) continue;
-        const y=rect.top+rect.height/2;
-        if(!centers.some(v=>Math.abs(v-y)<rect.height*.55)) centers.push(y);
-      }
-      if(centers.length) rowCounts.set(id,(rowCounts.get(id)||0)+centers.length);
+      const count = renderedRows(ink);
+      if(count) rowCounts.set(id,(rowCounts.get(id)||0)+count);
     }
     for(const e of entries) if(e.pointIds) e.pointRows=e.pointIds.map(id=>rowCounts.get(id)||0);
   }
@@ -233,8 +227,7 @@ export function collectReview(
       ),
     ].filter(([, a, b, c, d]) => a > c || (a === c && Number(b) > Number(d)))
       .length,
-    placeholders:
-      prompts.size + findings.filter((f) => f.message.includes("填写")).length,
+    placeholders: placeholderLines,
     bodyPt: median(styles.map((s) => parseFloat(s.fontSize) * 0.75)),
     lineRatio: median(
       styles.map((s) => parseFloat(s.lineHeight) / parseFloat(s.fontSize)),
@@ -261,7 +254,7 @@ export function collectReview(
 export function reviewHtml(data: ReviewData) {
   const payload = JSON.stringify(data).replaceAll("<", "\\u003c");
   return shell
-    .replace("</style>", () => paperStyle + journal + "\n</style>")
+    .replace("</style>", () => brand + paperStyle + journal + "\n</style>")
     .replace(
       "/*EVALUATION_WIDGETS*/",
       () => guidance + "\n" + widgets + "\n" + paperView,
@@ -272,6 +265,7 @@ export function reviewHtml(data: ReviewData) {
 export function openReview(
   data: ReviewData,
   onEdit?: (id: string, note: Note) => boolean,
+  changedLines?:()=>Set<string>|undefined,
 ) {
   const url = URL.createObjectURL(
     new Blob([reviewHtml(data)], { type: "text/html;charset=utf-8" }),
@@ -293,12 +287,19 @@ export function openReview(
       const ok = !!(ref?.id && ref.boxes.length && onEdit(ref.id, note));
       channel.postMessage({ ok });
     };
+    let last="";
     const timer = setInterval(() => {
       if (tab.closed) {
         channel.close();
         clearInterval(timer);
+      } else if(changedLines){
+        const ids=changedLines();
+        if(!ids)return;
+        const changed=notes.flatMap((n,i)=>n.targets?.some(t=>t.id&&ids.has(t.id))||n.lineId&&ids.has(n.lineId)?[i]:[]);
+        const key=changed.join(",");
+        if(key!==last){channel.postMessage({changed});last=key}
       }
-    }, 3000);
+    }, 1200);
   }
   tab.location.replace(url);
   window.setTimeout(() => URL.revokeObjectURL(url), 3600000);
