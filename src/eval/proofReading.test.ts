@@ -69,3 +69,14 @@ it("keeps the task and result bold without changing the text", () => {
   const draft = run([note("M3", "加粗过多")], text)[0].edit?.draft;
   expect(draft).toBe("**检索：**使用 索引 与 缓存，**耗时下降 12%**。");
 });
+it("does not merge a contradiction, another row, or a highlight into an edit", () => {
+  const check: Note = { ...typo, type: "核对" };
+  const result = run([
+    check,
+    { ...typo, lineId: "b" },
+    long,
+    { ...typo, type: "亮点" },
+  ]);
+  expect(result).toHaveLength(4);
+  expect(result.every((x) => !x.edit)).toBe(true);
+});
