@@ -14,6 +14,13 @@ const data = {
   strength: "异步处理的经历体现了你对系统响应速度的关注",
   improvement: "实际收益的对照条件还不够清楚",
 };
+it("首页只强调对应段落中的完整判断，不截掉否定词或强调泛泛推测", () => {
+  const input = {...data, strengthKey:"异步处理的经历", improvementKey:"对照条件还不够清楚"};
+  expect(readNarrative(input,packet)).toEqual(input);
+  expect(readNarrative({...input,strengthKey:"一段未出现的能力"},packet)?.strengthKey).toBeUndefined();
+  expect(readNarrative({...input,improvement:"未说明失败后的处理方式",improvementKey:"说明失败后的处理方式"},packet)?.improvementKey).toBeUndefined();
+  expect(readNarrative({...input,improvement:"招聘者难以判断是否可靠",improvementKey:"招聘者难以判断"},packet)?.improvementKey).toBeUndefined();
+});
 it("综合评价不依赖面试题或模型给分", () => {
   expect(readNarrative({ ...data, score: 100 }, packet)).toEqual(data);
 });
@@ -94,4 +101,16 @@ it("项目短评不凭空假设协作，明确的团队项目仍可评估分工"
     expect(readDimensions([reading],input(heading))).toEqual([]);
   }
   expect(readDimensions([reading],input("工具箱 | 团队项目"))).toHaveLength(1);
+});
+
+it("综合评价与批注不替项目补同伴、不要求增加项目数量",()=>{
+  const project={...packet.entries[0],kind:"项目" as const,heading:"工具箱 | 个人开源"};
+  const input={...packet,entries:[project]};
+  for(const action of ["建议再做一个后端开发项目","项目没有交代你与同伴的分工","建议补充第二个项目丰富简历"]){
+    expect(readNarrative({...data,improvement:action},input)).toBeUndefined();
+    expect(readEdits([{entry:0,point:0,action}],input)).toEqual([]);
+  }
+  const edit={entry:0,point:0,action:"在现有项目中补充一个异步处理失败案例"};
+  expect(readEdits([edit],input)).toHaveLength(1);
+  expect(readEdits([{...edit,action:"说明你与同伴的分工及负责的功能"}],{...input,entries:[{...project,heading:"工具箱 | 团队项目"}]})).toHaveLength(1);
 });
