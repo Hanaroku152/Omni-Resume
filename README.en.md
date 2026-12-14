@@ -8,29 +8,19 @@
 
 No account required · Local drafts · Your choice of AI provider · Four editing modes
 
-**[Watch the demo](#demo) · [Download a sample report](docs/omni-eval/sample.html?raw=1) · [Run locally](#start)** · [简体中文](README.md)
+**[Download a sample report](docs/omni-eval/sample.html?raw=1) · [Run locally](#start)** · [简体中文](README.md)
 
 </div>
 
-<a id="demo"></a>
+## Four editing modes with live A4 preview
 
-Click a comment to return to the original sentence. Preview how a revision affects line breaks and page count before applying it. Run another review to compare the changes.
+Click the page to locate a paragraph. Preview a one-page layout before applying it. Local version history and cross-tab conflict warnings help protect your work. [Dark mode](docs/dark.png)
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/showcase/comments.png">
-  <img src="docs/omni-eval/review-flow.png" alt="A cache consistency comment opens the original sentence in the editor, followed by a layout preview and confirmation">
-</picture>
+![Structured fields, live A4 preview, comment toggle and PDF export](docs/showcase/editor.png)
 
-Open the downloaded HTML in a browser to explore comments and charts offline. Only a live report can take you back to the editor.
-
-## Two findings on one sentence
-
-In a sample of 120 questions, the number of queries with a relevant passage in the top five results rose from **82 to 101**.
-
-- **⑤ Check the claim.** The team tuned and evaluated retrieval on the same questions. Generalization needs a separate test set.
-- **⑥ Keep the comparison.** The same questions and scoring rule make the improvement on this set meaningful.
-
-![Numbered comments linked to the retrieval experiment in the original résumé](docs/showcase/comments.png)
+| Simple editor | Markdown | Free mode | Template builder |
+| --- | --- | --- | --- |
+| Fill in and reorder sections | Edit the same content as text | Drag objects and arrange layers | Create reusable layouts |
 
 ## Omni-Eval reviews for a specific role
 
@@ -46,15 +36,16 @@ Select an axis to inspect the reasoning. Move the timeline to explore suggestion
 
 ![Interactive radar chart with internship evidence and a preparation timeline](docs/showcase/radar.png)
 
-## Four ways to edit one résumé
+## Two findings on one sentence
 
-Click the page to locate a paragraph. Preview a one-page layout before applying it. Local version history and cross-tab conflict warnings help protect your work. [Dark mode](docs/dark.png)
+In a sample of 120 questions, the number of queries with a relevant passage in the top five results rose from **82 to 101**.
 
-![Structured fields, live A4 preview, comment toggle and PDF export](docs/showcase/editor.png)
+- **⑤ Check the claim.** The team tuned and evaluated retrieval on the same questions. Generalization needs a separate test set.
+- **⑥ Keep the comparison.** The same questions and scoring rule make the improvement on this set meaningful.
 
-| Simple editor | Markdown | Free mode | Template builder |
-| --- | --- | --- | --- |
-| Fill in and reorder sections | Edit the same content as text | Drag objects and arrange layers | Create reusable layouts |
+![Numbered comments linked to the retrieval experiment in the original résumé](docs/showcase/comments.png)
+
+In a live report, select **在编辑器中修改** to return to the passage and preview the revision. Downloaded reports support offline comments and charts.
 
 <a id="start"></a>
 
