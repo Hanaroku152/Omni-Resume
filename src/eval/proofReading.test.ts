@@ -99,3 +99,10 @@ it("restores Markdown in verified excerpts and rejects dropped numbers", () => {
   ).toBeUndefined();
 });
 
+it("无加粗原文也要拒绝擅自新增事实或删掉技术依据的改写",()=>{
+  const original="检索：使用 BM25 与 RRF。点击引用可跳转原页。";
+  for(const draft of ["检索：使用 BM25 与 RRF。已上线。","点击引用可跳转原页。"]){
+    const card=run([{...long,edit:{original,draft,order:0,action:"精简"}}],original)[0];
+    expect(card.edit?.draft).toBeUndefined();
+  }
+});
