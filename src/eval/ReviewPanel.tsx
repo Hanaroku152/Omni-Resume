@@ -68,7 +68,7 @@ export type Session = {
 export function ReviewPanel({
   input,
   previous, hidden, stale, minimize, onStatus, changedLines,
-  onEdit,
+  onLocate,
   done,
   close,
 }: {
@@ -76,7 +76,7 @@ export function ReviewPanel({
   previous?: Session;
   changedLines: (originals:Map<string,string>)=>Set<string>|undefined;
   hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
-  onEdit: (id: string, note: Note, original: string) => boolean;
+  onLocate: import("../review").LocateReview;
   done: (s: Session) => void;
   close: () => void;
 }) {
@@ -406,7 +406,7 @@ export function ReviewPanel({
           },
         };
     if (!openReview(report,
-        (id, note) => onEdit(id, note, input.originals.get(id) ?? ""),
+        onLocate,
         ()=>changedLines(input.originals),
       )
     ) {

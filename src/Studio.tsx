@@ -526,6 +526,7 @@ export default function Studio() {
   const sampleRef = useRef<HTMLDivElement>(null);
   const [trialLayout,setTrialLayout] = useState('');
   const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;message:string}|null>(null)
+  const marksRef = useRef<import("./review").LocateReview | null>(null);
   const reviewSessions=useRef(new Map<string,Session & {stamp:string}>());
   const [minimized,setMinimized]=useState(false);
   const [reviewStatus,setReviewStatus]=useState("");
@@ -2861,6 +2862,15 @@ export default function Studio() {
     for(const [id,text] of originals)if(latest.get(id)!==text)changed.add(id);
     return changed;
   }
+  // Report tabs can outlive the render, document and assessment that opened them.
+  const locateFromReport: import("./review").LocateReview = (id, note, target) => {
+    if (activeIdRef.current !== activeId) return "document";
+    const latest = reviewSessions.current.get(activeId);
+    if (!latest?.notes?.includes(note)) return "expired";
+    if (!ref.current.lines.some(line => line.id === id)) return "deleted";
+    if (!marksRef.current || document.querySelector("dialog[open]")) return "busy";
+    return marksRef.current(id, note, target);
+  };
   function editFromReview(id:string,note:NonNullable<Session["notes"]>[number],original:string){
         if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
         setReviewEdit({documentId:activeId,id,original,draft:note.edit?.original===original && note.edit.draft ? note.edit.draft : original,message:note.title+" · "+note.body+(note.alternatives ? " "+note.alternatives.join(" 或 ") : "")+(note.fill?" 参考写法："+note.fill:"")})
@@ -2932,7 +2942,7 @@ export default function Studio() {
           updateLine(reviewEdit.id,reviewEdit.draft);setReviewEdit(null)
           requestAnimationFrame(()=>{locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)})
         }}>确认应用</button></div></dialog>}
-      {review && review.documentId===activeId && <ReviewPanel input={review} changedLines={changedLines} onEdit={editFromReview}
+      {review && review.documentId===activeId && <ReviewPanel input={review} changedLines={changedLines} onLocate={locateFromReport}
         previous={session} hidden={minimized} stale={review.source!==doc && reviewStamp(review.source)!==stamp} minimize={()=>setMinimized(true)} onStatus={setReviewStatus}
         close={()=>{setReview(null);setMinimized(false);setReviewStatus("")}}
         done={result=>reviewSessions.current.set(activeId,{...result,stamp:reviewStamp(review.source)})}/>}
@@ -3162,7 +3172,7 @@ export default function Studio() {
             quiet={!!review || !!exportIssues || !!reviewEdit || !!spill || (!!notice && !notice.startsWith("已")) || agentOpen}
             preparing={preparingReview} start={startReview}
             reopen={()=>{
-              if(session && !openReview(session.report,(id,note)=>editFromReview(id,note,session.originals.get(id)??""),()=>changedLines(session.originals)))
+              if(session && !openReview(session.report,locateFromReport,()=>changedLines(session.originals)))
                 setNotice("未能打开报告，请允许弹出窗口。");
             }}/>
 
@@ -3590,8 +3600,8 @@ export default function Studio() {
                 }}
                 onFit={() => setAutoZoom(true)}
               >
-                {session && !preview && !exportIssues && !review && <ReviewMarks onEdit={editFromReview} key={activeId} doc={doc} session={session} workspace={workspace} pages={pages}
-                  locate={id=>{setEditorOpen(true);setMobile("editor");requestAnimationFrame(()=>{locate(id);revealInPaper(id)})}}/>}
+                {session && !preview && !exportIssues && !review && <ReviewMarks marksRef={marksRef} onEdit={editFromReview} key={activeId} doc={doc} session={session} workspace={workspace} pages={pages}
+                  locate={id=>{setEditorOpen(true);setMobile("preview");requestAnimationFrame(()=>{locate(id);revealInPaper(id)})}}/>}
                 <QuickActions trigger={iconTrigger} key={activeId + mode} doc={doc} selected={selected}
                   templatesOpen={libraryOpen} onToggleTemplates={() => setLibraryOpen(open => !open)}
                   disabled={!!preview || agentOpen} apply={historyUpdate} fit={fitOnePage} fitting={preview?.kind==="fit" && previewPageCount===1} />

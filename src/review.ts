@@ -262,9 +262,12 @@ export function reviewHtml(data: ReviewData) {
     .replace("/*REPORT_DATA*/null", () => payload);
 }
 
+export type LocateReview = (id: string, note: Note, target: number) =>
+  "ok" | "changed" | "deleted" | "document" | "busy" | "expired";
+
 export function openReview(
   data: ReviewData,
-  onEdit?: (id: string, note: Note) => boolean,
+  onLocate?: LocateReview,
   changedLines?:()=>Set<string>|undefined,
 ) {
   const url = URL.createObjectURL(
@@ -275,8 +278,8 @@ export function openReview(
     URL.revokeObjectURL(url);
     return false;
   }
-  tab.opener = null;
-  if (onEdit && typeof BroadcastChannel !== "undefined") {
+  if (!onLocate || typeof BroadcastChannel === "undefined") tab.opener = null;
+  else {
     const channel = new BroadcastChannel(url);
     const notes = data.notes ?? [];
     channel.onmessage = ({ data: msg }) => {
@@ -284,8 +287,8 @@ export function openReview(
         return;
       const note = notes[msg.index],
         ref = note?.targets?.[msg.target];
-      const ok = !!(ref?.id && ref.boxes.length && onEdit(ref.id, note));
-      channel.postMessage({ ok });
+      const result = ref?.id && ref.boxes.length ? onLocate(ref.id, note, msg.target) : "deleted";
+      channel.postMessage({ result, index: msg.index, target: msg.target });
     };
     let last="";
     const timer = setInterval(() => {

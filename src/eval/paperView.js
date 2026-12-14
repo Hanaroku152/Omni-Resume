@@ -676,10 +676,11 @@ if (report.sheets) {
       label + " · " + notes.filter((n) => labels(n).includes(label)).length;
   }
   const empty = add(cards, "p", "当前筛选下没有批注。");
-  let editButton;
+  let editButton, timer;
   if (liveEditor) {
     editButton = add(side, "button", "在编辑器中修改", "editOrigin");
-    let timer;
+    // Only the live blob report can return to the editor. Detach on navigation.
+    window.addEventListener("pagehide", () => { window.opener = null; }, {once:true});
     editButton.onclick = () => {
       liveEditor.postMessage({ index: selected, target: active });
       editButton.textContent = "正在定位…";
@@ -694,10 +695,22 @@ if (report.sheets) {
         changed=new Set(e.data.changed);
         refresh();return;
       }
+      if (e.data?.index !== selected || e.data?.target !== active) return;
       clearTimeout(timer);
-      editButton.textContent = e.data?.ok
-        ? "已定位，请切回编辑器"
-        : "原文或文档已变化，请复评";
+      const result = e.data.result;
+      if (result === "ok" || result === "changed") {
+        try {
+          if (window.opener?.location.origin === location.origin) window.opener.focus();
+        } catch { /* The editor tab may have navigated away. */ }
+      }
+      editButton.textContent = ({
+        ok: "已定位 · 回到编辑器",
+        changed: "此处已修改 · 查看原批注",
+        deleted: "原文已删除",
+        document: "请先在编辑器切回这份简历",
+        busy: "请先返回简历编辑界面，再试一次",
+        expired: "已有新评测，请打开最新报告",
+      })[result] || "重新定位";
     };
   }
   const done = add(controls, "button", "标为已核对");
@@ -778,8 +791,9 @@ if (report.sheets) {
       t ?? Math.max(0, notes[i]?.targets.findIndex((v) => v.boxes.length) ?? 0);
     if (editButton) {
       const anchor = notes[i]?.targets[active];
-      editButton.hidden = changed.has(i)||!anchor?.id || !anchor.boxes.length;
-      editButton.textContent = notes[i]?.edit?.draft ? "预览改写并确认" : "在编辑器中修改";
+      clearTimeout(timer);
+      editButton.hidden = !anchor?.id || !anchor.boxes.length;
+      editButton.textContent = changed.has(i) ? "在编辑器中查看改动" : "在编辑器中修改";
     }
     const pos = visible.indexOf(i);
     live.textContent = (pos + 1) + "/" + visible.length;
