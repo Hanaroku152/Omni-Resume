@@ -36,6 +36,10 @@
     font-size: 12px;
     font-weight: 600;
   }
+  .studio .starter-hint button:first-child:not(:only-child):not(:hover) {
+    background: transparent;
+    color: var(--muted-ink);
+  }
   .studio .doc-menu .start-from-template {
     width: 100%;
     margin-top: 8px;
