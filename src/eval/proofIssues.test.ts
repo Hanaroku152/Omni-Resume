@@ -1,0 +1,35 @@
+import { it, expect } from "vitest";
+import { annotate, type Note } from "./manuscript";
+import type { Entry, Evaluation } from "./engine";
+import { verifiedFindings, sourceOrder } from "./proofIssues";
+import type { Packet } from "./judge";
+
+function job(id: string, dates: string, points: string[] = []): Entry {
+  return {
+    id,
+    title: id,
+    group: "实习经历",
+    heading: id + " | " + dates,
+    points,
+    pointIds: points.map((_, i) => id + i),
+  };
+}
+function notes(entries: Entry[], checks: unknown[] = []) {
+  return annotate(
+    [],
+    { checks, abilities: [] } as unknown as Evaluation,
+    [],
+    [],
+    entries,
+  );
+}
+it("keeps a single comparison for overlapping jobs, not consecutive or remote periods", () => {
+  const a = job("甲", "2025.04-2025.09");
+  const b = job("乙", "2025.06-2025.12");
+  const list = notes([a, b]);
+  expect(list).toHaveLength(1);
+  expect(list[0].targets?.map((t) => t.id)).toEqual(["甲", "乙"]);
+  expect(notes([a, job("乙", "2025.09-2026.01")])).toHaveLength(0);
+  expect(notes([a, job("乙", "兼职 2025.06-2025.10")])).toHaveLength(0);
+  expect(notes([job("甲", "2026.12-2026.01")])[0]?.severity).toBe("优先");
+});
