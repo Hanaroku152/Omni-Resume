@@ -59,13 +59,17 @@ test("one-page preview can be cancelled, applied and undone", async ({
   await expect(papers).toHaveCount(2);
   await fit.click();
   await expect(papers).toHaveCount(1);
+  await expect(fit.locator(".merge-paper")).toHaveAttribute("data-fitting","true");
+  await expect(page.locator(".page-success")).toHaveCount(0);
   await page.locator(".preview-banner").getByText("取消").click();
   await expect(papers).toHaveCount(2);
   await fit.click();
   await page.getByRole("button", { name: "确认应用" }).click();
   await expect(papers).toHaveCount(1);
+  await expect(page.locator(".page-success")).toHaveText("✦ 刚好一页");
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(papers).toHaveCount(2);
+  await expect(page.locator(".page-success")).toHaveCount(0);
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   await expect(page.locator(".markdown-editor")).toHaveValue(source);
 });
