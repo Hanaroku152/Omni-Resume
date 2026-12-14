@@ -99,3 +99,12 @@ it("sorts by the first cited position across pages, leaving unlocated notes last
   ]);
 });
 
+it("does not turn a missing verb match into a responsibility warning", () => {
+  const entries = [
+    job("乙", "2026.05 — 2026.08", ["为异步导出增加失败重试，记录失败项。"]),
+  ];
+  expect(notes(entries, [{ id: "B1", state: "fail", entry: 0 }])).toHaveLength(
+    0,
+  );
+});
+
