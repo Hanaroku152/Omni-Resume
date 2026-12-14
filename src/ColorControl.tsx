@@ -219,7 +219,9 @@ export function ColorControl({
             setOpen(true);
           }
         }}
-      />
+      >
+        <span key={value} className="swatch-wave" style={{color:value}} aria-hidden="true" />
+      </button>
       {open &&
         createPortal(
           <div
