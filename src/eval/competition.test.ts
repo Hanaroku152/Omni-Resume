@@ -1,3 +1,5 @@
+import { improvement } from "./improvement";
+import { overview } from "./overview";
 import { entryReview } from "./entryReview";
 import { performanceScore } from "./abilityScale";
 import { standing } from "./standing";
@@ -322,7 +324,7 @@ it("突破需要同一任务的验证和取舍，计划与公司名称不能替�
   const planned = run({
     entries: [{ ...work, points: ["计划实现并发处理，准备上线"] }],
   });
-  expect(planned.groups[0].score!).toBeLessThanOrEqual(100);
+  expect(planned.groups[0]).toMatchObject({score:null, weight:0, earned:0});
 });
 
 it("工作按实际岗位、公司、目标和阶段分层，三段强相关实习可突破130", () => {
@@ -344,6 +346,19 @@ it("工作按实际岗位、公司、目标和阶段分层，三段强相关实�
   const score = (list: typeof entries, stage = "日常实习", role = "后端开发") =>
     run({ entries: list }, { stage, roles: [role], needs: [] }).groups[0]
       .score!;
+  const project = {...work, id:"p", group:"项目经历", title:"图片管理系统",
+    points:["负责实现图片上传接口，为解决网络中断问题，改用分片上传和失败重试，回归测试通过。"]};
+  for (const stage of ["日常实习","应届校招"]) {
+    const sample = (list: typeof entries) => run({entries:[...list,project]}, {stage,roles:["后端开发"],needs:[]});
+    const [first,second,third] = [1,2,3].map(n=>sample(entries.slice(0,n)));
+    expect(second.groups[0].weight).toBeGreaterThan(first.groups[0].weight);
+    expect(third.groups[0].weight).toBeGreaterThan(second.groups[0].weight);
+    expect(second.total!).toBeGreaterThan(first.total!);
+    expect(third.total!).toBeGreaterThanOrEqual(second.total! + 0.7);
+    const repeated = sample([entries[0],entries[1],{...entries[1],id:"copy"}]);
+    expect(repeated.groups[0].earned).toBe(second.groups[0].earned);
+    expect(repeated.groups[0].weight).toBe(second.groups[0].weight);
+  }
   const three = score(entries),
     two = score(entries.slice(0, 2)),
     one = score(entries.slice(0, 1));
@@ -370,7 +385,7 @@ it("工作按实际岗位、公司、目标和阶段分层，三段强相关实�
   expect(one).toBeGreaterThan(
     score([{ ...entries[0], heading: "小型软件公司 | 后端开发实习生" }]),
   );
-  expect(score(entries, "首次实习")).toBeNull();
+  expect(score(entries, "首次实习")).toBe(three);
   expect(score([entries[0], entries[0]])).toBe(one);
 });
 
@@ -391,7 +406,7 @@ it("独立产品只认实际用户，开源影响不重复计算", () => {
     run({
       entries: [{ ...product, title: "日历 | 个人开源（100+ Stars）" }],
     }).extra?.lines.map((x) => x.name),
-  ).toEqual(["开源贡献"]);
+  ).toEqual(["开源贡献", "独立产品"]);
 });
 it("JD 实践匹配，岗位头衔无法代替职责", () => {
   const role = { ...work, heading: "腾讯 | 企业微信 | 后端实习生" };
@@ -399,7 +414,7 @@ it("JD 实践匹配，岗位头衔无法代替职责", () => {
     run({ entries: [role] }, { roles: ["后端开发"], needs: parseJD(jd) })
       .groups[0].score!;
   expect(score("要求 Redis")).toBeGreaterThan(score("要求 Python"));
-  expect(run({ entries: [{ ...role, points: [] }] }).groups[0].score).toBe(0);
+  expect(run({ entries: [{ ...role, points: [] }] }).groups[0]).toMatchObject({score:null, weight:0, earned:0});
 });
 
 it("教育只用明确的绩点制，论文区分署名和发表进度", () => {
@@ -481,7 +496,7 @@ it("按阶段与证据选择行动，不给投递本身加分",()=>{
       expect(job.plan?.stages[2].steps.join("").includes("实习")).toBe(stage==="应届校招");
     }
     expect(result.groups[2].plan).toBeUndefined();
-    expect(result.groups[4].plan?.stages[1].steps.join('')).toContain('实践');
+    expect(result.groups[4].plan?.skills).toEqual(expect.arrayContaining(['服务开发']));
     for(const g of result.groups) if(g.plan){
       expect(g.plan.target).toBeGreaterThanOrEqual(g.score!);
       expect(g.plan.target).toBeLessThanOrEqual(150);
@@ -614,7 +629,7 @@ it("对口交付改变工作与项目分配，重复条目不引入额外权重"
   expect(result.groups[0].weight).toBeGreaterThan(20);
   expect(result.groups[0].weight+result.groups[1].weight).toBe(60);
   expect(run({entries:[strong,{...strong,id:"duplicate"}]},options).groups[0].weight).toBe(result.groups[0].weight);
-  expect(run({entries:[strong]}, {...options,stage:"首次实习"}).groups[0].weight).toBe(0);
+  expect(run({entries:[strong]}, {...options,stage:"首次实习"}).groups[0].weight).toBe(result.groups[0].weight);
 });
 it("只有明确的采纳条件能提高待合并 PR 的远期预估",()=>{
   const repo={...work,group:"开源",title:"LightQueue | 社区贡献",points:["修复连接回收逻辑，提交 PR #42，待合并"]};
@@ -711,6 +726,7 @@ it("逐段短评优先采用有依据的方案判断，避免笼统否定",()=>{
   const design="你把请求重试与版本校验分开处理，能说明写冲突的原因。";
   expect(entryReview(work,undefined,"其余改动缺少验证。",design)).toBe(design);
   expect(entryReview(work,undefined,"你负责开发接口。",design)).toBe(design);
+  expect(entryReview(work,undefined,"当前改动缺少验证。",design)).toBe(design);
   expect(entryReview(work,undefined,"你独立实现版本校验。",design)).toContain("独立");
 });
 
@@ -726,11 +742,25 @@ it("对口实习和已有个人项目优先复用，按具体任务验证",()=>{
   const [jobs,projects,,,fit]=report.groups;
   expect(JSON.stringify([jobs.plan,projects.plan,fit.plan])).not.toMatch(/争取一段|完成一个后端|完成一次项目实践/);
   expect(projects.plan?.stages[1].title).toContain("直播间");
+  expect(projects.plan?.stages[1].steps.join("")).toContain("发送队列");
+  expect(projects.plan?.target).toBe(projects.score);
   expect(projects.lines[0].parts?.find(p=>p.name==="独立完成度")?.earned).toBe(3);
   expect(run({entries:[project]}).groups[5].lines[0].reason).not.toContain("个人任务");
   const weak=run({entries:[{...project,points:["技术栈：Redis、Go"]}]});
   expect(weak.groups[1].lines).toHaveLength(0);
   expect(JSON.stringify(weak.groups[1].plan)).not.toContain("完成一个后端开发项目");
+});
+it("编辑冲突的版本校验不替代缓存同步的乱序验证",()=>{
+  const plan = (detail:string) => JSON.stringify(run({entries:[{...work,group:"项目",title:"协作文档",points:[
+    "编辑冲突：实现文档版本校验，防止覆盖新稿。",
+    "缓存同步：通过 Canal 订阅 Binlog，异步更新缓存。" + detail,
+  ]}]}).groups[1].plan ?? {});
+  expect(plan("")).toContain("逆序到达");
+  expect(plan("使用版本校验处理乱序。")).not.toContain("逆序到达");
+});
+it("个人动作不明确时仍能识别拾页的复习需求",()=>{
+  const entry={...work,group:"项目",title:"拾页",points:["为方便复习时查找公式上一页的符号定义，点击引用可跳转原页。","使用 BM25 检索课程讲义。"]};
+  expect(run({entries:[entry]}).groups[1].lines[0].parts?.find(p=>p.name==="实际需求")?.earned).toBe(3);
 });
 it("提取和标注是可识别的动作，不能因此跳过需求判断",()=>{
   const entry={...work,group:"项目",title:"学习助手",points:["为避免插页后引用错页，将引用绑定到段落 ID。","逐题标注参考答案，按章节切分讲义。"]};
@@ -759,4 +789,99 @@ it("画像以实际经历为准，不以岗位头衔、计划和仓库链接认�
   const strong=project("独立设计核心接口，为解决请求冲突，改用 Redis 实现幂等重试，通过压测并上线，延迟由 90ms 降至 25ms。");
   expect(label([strong,work],{education:"计算机专业 硕士"})).toBe("全能派");
   expect(run({entries:[work]},{tone:"mean"}).portrait).toEqual(run({entries:[work]}).portrait);
+});
+
+it("表达总评概括整个维度，原句问题留在明细",()=>{
+  const summary=(points:string[])=>run({entries:[{...work,points}]}).groups[5].lines.find(l=>l.name==="STAR 叙事");
+  const strong=summary(["同步服务：为解决断线问题，负责设计重连逻辑，回归测试通过。","追踪模块：针对定位耗时问题，负责优化分布式 Trace，耗时下降了 30%。"]);
+  expect(strong?.summary).toContain("整体符合 STAR 原则");
+  expect(strong?.summary).not.toMatch(/腾讯|追踪模块|Trace|30%/);
+  expect(summary(["项目介绍以外的日常事务"])?.summary).not.toContain("整体符合 STAR 原则");
+});
+
+it("教育总评区分院校、专业对口和信息不足",()=>{
+  const take=(education:string,options:Partial<Target>={})=>run({education},options).groups[2].lines.find(l=>l.name==="专业相关性")?.summary;
+  expect(take("天津大学 软件工程 本科")).toContain("院校背景很强，所学专业与后端开发很对口");
+  expect(take("清华大学 历史学 本科 课程：计算机基础")).toContain("院校背景顶尖，但所学专业与后端开发的直接关联较弱");
+  expect(take("北京大学 本科")).toContain("专业信息有限");
+  expect(take("北京大学 通信工程 本科",{school:false})).toBe("所学专业与后端开发有一定关联");
+  expect(take("北京大学 通信工程 本科",{roles:["嵌入式开发"]})).toContain("很对口");
+});
+
+it("总评覆盖未进入计分前两名的项目和非代表作论文",()=>{
+  const part=(name:string)=>({name,max:1,earned:1});
+  const p={parts:[part("架构取舍"),part("测试验证")]};
+  const paper={parts:[part("个人贡献"),part("研究方法"),part("实验设计")]};
+  const all=overview([], [p,p,{}], [paper,{}]);
+  expect(all.project).toContain("部分项目还展示了实际效果");
+  expect(all.research).toContain("部分研究");
+  expect(overview([], [p,p], [paper]).project).toContain("效果也有验证");
+  expect(overview([],[],[]).research).not.toContain("项目");
+});
+
+it("实习阶段按实际经历分配权重，旧首次选项不能绕过实习评价",()=>{
+  const project = {...work,title:"课程项目",group:"项目经历"};
+  const daily=run({}, {stage:"日常实习"});
+  expect(run({}, {stage:"首次实习"}).groups[0]).toEqual(daily.groups[0]);
+  for(const stage of ["日常实习","暑期实习"]){
+    const sample=run({entries:[project]}, {stage});
+    expect(sample.groups[0].score).toBeNull();
+    expect(sample.denominator).toBe(100);
+    expect(run({entries:[project,{...work,points:[]}]},{stage}).groups[0].score).toBeNull();
+  }
+});
+it("职位匹配只核对主方向必备项，区分选填、未填写和未体现",()=>{
+  expect(run().directions[0].jdMatch).toEqual({matched:0,required:1});
+  expect(run().directions[1].jdMatch).toBeNull();
+  expect(run({}, {needs:[]}).directions[0].jdMatch).toBeNull();
+  expect(run({}, {needs:parseJD("Redis 优先")}).directions[0].jdMatch).toBeNull();
+  expect(run({entries:[{...work,points:["负责用 Go 实现重试接口。"]}]}).directions[0].jdMatch).toEqual({matched:1,required:1});
+  expect(run({skills:"Java"}).directions[0].jdMatch?.matched).toBe(0);
+});
+
+it("单个完整项目无需凑数，多项目只取两个计分且逐个点评",()=>{
+  const make=(id:string,point:string)=>({id,title:id,group:"项目",heading:id+" | 个人项目",points:[point]});
+  const service=make("订单服务","为避免重复提交，独立设计订单接口，改用请求 ID 去重并实现幂等校验。故障注入验证超时重试只生成一条订单，压测耗时由 80 ms 降至 40 ms。");
+  const db=make("数据归档","针对慢查询，基于 MySQL 实现分片存储，改用索引分页。实测查询耗时由 250 ms 降至 50 ms。");
+  const weak=make("相册","实现图片展示。");
+  const assess=(entries:Facts["entries"])=>run({entries},{needs:[],roles:["后端开发"]});
+  const one=assess([service]);
+  const two=assess([service,db]);
+  const three=assess([weak,db,service]);
+  expect(one.groups[1].lines[0].max).toBe(one.groups[1].weight);
+  expect(two.groups[1].lines).toHaveLength(2);
+  expect(three.groups[1].score).toBe(two.groups[1].score);
+  expect(three.entryReviews).toHaveLength(3);
+  expect(three.projectFocus[0].picked.map(p=>p.entry)).toContain(2);
+  expect(three.projectFocus[0].picked.length).toBeLessThanOrEqual(2);
+  expect(three.projectFocus[0].picked.map(p=>p.entry)).not.toContain(0);
+  for(const report of [one,two,three]){
+    expect(JSON.stringify(report.groups[1].plan)||"").not.toContain("完成一个后端开发项目");
+  }
+});
+it("区分具体使用需求与技术栈，识别实际服务对象",()=>{
+  const need=(text:string)=>run({entries:[{...work,group:"项目",points:[text,"实现文本检索和列表分页。"]}]}).groups[1].lines[0].parts?.[0];
+  expect(need("项目背景：帮助教师查找学生提交的历次作业。")?.earned).toBe(3);
+  expect(need("同学找不到旧版资料中的引用位置。")?.earned).toBe(3);
+  expect(need("技术栈：故障注入工具、Redis")?.earned).not.toBe(3);
+});
+
+it("区分个人开源的关注、压测与实际使用",()=>{
+ const categories=(text:string)=>run({entries:[{...work,group:"项目",title:"日历",heading:"日历 | 个人开源（100+ Stars）",points:[text]}]}).extra?.lines.map(l=>l.name);
+ expect(categories("实现提醒，压测模拟月活 2000")).toEqual(["开源贡献"]);
+ expect(categories("实现提醒，已上线，月活 2000")).toEqual(["开源贡献","独立产品"]);
+ expect(categories("团队项目，负责提醒，月活 2000")).toEqual(["开源贡献"]);
+});
+
+it("已有岗位实践不靠通用验证升到满分，新增实践只计对应能力",()=>{
+  const review=evaluate(f,{...target,roles:["Agent 开发"],needs:[]});
+  const parts=[{name:"工具调用",max:40,earned:30},{name:"任务编排",max:60,earned:60}];
+  const dimension={label:"方向覆盖",score:90,lines:[{name:"方向实践",max:100,earned:90,parts}]};
+  expect(improvement(dimension,review,f)).toBeUndefined();
+  parts[1].earned=0;
+  dimension.lines[0].earned=30;
+  const plan=improvement({...dimension,score:30},review,f);
+  expect(plan?.skills).toEqual(["任务编排"]);
+  expect(plan?.stages.map(s=>s.target)).toEqual([30,75,75]);
+  expect(plan?.stages[1].steps.join("")).toContain("中断");
 });
