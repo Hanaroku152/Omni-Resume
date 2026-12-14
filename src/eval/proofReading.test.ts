@@ -144,3 +144,21 @@ it("缓存承诺只审一次，保留单写机制、数字、样式及独立拼�
     "异步更新。",
   );
 });
+it("计时范围独立于采样时长，普通线上数据和非延迟指标不套用提示", () => {
+  const metric = "P95 延迟为 69 ms";
+  const load = "单机同房间 10,000 个连接、每秒发送 1,000 条弹幕，";
+  expect(ambiguousLatency(load + "采样 5 分钟，" + metric)).toBe(metric);
+  for (const line of [
+    "端到端 " + metric,
+    "服务端处理 " + metric,
+    "从发送到接收的 " + metric,
+    "P95 内存为 20 MB",
+  ])
+    expect(ambiguousLatency(load + line)).toBeUndefined();
+  expect(ambiguousLatency("线上" + metric)).toBeUndefined();
+  const [n] = run(
+    [note("C3", "请说明运行环境", metric)],
+    "压测 200 并发，" + metric,
+  );
+  expect(n.fill).toBeUndefined();
+});
