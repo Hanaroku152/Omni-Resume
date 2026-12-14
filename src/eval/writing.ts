@@ -1,7 +1,6 @@
-import { taskGroups, projectScope } from "./structure";
-import { longPoint, type Evaluation, type Facts } from "./engine";
-import { hasOutcome } from "./claims";
-
+import { taskGroups, projectScope, contributionAction } from "./structure";
+import { longPoint, hasConcreteNeed, type Evaluation, type Facts } from "./engine";
+import { hasOutcome, observableDelivery } from "./claims";
 
 // Assess the whole entry. A single bullet need not restate the context of its siblings.
 export function writing(r: Evaluation, f: Facts) {
@@ -43,6 +42,9 @@ export function writing(r: Evaluation, f: Facts) {
       "合并重复内容，拆开不同任务，每条优先交代一个结果。",
     ],
   ] as const;
+  const narratives: string[][] = [];
+  let baselineGaps = 0;
+  let unverified = 0;
   const cases = f.entries.map((e, entry) => {
     const tasks = taskGroups(e.points);
     const points = tasks.flatMap((t) => t.lines);
@@ -56,7 +58,7 @@ export function writing(r: Evaluation, f: Facts) {
     const stories = tasks.map(({ context: background, lines }) => {
       const text = lines.join("。");
       const context =
-        !!background ||
+        !!background || lines.some(hasConcreteNeed) ||
         /漏读|过期|跳错页|超时|为避免|为方便|针对|面对|为了|为解决|需求|背景|场景|痛点|弱网|断网|中断|瓶颈|问题|冲突|故障|修复|用户反馈|因.{1,16}导致|challenge|problem/i.test(
           text,
         );
@@ -64,18 +66,24 @@ export function writing(r: Evaluation, f: Facts) {
         /负责|独立|主导|承担|牵头|目标|分工|受托|协调|交付|owned|led\b/i.test(
           text,
         );
-      const action =
+      const action = lines.some(contributionAction) ||
         /改用|校验|写入|订阅|广播|解耦|绑定|比对|设计|分析|实现|搭建|开发|修复|调整|改为|调研|走访|访谈|撰写|策划|培训|组织|制作|运营|编写|测试|验证|复现|提取|抽取|提炼|重传|重试|记录|追踪|索引|生成|解析|切分|聚合|重构|标注|训练|部署|拆分|对比|制定|优化|改进|实施|上线|跟进|built|developed|designed/i.test(
           text,
         );
       const outcome =
-        hasOutcome(text) ||
+        hasOutcome(text) || lines.some(observableDelivery) ||
         /(?:中断|断网|失败|重连|超时).{0,16}(?:只|仅|自动)(?:需|会)?(?:重传|重试|恢复|重发)|被采纳|已合并|签约|复购|通过验收|采纳|获奖|录用|发表|采用了|减少了|不再出现|客户确认|复用|点击.{1,20}可(?:以)?(?:跳转|查看|定位|恢复)|通过审核|increased|adopted/i.test(
           text,
         );
       const missing = [
         !context && "背景",
-        !task && scope !== "solo" && !(action && (scope === "unknown" || /改用|改为|排查|校验|联调/.test(text))) && "个人任务",
+        !task &&
+          scope !== "solo" &&
+          !(
+            action &&
+            (scope === "unknown" || /改用|改为|排查|校验|联调/.test(text))
+          ) &&
+          "个人任务",
         !action && "具体行动",
         !outcome && "结果",
       ].filter(Boolean);
@@ -111,8 +119,16 @@ export function writing(r: Evaluation, f: Facts) {
     );
     const baseline = weak("C2");
     const attribution = baseline || weak("C4");
+    if (narrative) {
+      for (const story of stories)
+        narratives.push(
+          story.missing.filter((v): v is string => typeof v === "string"),
+        );
+      if (baseline) baselineGaps++;
+      else if (attribution) unverified++;
+    }
     const logic = weak("M4");
-    const dense = e.points.find((_,i)=>longPoint(e,i));
+    const dense = e.points.find((_, i) => longPoint(e, i));
     function check(value: number, reason = "", quote = points[0]) {
       return { value, reason, quote, entry };
     }
@@ -149,7 +165,13 @@ export function writing(r: Evaluation, f: Facts) {
       !narrative
         ? null
         : attribution
-          ? check(0.5, baseline ? "这项变化缺少比较基准。" : "还看不出这项效果是怎么验证的。", attribution.quote)
+          ? check(
+              0.5,
+              baseline
+                ? "这项变化缺少比较基准。"
+                : "还看不出这项效果是怎么验证的。",
+              attribution.quote,
+            )
           : !outcome
             ? check(
                 0.25,
@@ -179,7 +201,7 @@ export function writing(r: Evaluation, f: Facts) {
         : check(1),
     ];
   });
-  return rules.flatMap(([name, max, good, advice], i) => {
+  const lines = rules.flatMap(([name, max, good, advice], i) => {
     const items = cases.flatMap((c) => (c[i] ? [c[i]!] : []));
     if (!items.length) return [];
     const worst = items.sort((a, b) => a.value - b.value)[0];
@@ -193,14 +215,70 @@ export function writing(r: Evaluation, f: Facts) {
         max,
         earned,
         reason: worst.reason || good,
-        advice: name === "STAR 叙事" && worst.reason
-          ? worst.reason.replace("这段描述还没交代清楚","结合这项任务，交代清楚")
-          : name === "成果与归因" && /最终一致|缓存一致/.test(worst.quote || "")
-            ? "如果测过同步延迟或更新失败后的恢复过程，写明测试结果。否则只写已经实现的同步方式。"
-            : advice,
+        advice:
+          name === "STAR 叙事" && worst.reason
+            ? worst.reason.replace(
+                "这段描述还没交代清楚",
+                "结合这项任务，交代清楚",
+              )
+            : name === "成果与归因" &&
+                /最终一致|缓存一致/.test(worst.quote || "")
+              ? "如果测过同步延迟或更新失败后的恢复过程，写明测试结果。否则只写已经实现的同步方式。"
+              : advice,
         entry: worst.entry,
         quote: worst.reason ? worst.quote : undefined,
       },
     ];
   });
+  const star = lines.find((l) => l.name === "STAR 叙事");
+  if (!star) return lines;
+  const count = narratives.length;
+  const gaps = ["结果", "个人任务", "具体行动", "背景"]
+    .map((name) => ({
+      name,
+      missing: narratives.filter((parts) => parts.includes(name)).length,
+    }))
+    .sort((a, b) => b.missing - a.missing);
+  const most = gaps[0];
+  const complete = star.earned / star.max >= 0.8 && most.missing <= count / 2;
+  const overall = complete
+    ? "整体符合 STAR 原则"
+    : star.earned / star.max >= 0.55
+      ? "部分符合 STAR 原则"
+      : "整体叙述不够完整";
+  const weak = (name: string) =>
+    lines.some((l) => l.name === name && l.earned < l.max);
+  let detail = "";
+  if (!complete && most.missing) {
+    const gap = {
+      结果: "做了什么有交代，实际效果还不清楚",
+      个人任务: "个人承担的任务还不够明确",
+      具体行动: "缺少解决问题的具体过程",
+      背景: "还不容易看出这些工作要解决什么问题",
+    };
+    detail = gap[most.name as keyof typeof gap];
+    if (
+      most.name === "结果" &&
+      gaps.find((g) => g.name === "具体行动")!.missing >= count / 2
+    )
+      detail = "具体做法和结果都交代得较少";
+  } else if (baselineGaps || unverified) {
+    const action =
+      !weak("具体性") && !weak("逻辑与专业表达") ? "做法具体，" : "";
+    detail =
+      action +
+      (baselineGaps >= unverified
+        ? "部分成果没写清比较基准"
+        : "部分成果与个人行动的联系不够清楚");
+  } else if (weak("职责与措辞"))
+    detail = "部分职责描述超出了现有材料能支持的范围";
+  else if (weak("具体性")) detail = "部分表述偏抽象，具体做法还不够鲜明";
+  else if (weak("逻辑与专业表达")) detail = "部分语句的逻辑关系还不够清楚";
+  else if (weak("精炼与可读性")) detail = "部分描述稍显冗长";
+  else if (most.missing) detail = "部分经历对" + most.name + "的交代还不够完整";
+  else detail = "任务、行动和结果都交代得很清楚";
+  const summary = overall + "，" + detail;
+  return lines.map((l) =>
+    l === star ? { ...l, summary, overallStar: complete } : l,
+  );
 }
