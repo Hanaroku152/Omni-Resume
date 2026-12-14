@@ -2,9 +2,9 @@
   .studio :is(.block-menu, .selection-tools, .columns-menu, .file-menu) {
     color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--fine);
+    border: 0;
     border-radius: 14px;
-    box-shadow: var(--popover-shadow);
+    box-shadow: var(--float-shadow);
   }
   .studio .block-menu {
     display: grid;
