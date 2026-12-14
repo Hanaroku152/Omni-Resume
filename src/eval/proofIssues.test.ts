@@ -45,3 +45,13 @@ it("does not praise contradictory metrics or compare unlike units", () => {
       false,
     );
 });
+it("keeps identical independent issues separate and respects three lines", () => {
+  const e = job("甲", "", ["负责参与开发", "负责参与开发", "编写测试"]);
+  e.pointRows = [4, 5, 3];
+  const list = notes([e], [{ id: "L2", state: "partial" }]);
+  for (const rule of ["L2", "wording"])
+    expect(list.filter((n) => n.rule === rule).map((n) => n.lineId)).toEqual([
+      "甲0",
+      "甲1",
+    ]);
+});
