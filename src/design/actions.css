@@ -93,9 +93,6 @@
     border: 1px solid var(--fine);
     padding: 0 10px;
   }
-  .icon-picker .mark-search:focus-within {
-    outline: 2px solid var(--ring);
-  }
   .studio .preview-toolbar .icon-picker .mark-search input:focus-visible { outline: none; }
   .studio .icon-picker .mark-search input {
     flex: 1;
