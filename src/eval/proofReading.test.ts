@@ -1,0 +1,56 @@
+import { ambiguousLatency, cachePromise, omitPromise } from "./proofAdvice";
+import { it, expect } from "vitest";
+import { prepareProof, unbold, incompleteDraft } from "./proofReading";
+import type { Note } from "./manuscript";
+
+function note(rule: string, body: string, quote?: string): Note {
+  return {
+    rule,
+    body,
+    title: rule === "L2" ? "这条描述占了 4 行，建议精简" : body,
+    type: "建议",
+    severity: "优化",
+    lineId: "a",
+    quote,
+    dimension: rule === "case" ? "语言表达" : "视觉与排版",
+    targets: [
+      {
+        id: "a",
+        kind: quote ? "text" : "block",
+        exact: quote,
+        boxes: [{ x: 0, y: 0, w: 1, h: 1, page: 0 }],
+      },
+    ],
+  };
+}
+const long = note("L2", "可以另起一条");
+const typo = note("case", "统一拼写", "Mysql");
+const source =
+  "**批量更新：**在该项目中，使用 Mysql 存储记录。只在压测中耗时降低 63%。";
+function run(
+  items: Note[],
+  text = source,
+  tone: "经典" | "mean" | "幼师" = "经典",
+) {
+  return prepareProof(
+    items,
+    [{ pointIds: ["a"], points: [unbold(text)] }],
+    new Map([["a", text]]),
+    tone,
+  );
+}
+it("combines feedback and preserves emphasis, qualifiers and figures in every voice", () => {
+  const versions = (["经典", "mean", "幼师"] as const).map((t) =>
+    run([long, typo], source, t),
+  );
+  for (const result of versions) {
+    expect(result).toHaveLength(1);
+    expect(result[0].margin).toBe("精简");
+    expect(result[0].edit?.draft).toBe(
+      "**批量更新：**使用 MySQL 存储记录。只在压测中耗时降低 63%。",
+    );
+    expect(result[0].targets).toHaveLength(2);
+    expect(result[0].dimensions).toEqual(["视觉与排版", "语言表达"]);
+  }
+  expect(new Set(versions.map((x) => x[0].title)).size).toBe(3);
+});
