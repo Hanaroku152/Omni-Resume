@@ -80,3 +80,22 @@ it("validates both excerpts, rejecting ambiguous, incomplete and invented citati
   );
   expect(list).toEqual([row]);
 });
+it("sorts by the first cited position across pages, leaving unlocated notes last", () => {
+  const list = [
+    { title: "待定位" },
+    { title: "第二页", targets: [{ boxes: [{ page: 1, y: 0.1, x: 0.1 }] }] },
+    {
+      title: "第一行",
+      targets: [
+        { boxes: [{ page: 1, y: 0.5, x: 0.2 }] },
+        { boxes: [{ page: 0, y: 0.1, x: 0.1 }] },
+      ],
+    },
+  ] as Note[];
+  expect(sourceOrder(list).map((n) => n.title)).toEqual([
+    "第一行",
+    "第二页",
+    "待定位",
+  ]);
+});
+
