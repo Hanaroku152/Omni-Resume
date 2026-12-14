@@ -1504,7 +1504,7 @@ export default function FreeStudio({
             )}
             {onCloseLeft && (
               <button
-                className="icon-button"
+                className="icon-button mobile-collapse"
                 aria-label="收起编辑区"
                 title="收起编辑区"
                 onClick={onCloseLeft}
