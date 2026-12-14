@@ -138,6 +138,21 @@ it("12 局部改写只发送变更经历，删除尾项不复用过期结果", a
             ],
           };
         const packet = JSON.parse(String(input));
+        if (packet.pointReview) {
+          expect(packet.entries).toHaveLength(1);
+          const quote = packet.entries[0].points[0];
+          return {
+            checked: [0],
+            findings: [
+              {
+                dimension: "语言表达",
+                title: "突出具体动作",
+                body: "先写查询对象。",
+                refs: [{ entry: 0, point: 0, quote }],
+              },
+            ],
+          };
+        }
         sizes.push(packet.entries.length);
         return {
           reviews: packet.entries.map(
@@ -158,6 +173,14 @@ it("12 局部改写只发送变更经历，删除尾项不复用过期结果", a
     a,
     entry("b", "开发查询服务并部署上线"),
   ]);
+  expect(
+    second.tasks.filter((t) => t.id.startsWith("P:")).map((t) => t.state),
+  ).toEqual(["复用", "完成"]);
+  expect(second.findings[1].refs[0]).toEqual({
+    entry: 1,
+    point: 0,
+    quote: "开发查询服务并部署上线",
+  });
   expect(sizes.sort()).toEqual([1, 1, 1, 1, 2]);
   expect(
     second.rows
@@ -165,6 +188,7 @@ it("12 局部改写只发送变更经历，删除尾项不复用过期结果", a
       .every((c) => c.comments?.[0].refs[0].source === 1),
   ).toBe(true);
   const last = await evaluateEntries([a]);
+  expect(last.findings).toHaveLength(1);
   expect(last.rows.every((r) => r.entry !== 1)).toBe(true);
 });
 
@@ -245,4 +269,79 @@ it("19 每个深度维度有独立提示词、证据约束和豁免", () => {
 it("20 模糊描述不能只靠出现技术栈通过实现机制检查", () => {
   expect(state("技术栈：Redis、缓存、MQ", "B3")).not.toBe("pass");
   expect(state("针对重复写入，采用请求序号实现幂等校验", "B3")).toBe("pass");
+});
+
+it("逐段审阅跳过空白与纯背景，遗漏正文只重试对应段，拒绝无效引用", async () => {
+  const cache: ReviewCache = new Map();
+  const model = {
+    baseUrl: "https://example.invalid",
+    apiKey: "",
+    model: "stub",
+  };
+  const calls: string[] = [];
+  const runSegments = async (entries: Facts["entries"]) =>
+    runReview({
+      models: { text: model, vision: model },
+      visual: false,
+      sheets: [],
+      jd: "",
+      cache,
+      timeout: 1000,
+      signal: new AbortController().signal,
+      progress: () => {},
+      data: evidence(prepare(entries, target), [], f),
+      request: async (_model, _prompt, input) => {
+        const p = JSON.parse(String(input));
+        if (!p.pointReview)
+          return {
+            reviews: p.entries.map(
+              (e: { points: string[] }, index: number) => ({
+                index,
+                quote: e.points[0],
+                state: "pass",
+                note: "已核对",
+              }),
+            ),
+          };
+        const points = p.entries[0].points;
+        calls.push(points[0]);
+        expect(p.entries).toHaveLength(1);
+        if (points.length > 1 && calls.length <= 2)
+          return {
+            checked: [0],
+            findings: [
+              {
+                dimension: "技术合理性",
+                title: "核实",
+                body: "需要确认",
+                refs: [{ entry: 0, point: 0, quote: "不存在" }],
+              },
+            ],
+          };
+        return {
+          checked: points.map((_: unknown, i: number) => i),
+          findings: [],
+          highlight: {
+            dimension: "技术合理性",
+            title: "取舍明确",
+            body: "保留方案与原因",
+            refs: [{ entry: 0, point: 0, quote: points[0] }],
+          },
+        };
+      },
+    });
+  await runSegments([entry("a", "背景：校园服务")]);
+  expect(calls).toHaveLength(0);
+  const entries = [
+    entry("a", "实现课程查询"),
+    { ...entry("b", "实现版本控制"), points: ["实现版本控制", "测试旧版本"] },
+    entry("c", "开发工作台"),
+  ];
+  const first = await runSegments(entries);
+  expect(first.tasks.find((t) => t.id === "P:1")?.state).toBe("部分完成");
+  expect(first.findings.every((n) => n.highlight)).toBe(true);
+  const second = await runSegments(entries);
+  expect(calls).toHaveLength(4);
+  expect(calls[3]).toBe("实现版本控制");
+  expect(second.findings.map((n) => n.refs[0].entry)).toEqual([0, 1, 2]);
 });
