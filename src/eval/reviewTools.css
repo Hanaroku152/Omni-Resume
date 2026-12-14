@@ -1,0 +1,276 @@
+.oe-dialog:not([open]) {
+  display: none !important;
+}
+.review-dock,
+.review-invite,
+.review-card header,
+.review-card footer,
+.review-marks > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.review-dock,
+.review-trigger {
+  position: relative;
+}
+.review-hop i {
+  position: absolute;
+  top: -10px;
+  right: -4px;
+  color: #e4a21d;
+  font: 20px/1 serif;
+}
+.studio .app-header .header-actions button.review-repeat {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 11px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-weight: 600;
+  background: var(--group);
+  border: none;
+  box-shadow: none;
+  color: var(--accent-text);
+}
+.studio .app-header .header-actions button.review-repeat svg {
+  color: inherit;
+}
+.studio .app-header .header-actions button.review-repeat:hover:enabled {
+  background: var(--down);
+  color: var(--text);
+}
+@media (max-width: 1160px) {
+  .studio .app-header .header-actions button.review-repeat {
+    padding-inline: 0;
+  }
+  .review-repeat span {
+    display: none;
+  }
+}
+.review-invite,
+.review-card {
+  z-index: 100;
+  box-shadow: var(--float-shadow);
+  border: 0;
+  border-radius: 12px;
+  background: light-dark(#fff9eb, #362f20);
+  color: light-dark(#233c5c, #ffe3ac);
+}
+.review-invite {
+  position: absolute;
+  top: calc(100% + 13px);
+  right: -16px;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  padding: 9px 10px 9px 14px;
+}
+.review-invite:before {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  top: -6px;
+  right: 46px;
+  background: inherit;
+  border: inherit;
+  border-bottom: none;
+  border-right: none;
+  transform: rotate(45deg);
+}
+.studio .app-header .header-actions .review-invite button,
+.studio .review-card button {
+  color: inherit;
+  background: none;
+  padding: 2px;
+  border: 0;
+  box-shadow: none;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  line-height: 1.6;
+  font-size: 13px;
+  white-space: normal;
+}
+.studio .review-card button:hover,
+.studio .review-invite button:hover {
+  color: #b87805;
+}
+.studio .zoom-control .review-marks > button {
+  width: auto;
+  min-width: 28px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.studio .zoom-control .review-marks > button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent-text);
+}
+@container (max-width: 740px) {
+  .review-marks > button span {
+    display: none;
+  }
+}
+@container (max-width: 420px) {
+  .studio .preview-toolbar .zoom-control:has(.review-marks) {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+}
+.studio .review-card {
+  position: fixed;
+  top: 145px;
+  right: 24px;
+  width: min(342px, calc(100vw - 32px));
+  padding: 16px;
+  background: light-dark(white, #202c3c);
+  color: light-dark(#203851, #e5edf9);
+  border-color: #899bae55;
+  font-size: 14px;
+  line-height: 1.65;
+  text-align: left;
+  white-space: normal;
+  overflow: auto;
+  max-height: 54vh;
+}
+.review-card header,
+.review-card footer {
+  justify-content: space-between;
+}
+.review-card p {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.review-card footer {
+  border-top: 1px solid #899bae55;
+  padding-top: 8px;
+  font-size: 12px;
+}
+.studio .export-eval {
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  border: 0;
+  box-shadow: none;
+}
+@media screen {
+  .paper-workspace [data-review-mark] {
+    outline: 1px dashed #c4851c;
+    outline-offset: 1px;
+    cursor: pointer;
+  }
+  .paper-workspace [data-review-mark="亮点"] {
+    outline-color: #218364;
+  }
+  .paper-workspace [data-review-mark="核对"] {
+    outline-color: #c34334;
+  }
+}
+@media (max-width: 760px) {
+  .review-invite {
+    position: fixed;
+    top: 70px;
+    right: 12px;
+  }
+  .review-invite:before {
+    display: none;
+  }
+  .studio .review-card {
+    top: auto;
+    bottom: 14px;
+    right: 16px;
+    max-height: 38vh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .review-hop {
+    animation: review-hop 0.55s ease-in-out 2;
+  }
+  .review-invite,
+  .review-card {
+    animation: review-pop 0.22s ease-out;
+  }
+  .studio .review-dock button:active {
+    scale: 0.97;
+  }
+}
+@keyframes review-hop {
+  50% {
+    transform: translateY(-4px);
+    box-shadow: 0 4px 14px #e7aa344d;
+  }
+}
+@keyframes review-pop {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@media print {
+  .review-invite,
+  .review-card,
+  .review-marks,
+  .export-eval {
+    display: none !important;
+  }
+}
+
+.studio .review-undo {
+  position: fixed;
+  bottom: 30px;
+  z-index: 100;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px #13254126;
+}
+.studio .review-undo button {
+  font-weight: 650;
+  text-decoration: underline;
+}
+.studio .spill-tools button:last-child {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .review-sparkles {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    pointer-events: none;
+    color: light-dark(#df970b, #ffcf62);
+    font: normal 18px/1 serif;
+  }
+  .review-sparkles::before,
+  .review-sparkles::after {
+    content: "✦";
+    position: absolute;
+    opacity: 0;
+    animation: review-spark 1.15s ease-out both;
+  }
+  .review-sparkles::after {
+    right: -1px;
+    top: -3px;
+    font-size: 11px;
+    animation-delay: .14s;
+  }
+  .review-trigger[aria-busy="true"] svg {
+    animation: review-simmer 1.8s ease-in-out infinite;
+  }
+}
+@keyframes review-spark {
+  0% { opacity: 0; transform: translateY(2px) scale(.2) rotate(-25deg); }
+  32% { opacity: 1; transform: translateY(-12px) scale(1.15) rotate(8deg); }
+  57% { opacity: 1; transform: translateY(-8px) scale(1); }
+  100% { opacity: 0; transform: translateY(-14px) scale(.5); }
+}
+@keyframes review-simmer {
+  0%, 46%, 100% { transform: none; }
+  7%, 26% { transform: scale(1.06, .93); }
+  16% { transform: translateY(-4px) rotate(-7deg); }
+  35% { transform: translateY(-2px) rotate(5deg); }
+}
