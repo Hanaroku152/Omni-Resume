@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import App from "./Studio";
 import "./studio.css";
 import "./editor-chrome.css";
+import "./design/brand.css";
 import "./design/tokens.css";
 import "./editor-details.css";
 import "./design/panels.css";
