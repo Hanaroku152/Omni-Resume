@@ -2,9 +2,6 @@
   .studio .app-header .brand {
     min-width: auto;
   }
-  .studio .app-header .brand > span {
-    letter-spacing: -0.025em;
-  }
   .studio .quick-tour {
     text-align: left;
     color: var(--text);
@@ -143,7 +140,7 @@
   .studio .zoom-track {
     display: flex;
     align-items: center;
-    flex: 1;
+    flex: 0 1 clamp(72px, 12cqw, 132px);
     min-width: 48px;
     height: 26px;
   }
