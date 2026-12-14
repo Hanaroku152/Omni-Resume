@@ -1,6 +1,9 @@
 import { ReviewPanel, type Session } from "./eval/ReviewPanel";
-import { collectReview } from "./review";
-import { ClipboardCheck } from "lucide-react";
+import { ReviewTrigger,ReviewMarks } from "./eval/ReviewTools";
+import { reviewStamp,reviewReady } from "./eval/reviewExperience";
+import { incompleteDraft } from "./eval/proofReading";
+import { openReview, collectReview, renderedRows } from "./review";
+
 import { GettingStarted } from "./GettingStarted";
 import { StartResume } from "./StartResume";
 import { hasStarterText, isStarter } from "./starter";
@@ -106,6 +109,8 @@ import {
 import type { UserTemplate } from "./templateLibrary";
 import { UserTemplateCard } from "./UserTemplateCard";
 import "./template-maker.css";
+import "./design/motion.css";
+import { usePaperFeedback, turnHistoryIcon } from "./paperFeedback";
 import { PreviewZoom } from "./PreviewZoom";
 import { ImageUploadDialog } from "./ImageUploadDialog";
 import { FreeLoading } from "./FreeLoading";
@@ -517,10 +522,22 @@ export default function Studio() {
   const linkedFiles = useRef(new Map<string, { handle: ResumeFileHandle; base: string; synced?:Resume }>());
   const fileOperation = useRef(false);
   const [preparingReview, setPreparingReview] = useState(false);
-  const [review,setReview]=useState<(ReturnType<typeof collectReview> & {documentId:string})|null>(null);
+  const [review,setReview]=useState<(ReturnType<typeof collectReview> & {documentId:string; source:Resume})|null>(null);
+  const sampleRef = useRef<HTMLDivElement>(null);
   const [trialLayout,setTrialLayout] = useState('');
   const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;message:string}|null>(null)
-  const reviewSessions=useRef(new Map<string,Session>());
+  const reviewSessions=useRef(new Map<string,Session & {stamp:string}>());
+  const [minimized,setMinimized]=useState(false);
+  const [reviewStatus,setReviewStatus]=useState("");
+  const [removedFrom,setRemovedFrom]=useState<Resume|null>(null);
+  useEffect(()=>{
+    setReview(null);setMinimized(false);setReviewStatus("");setRemovedFrom(null);
+  },[activeId]);
+  useEffect(()=>{
+    if(!removedFrom)return;
+    const timer=setTimeout(()=>setRemovedFrom(null),5500);
+    return ()=>clearTimeout(timer);
+  },[removedFrom]);
   const [showHistory,setShowHistory]=useState(false);
   const [starting,setStarting]=useState(false);
   const [conflict,setConflict]=useState(false);
@@ -768,6 +785,8 @@ export default function Studio() {
     setPreview(null);
     previewScroll.current = null;
     const previous = ref.current;
+    if (!group && previous.lines.length > next.lines.length &&
+        previous.lines.some(line=>line.kind!=="blank" && !next.lines.some(l=>l.id===line.id))) setRemovedFrom(next);
     const now = Date.now();
     if (
       !group ||
@@ -922,6 +941,7 @@ export default function Studio() {
   };
   const undo = () => {
     if (!past.length) return;
+    turnHistoryIcon("undo");
     pinnedPreview.current = false;
     setPreview(null);
     previewScroll.current = null;
@@ -934,6 +954,7 @@ export default function Studio() {
   };
   const redo = () => {
     if (!future.length) return;
+    turnHistoryIcon("redo");
     pinnedPreview.current = false;
     setPreview(null);
     previewScroll.current = null;
@@ -1489,6 +1510,7 @@ export default function Studio() {
   ]);
   useEffect(() => {
     setTrialLayout("");
+    sampleRef.current?.replaceChildren();
     if (!reviewEdit || reviewEdit.documentId !== activeId || !reviewEdit.draft.trim() ||
         reviewEdit.draft === reviewEdit.original || mode === "free") return;
     const timer = window.setTimeout(() => {
@@ -1502,7 +1524,23 @@ export default function Studio() {
       );
       const height = (layout: Piece[][]) => Math.round(layout.flat().reduce((sum,piece) =>
         sum + (piece.line.id === reviewEdit.id ? piece.height : 0),0) * 25.4 / 96);
-      setTrialLayout("按当前版式试排 · 本段 " + height(pages) + " → " + height(trial) + " mm" +
+      const line = view.lines.find(l => l.id === reviewEdit.id);
+      const host = measureRef.current;
+      const preview = sampleRef.current;
+      if (!line || !host || !preview) return;
+      const display = (text: string) => {
+        measureRow(node, view.settings, view.template, line.id === contactId, {...line,text}, text, false,
+          designFor(line), beforeHeadings.has(line.id), entryIcons.get(line.id));
+        return renderedRows(node.querySelector<HTMLElement>(".ink") || node);
+      };
+      const before = display(reviewEdit.original), after = display(reviewEdit.draft);
+      const sheet = host.cloneNode(true) as HTMLElement;
+      sheet.removeAttribute("aria-hidden");
+      sheet.inert = true;
+      sheet.style.zoom = String(Math.min(1, preview.clientWidth / Math.max(1,host.offsetWidth)));
+      preview.replaceChildren(sheet);
+      const rows = before && after ? before + " 行 → " + after + " 行 · " : "";
+      setTrialLayout("按当前版式试排 · " + rows + "本段 " + height(pages) + " → " + height(trial) + " mm" +
         (paperMode === "long" ? "" : " · 全文 " + pages.length + " → " + trial.length + " 页") +
         (trial.length > pages.length ? "，新增分页，可先精简重复背景。" : ""));
     },180);
@@ -1564,6 +1602,41 @@ export default function Studio() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [autoZoom, leftWidth, mobile, paperWidth, mode]);
+  // 格式栏换行时，左侧模式栏跟随它的实际高度。
+  useLayoutEffect(() => {
+    const bench = workspace.current?.closest<HTMLElement>(".workbench");
+    const toolbar = bench?.querySelector<HTMLElement>(".preview-toolbar");
+    const format = toolbar?.querySelector<HTMLElement>(".source-toolbar");
+    const editor = bench?.querySelector<HTMLElement>(".editor-panel");
+    if (!bench || !toolbar || !format || !editor) return;
+    const tabs = editor.querySelector<HTMLElement>(".mode-tabs");
+    if (!tabs) return;
+    const switcher = bench?.closest(".studio")?.querySelector<HTMLElement>(".doc-switch");
+    const header = switcher?.closest("header");
+    const brand = header?.querySelector(".brand");
+    const align = () => {
+      if (switcher) {
+        // The editor slides in from -9px. Measure the stationary workbench instead.
+        const edge = bench.getBoundingClientRect().left + editor.getBoundingClientRect().width;
+        const width = edge - switcher.getBoundingClientRect().left;
+        switcher.style.setProperty("--aligned-width", width + "px");
+      }
+      format.toggleAttribute("data-stacked-tabs", getComputedStyle(tabs).display === "grid");
+      const rect = format.getBoundingClientRect();
+      editor.style.setProperty("--format-height", rect.height + "px");
+    };
+    const observer = new ResizeObserver(align);
+    if (header) observer.observe(header);
+    if (brand) observer.observe(brand);
+    observer.observe(format);
+    observer.observe(editor);
+    align();
+    return () => {
+      observer.disconnect();
+      switcher?.style.removeProperty("--aligned-width");
+      format.removeAttribute("data-stacked-tabs");
+    };
+  }, [mode, editorOpen]);
   // Markdown 里把「跳到的那一行」画一条高亮带（不抢焦点，右边还能继续编辑）
   const showMdLineMark = (
     el: HTMLTextAreaElement,
@@ -2371,6 +2444,8 @@ export default function Studio() {
     previewReveal.current = false;
     settings({ headerAlign: align });
   };
+  const justFit = usePaperFeedback(workspace, activeId, view.template, pages, previewPageCount,
+    paperMode === "a4" && mode !== "free" && mode !== "maker", view === doc && !preview);
   const spill = paperMode === "a4" && pages.length === 2 && previewPageCount === 2 &&
     pages[1].reduce((sum, piece) => sum + piece.height, 0) < basePaperHeight * 0.25
     ? pages[1][0] : undefined;
@@ -2410,7 +2485,7 @@ export default function Studio() {
         pinnedPreview.current=true;
         setNotice("");
         setPreview({key:"fit",kind:"fit",doc:{...doc,settings:next},ids:[],
-          label:`页边距 ${next.top} / ${next.right} / ${next.bottom} / ${next.left} px，正文行距 ${next.bodyLineHeight??next.lineHeight}，字号不变`});
+          label:`页边距 ${[doc.settings.top,doc.settings.right,doc.settings.bottom,doc.settings.left].join("/")} → ${[next.top,next.right,next.bottom,next.left].join("/")} px，正文行距 ${doc.settings.bodyLineHeight??doc.settings.lineHeight} → ${next.bodyLineHeight??next.lineHeight}，字号不变`});
         return;
       }
       setNotice("保留字号和正文后仍超过一页，建议精简内容。原排版已保留。");
@@ -2777,10 +2852,65 @@ export default function Studio() {
       />
     </aside>
   );
+  const session=reviewSessions.current.get(activeId);
+  const stamp=useMemo(()=>reviewStamp(doc),[doc]);
+  function changedLines(originals:Map<string,string>){
+    const changed=new Set<string>();
+    if(activeIdRef.current!==activeId)return undefined;
+    const latest=new Map(ref.current.lines.map(l=>[l.id,l.text]));
+    for(const [id,text] of originals)if(latest.get(id)!==text)changed.add(id);
+    return changed;
+  }
+  function editFromReview(id:string,note:NonNullable<Session["notes"]>[number],original:string){
+        if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
+        setReviewEdit({documentId:activeId,id,original,draft:note.edit?.original===original && note.edit.draft ? note.edit.draft : original,message:note.title+" · "+note.body+(note.alternatives ? " "+note.alternatives.join(" 或 ") : "")+(note.fill?" 参考写法："+note.fill:"")})
+        window.focus()
+        return true
+  }
+  const startReview=async()=>{
+    if(review){setMinimized(false);return}
+
+              const root = workspace.current;
+              const doc = ref.current;
+              if (!root) return;
+              setPreparingReview(true);
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              try {
+                // Layout may enqueue font requests on the first frame.
+                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+                await Promise.race([
+                  document.fonts.ready,
+                  new Promise<void>(resolve => { timer = setTimeout(resolve, 10000); }),
+                ]);
+                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+                if (workspace.current !== root || doc !== ref.current) {
+                  setNotice("简历内容已变化，请重新发起评测。");
+                  return;
+                }
+                if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
+                  setNotice("预览还在加载，请稍后重新评测。");
+                  return;
+                }
+                const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
+                setReview({...data,documentId:activeId,source:doc});
+              } finally {
+                clearTimeout(timer);
+                setPreparingReview(false);
+              }
+  };
   return (
     <div
       className={`studio ${mode === "free" || mode === "maker" ? "free-mode" : ""} ${dark ? "is-dark" : ""}`}
       style={{ "--editor-width": leftWidth + "px" } as CSSProperties}
+      onPointerDownCapture={event => event.currentTarget.setAttribute("data-pointer", "")}
+      onKeyDownCapture={event => {
+        if (event.key === "Tab" || event.key.startsWith("Arrow")) {
+          event.currentTarget.removeAttribute("data-pointer");
+        }
+      }}
+      onBlurCapture={event => {
+        if (!event.relatedTarget) event.currentTarget.removeAttribute("data-pointer");
+      }}
     >
       <style>{mode === "maker" ? "" : customCss}</style>
       {(view.freeform?.base === "flow" || paperMode === "long") && mode !== "free" && (
@@ -2790,22 +2920,22 @@ export default function Studio() {
         create={(template,name)=>{setStarting(false);createDoc("blank",template,name)}} />}
       {reviewEdit&&reviewEdit.documentId===activeId&&<dialog className="oe-dialog" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>setReviewEdit(null)}>
         <div className="oe-head"><h2>根据批注修改原文</h2><button onClick={()=>setReviewEdit(null)}>关闭</button></div>
-        <div className="oe-body"><p>{reviewEdit.message}</p><h3>当前原文</h3><p>{reviewEdit.original}</p><h3>修改稿</h3>
+        <div className="oe-body"><p>{reviewEdit.message}</p><h3>当前原文</h3><p>{reviewEdit.original.split("**").map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}</p><h3>修改稿</h3>
         <textarea aria-label="修改稿" style={{height:144}} value={reviewEdit.draft} onChange={e=>setReviewEdit({...reviewEdit,draft:e.target.value})}/>
+        <div className="trialSample" role="group" aria-label="修改后排版" ref={sampleRef} />
         {trialLayout && <p role="status">{trialLayout}</p>}
+        {incompleteDraft(reviewEdit.draft) && <p>请先填写或删除待补充的内容。</p>}
         <small>保留 Markdown 标记，只填写可核实的信息。确认后可撤销。</small></div>
         <div className="oe-foot"><button onClick={()=>{setReviewEdit(null);locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)}}>定位原文</button>
-        <button className="oe-main" disabled={!reviewEdit.draft.trim()||reviewEdit.original===reviewEdit.draft} onClick={()=>{
+        <button className="oe-main" disabled={!reviewEdit.draft.trim()||incompleteDraft(reviewEdit.draft)||reviewEdit.original===reviewEdit.draft} onClick={()=>{
           if(ref.current.lines.find(l=>l.id===reviewEdit.id)?.text!==reviewEdit.original){setReviewEdit(null);setNotice("原文已变化，请重新评测");return}
           updateLine(reviewEdit.id,reviewEdit.draft);setReviewEdit(null)
           requestAnimationFrame(()=>{locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)})
         }}>确认应用</button></div></dialog>}
-      {review && review.documentId===activeId && <ReviewPanel input={review} onEdit={(id,note,original)=>{
-        if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
-        setReviewEdit({documentId:activeId,id,original,draft:note.edit?.original===original && note.edit.draft ? note.edit.draft : original,message:note.title+" · "+(note.edit?.action || note.body)})
-        window.focus()
-        return true
-      }} previous={reviewSessions.current.get(activeId)} close={()=>setReview(null)} done={session=>reviewSessions.current.set(activeId,session)}/>}
+      {review && review.documentId===activeId && <ReviewPanel input={review} changedLines={changedLines} onEdit={editFromReview}
+        previous={session} hidden={minimized} stale={review.source!==doc && reviewStamp(review.source)!==stamp} minimize={()=>setMinimized(true)} onStatus={setReviewStatus}
+        close={()=>{setReview(null);setMinimized(false);setReviewStatus("")}}
+        done={result=>reviewSessions.current.set(activeId,{...result,stamp:reviewStamp(review.source)})}/>}
       {showHistory && <VersionHistory key={activeId} docId={activeId} current={()=>{freeApi.current?.flush();return ref.current}}
         close={()=>setShowHistory(false)}
         restore={value=>{setShowHistory(false);importDoc({...value,name:value.name.slice(0,32)+" · 恢复副本"})}}
@@ -2895,7 +3025,7 @@ export default function Studio() {
           ) : saved.includes("保存中") ? (
             <Clock3 size={14} />
           ) : (
-            <CircleCheck size={14} />
+            <CircleCheck size={14} className={saved.startsWith("已保存") ? "saved-check" : ""} />
           )}
           {saved.startsWith("已保存") && (activeEntry?.folder||linkedFile)?"已保存 · "+syncLabel:saved}
         </span>
@@ -3026,42 +3156,19 @@ export default function Studio() {
               </div>
             )}
           </div>
-          <button className="review-trigger" title="简历评测 · 在新标签页打开本地报告"
-            aria-label="简历评测" disabled={preparingReview || mode==="maker" || mode==="free" || !!preview}
-            aria-busy={preparingReview}
-            onClick={async () => {
-              const root = workspace.current;
-              const doc = ref.current;
-              if (!root) return;
-              setPreparingReview(true);
-              let timer: ReturnType<typeof setTimeout> | undefined;
-              try {
-                // Layout may enqueue font requests on the first frame.
-                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-                await Promise.race([
-                  document.fonts.ready,
-                  new Promise<void>(resolve => { timer = setTimeout(resolve, 10000); }),
-                ]);
-                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-                if (workspace.current !== root || doc !== ref.current) {
-                  setNotice("简历内容已变化，请重新发起评测。");
-                  return;
-                }
-                if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
-                  setNotice("预览还在加载，请稍后重新评测。");
-                  return;
-                }
-                const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
-                setReview({...data,documentId:activeId});
-              } finally {
-                clearTimeout(timer);
-                setPreparingReview(false);
-              }
-            }}>
-            <ClipboardCheck size={17}/><span>{preparingReview ? "准备评测…" : "简历评测"}</span>
-          </button>
+          <ReviewTrigger key={activeId} doc={doc} id={activeId} session={session}
+            changed={!!session && session.stamp!==stamp} status={minimized ? reviewStatus : ""}
+            blocked={preparingReview || mode==="maker" || mode==="free" || !!preview}
+            quiet={!!review || !!exportIssues || !!reviewEdit || !!spill || (!!notice && !notice.startsWith("已")) || agentOpen}
+            preparing={preparingReview} start={startReview}
+            reopen={()=>{
+              if(session && !openReview(session.report,(id,note)=>editFromReview(id,note,session.originals.get(id)??""),()=>changedLines(session.originals)))
+                setNotice("未能打开报告，请允许弹出窗口。");
+            }}/>
+
           <button
             className="primary"
+            data-exporting={exportBusy}
             disabled={exportBusy || mode === "maker" || preview?.kind==="fit"}
             onClick={async () => {
               if (mode === "free") {
@@ -3121,7 +3228,7 @@ export default function Studio() {
               }
             }}
           >
-            <Download size={16} />
+            <Download size={16} className="pdf-download" />
             {exportBusy ? "准备导出…" : "导出 PDF"}
           </button>
         </div>
@@ -3134,6 +3241,7 @@ export default function Studio() {
         磁盘文件已变化或暂时无法读取，已暂停写回。
         <button onClick={readDisk}>重新读取文件</button>
       </div>}
+      {removedFrom===doc && <div className="notice review-undo" role="status">已删除内容 <button onClick={()=>{undo();setRemovedFrom(null)}}>撤销</button></div>}
       {notice && !/^已(加入|应用|载入|导入)/.test(notice) && (
         <div className="notice" role="status">
           {notice}
@@ -3142,19 +3250,18 @@ export default function Studio() {
           </button>
         </div>
       )}
-      {!editorOpen && (
-        <button
-          className="edge-tab edge-left"
-          aria-label="展开编辑区"
-          title="展开编辑区"
-          onClick={() => {
-            setEditorOpen(true);
-            setMobile("editor");
-          }}
-        >
-          <PanelLeft size={17} />
-        </button>
-      )}
+      <button
+        className="edge-tab edge-left editor-drawer"
+        aria-expanded={editorOpen}
+        aria-label={editorOpen ? "收起编辑区" : "展开编辑区"}
+        title={editorOpen ? "收起编辑区" : "展开编辑区"}
+        onClick={() => {
+          setEditorOpen(!editorOpen);
+          if (!editorOpen) setMobile("editor");
+        }}
+      >
+        <PanelLeft size={17} />
+      </button>
       {(mode === "maker" || mode === "free") && !propertiesOpen && !agentOpen && (
         <button
           className="edge-tab edge-right"
@@ -3416,8 +3523,8 @@ export default function Studio() {
                     ))}
                   </div>
                 )}
-                <footer className="editor-footer">
-                  {mode === "md" ? (
+                {mode === "md" ? (
+                  <footer className="editor-footer">
                     <div className="md-status">
                       <span>{source.split("\n").length} 行 · {source.length} 字符</span>
                       <label title="滚动 Markdown 或预览时，让另一侧跟随当前段落">
@@ -3426,10 +3533,12 @@ export default function Studio() {
                         同步滚动
                       </label>
                     </div>
-                  ) : isStarter(doc) && !activeEntry?.folder && !linkedFile ? (
+                  </footer>
+                ) : isStarter(doc) && !activeEntry?.folder && !linkedFile ? (
+                  <footer className="editor-footer">
                     <GettingStarted create={()=>setStarting(true)} />
-                  ) : "内容自动保存到本机 · 无需登录"}
-                </footer>
+                  </footer>
+                ) : null}
               </aside>
               <div
                 role="separator"
@@ -3457,19 +3566,6 @@ export default function Studio() {
           >
             {freeEntering && <FreeLoading overlay />}
             <div className="preview-toolbar">
-              <PreviewZoom
-                autoFit={autoZoom}
-                value={zoom}
-                onChange={(value) => {
-                  setAutoZoom(false);
-                  setZoom(value);
-                }}
-                onFit={() => setAutoZoom(true)}
-              >
-                <QuickActions trigger={iconTrigger} key={activeId + mode} doc={doc} selected={selected}
-                  templatesOpen={libraryOpen} onToggleTemplates={() => setLibraryOpen(open => !open)}
-                  disabled={!!preview || agentOpen} apply={historyUpdate} fit={fitOnePage} />
-              </PreviewZoom>
               <SourceToolbar
                 paperMode={paperMode}
                 onPaperModeChange={setPaperMode}
@@ -3485,6 +3581,21 @@ export default function Studio() {
                 onCss={() => setCssOpen(true)}
                 onTypes={() => setModal("type")}
               />
+              <PreviewZoom
+                autoFit={autoZoom}
+                value={zoom}
+                onChange={(value) => {
+                  setAutoZoom(false);
+                  setZoom(value);
+                }}
+                onFit={() => setAutoZoom(true)}
+              >
+                {session && !preview && !exportIssues && !review && <ReviewMarks onEdit={editFromReview} key={activeId} doc={doc} session={session} workspace={workspace} pages={pages}
+                  locate={id=>{setEditorOpen(true);setMobile("editor");requestAnimationFrame(()=>{locate(id);revealInPaper(id)})}}/>}
+                <QuickActions trigger={iconTrigger} key={activeId + mode} doc={doc} selected={selected}
+                  templatesOpen={libraryOpen} onToggleTemplates={() => setLibraryOpen(open => !open)}
+                  disabled={!!preview || agentOpen} apply={historyUpdate} fit={fitOnePage} fitting={preview?.kind==="fit" && previewPageCount===1} />
+              </PreviewZoom>
             </div>
             {preview && (
               <div className="preview-banner" role="status">
@@ -3545,8 +3656,10 @@ export default function Studio() {
                     <span className="page-caption">
                       <FileText size={12} aria-hidden="true" />
                       {paperMode === "long" ? "无限长纸" : `第 ${page + 1} 页`}
+                      {page===0 && justFit && <span className="page-success" role="status">✦ 刚好一页</span>}
                       {paperMode !== "long" && previewPageCount > 1 && ` · 共 ${previewPageCount} 页`}
                       {page===0 && spill && !preview && <span className="spill-tools">
+                        <span>第二页仅占约 {Math.max(1,Math.round(pages[1].reduce((n,p)=>n+p.height,0)*100/basePaperHeight))}%</span>
                         <button onClick={locateSpill}>定位跨页内容</button>
                         <button onClick={fitOnePage}>预览单页排版</button>
                       </span>}
@@ -3920,6 +4033,7 @@ export default function Studio() {
       {exportIssues && (
         <ExportReview
           issues={exportIssues}
+          onReview={!session && !review && reviewReady(doc) ? ()=>{setExportIssues(null);requestAnimationFrame(()=>void startReview())} : undefined}
           width={paperWidth}
           height={paperHeight}
           long={paperMode === "long"}
