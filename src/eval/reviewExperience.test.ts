@@ -1,0 +1,34 @@
+import { it, expect } from "vitest";
+import { initialResume, type Resume } from "../flow";
+import { reviewReady, reviewStamp, liveNotes } from "./reviewExperience";
+import type { Session } from "./ReviewPanel";
+
+function draft(): Resume {
+  return {
+    ...initialResume(),
+    lines: [
+      { id: "1", kind: "name", text: "李同学" },
+      { id: "2", kind: "text", text: "li@school.test" },
+      { id: "3", kind: "section", text: "教育背景" },
+      { id: "4", kind: "entry", text: "软件工程本科" },
+      { id: "5", kind: "section", text: "项目经历" },
+      {
+        id: "6",
+        kind: "bullet",
+        text: "实现了检索服务，延迟降至 8.7 ms。".repeat(10),
+      },
+    ],
+  };
+}
+
+it("only invites a populated resume without template fields", () => {
+  expect(reviewReady(initialResume())).toBe(false);
+  const doc = draft();
+  expect(reviewReady(doc)).toBe(true);
+  doc.lines[3].text = "202X 本科";
+  expect(reviewReady(doc)).toBe(false);
+  doc.lines[3].text = "本科";
+  doc.lines[5].text = "检索";
+  expect(reviewReady(doc)).toBe(false);
+});
+
