@@ -15,6 +15,7 @@ export function QuickActions({
   selected,
   apply,
   fit,
+  fitting,
   templatesOpen,
   onToggleTemplates,
   disabled,
@@ -24,6 +25,7 @@ export function QuickActions({
   selected: string;
   apply: (doc: Resume) => void;
   fit: () => void;
+  fitting: boolean;
   templatesOpen: boolean;
   onToggleTemplates: () => void;
   disabled: boolean;
@@ -107,7 +109,12 @@ export function QuickActions({
       else if (!action.from) {
         setAction({ type: "brush", from: line });
         return;
-      } else apply(paintRow(doc, action.from, line));
+      } else {
+        apply(paintRow(doc, action.from, line));
+        if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+          node.animate([{backgroundColor:"#ffda7766"}, {backgroundColor:"transparent"}], {duration:460});
+        }
+      }
       setAction(null);
     };
     document.addEventListener("click", pick, true);
@@ -138,7 +145,7 @@ export function QuickActions({
           )
         }
       >
-        <Paintbrush />
+        <Paintbrush style={action?.type==="brush" ? {color:doc.settings.accent} : undefined} />
         <span>格式刷</span>
       </button>
       <button
@@ -164,7 +171,7 @@ export function QuickActions({
           fit();
         }}
       >
-        <FileDown />
+        <i className="merge-paper" data-fitting={fitting} aria-hidden="true"><FileDown /><FileDown /></i>
         <span>优化至一页</span>
       </button>
       <button
