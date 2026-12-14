@@ -1,4 +1,10 @@
-import { asserted } from "./claims";
+import { asserted, comparisonEvidence, singleWriteSync } from "./claims";
+
+export function contributionAction(point: string) {
+  const text = asserted(point);
+  return /(?:负责|实现|设计|开发|构建|搭建|排查|部署|复现|修复|提出|新增|重构|维护|主导|编写|完成|引入|验证|改为|提取|切分|标注|重建|绑定|合并|implemented|developed|built).{2,}/i.test(text) ||
+    /(?:为|给|对).{1,24}(?:增加|接入|加入|补充|改造).{2,}|(?:增加|加入|补充).{0,12}(?:重试|幂等|用例|告警|校验)/.test(text);
+}
 
 export function pointRole(text: string) {
   const t = text.trim();
@@ -51,10 +57,23 @@ export function taskGroups(points: string[]) {
 }
 
 export function contradictsBaseline(comment: string, source: string) {
-  const hasPair =
-    /\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|倍|万|个)?\s*(?:→|->|下降至|降至|提升至|提高至|缩短至|增至|到|至)\s*\d/i;
+  const evidence = comparisonEvidence(source);
+  const asks = /(?:补充|补上|补齐|缺少|未(?:写明|说明|给出|交代)|没有|缺乏|交代一下|请注明|需说明)(?:基本|具体|实验的|相同的|相应的|本次)?/;
+  if (singleWriteSync(source) && /(?:消除|减少|避免).{0,8}双写/.test(comment) &&
+      /量化|前后对照|对照实验/.test(comment) && !/延迟|吞吐|一致性|恢复|重试/.test(comment)) return true;
+  if (evidence.comparable && /(?:把|将)(?:已有的)?(?:测试|评测|对照)条件.{0,14}(?:放在一起|放到一起|写在一起|并列|放在同一句)/.test(comment)) return true;
+  for (const clause of comment.split(/[，。；]/)) {
+    const request = asks.exec(clause);
+    if (!request || /(?:无需|不用|不必|不需要)$/.test(clause.slice(0,request.index))) continue;
+    const object = clause.slice(request.index + request[0].length);
+    if (evidence.comparable && /^(?:测试条件|评测条件|对照条件|前后对照|测试场景)(?:$|和|与|以便|来|[、：])/.test(object)) return true;
+    if (evidence.size && /^(?:样本量|样本数量)/.test(object)) return true;
+    if (evidence.images && /^图片数量/.test(object)) return true;
+    if (evidence.questions && /^(?:题集规模|测试集大小)/.test(object)) return true;
+    if (evidence.corpus && /^(?:是否使用|是否采用)?同一(?:题集|数据集)/.test(object)) return true;
+  }
   return (
-    hasPair.test(asserted(source)) &&
+    evidence.pair &&
     /(?:缺(?:乏|少)?|未(?:给出|列出|说明|提供|写明)|没有|补充|补上|补齐)(?:了|任何|原始|优化前的|对照|具体|性能|样本和|样本与|样本及|样本、){0,3}(?:基线|起点值|优化前的数值)(?!条件|环境|口径|是否)/.test(
       comment,
     )
@@ -73,7 +92,18 @@ export function projectScope(e: ProjectSource) {
   return "unknown";
 }
 
+// The number of listed projects is not a missing qualification. Keep advice
+// about an extra test, feature or scenario inside an existing project.
+export function asksForMoreProjects(text: string) {
+  const proposal = text.replace(/(?:无需|不用|不必|不建议|不需要|不要求|已经|已|独立)(?:再)?(?:做|写|补|增加|补充|完成|开发)/g, "");
+  return /项目(?:经历|数量|个数)?(?:太少|偏少|数量不足)|项目数量不足|凑够.{0,3}个项目/.test(proposal) ||
+    /(?:再做|再写|再加|新增|新做|另做|新建|新开|再补|增加|补充|完成|开发|补做|还缺|缺少|添加|扩充)(?:一个|一段|第二个|第三个|两段|两个|一项|新的|一份|1个|2个|3个|至少一个|额外的|更多)[\w\u4e00-\u9fa5 ]{0,14}项目(?:经历)?(?!中|的|内|功能|模块|测试|验证|场景|细节|需求)/.test(proposal);
+}
+
 export function unsupportedDivision(text: string, entries: ProjectSource[]) {
+  if (entries.some(e => projectScope(e) !== "team" &&
+      /接手任务|接手后|与.{0,8}联调|实现、联调/.test(text) &&
+      !/接手|联调/.test(e.points.join(" ")))) return true;
   const division = /分工|与同伴|团队职责|个人与团队|团队与个人|和队友/.test(text);
   const vague = /(?:个人边界|职责边界|个人贡献|个人职责|个人负责的部分).{0,8}(?:待|不明|不清|模糊|需|难)|(?:缺少|未说明|未交代|核实|明确).{0,5}(?:个人边界|职责边界|个人职责)/.test(text);
   if (!division && !vague) return false;
