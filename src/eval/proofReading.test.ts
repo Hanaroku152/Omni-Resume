@@ -64,3 +64,8 @@ it("keeps incomplete facts out of ready-to-apply drafts", () => {
       .edit,
   ).toBeUndefined();
 });
+it("keeps the task and result bold without changing the text", () => {
+  const text = "**检索：**使用 **索引** 与 **缓存**，**耗时下降 12%**。";
+  const draft = run([note("M3", "加粗过多")], text)[0].edit?.draft;
+  expect(draft).toBe("**检索：**使用 索引 与 缓存，**耗时下降 12%**。");
+});
