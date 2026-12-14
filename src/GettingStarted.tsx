@@ -15,23 +15,9 @@ const tips = [
     "出现第二页时，可以预览一页排版。确认后才会应用，导出前还可以检查分页。",
   ],
 ];
-const key = "zhixu.intro.seen";
 export function GettingStarted({ create }: { create: () => void }) {
-  const [step, setStep] = useState(() => {
-    try {
-      return localStorage.getItem(key) ? -1 : 0;
-    } catch {
-      return 0;
-    }
-  });
-  function dismiss() {
-    setStep(-1);
-    try {
-      localStorage.setItem(key, "yes");
-    } catch {
-      /* Optional preference. */
-    }
-  }
+  const [step, setStep] = useState(-1);
+  const dismiss = () => setStep(-1);
   return (
     <>
       {step >= 0 && (
