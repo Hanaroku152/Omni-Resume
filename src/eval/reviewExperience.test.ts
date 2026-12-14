@@ -32,3 +32,15 @@ it("only invites a populated resume without template fields", () => {
   expect(reviewReady(doc)).toBe(false);
 });
 
+it("retains the report on punctuation edits but flags metrics and layout changes", () => {
+  const doc = draft(),
+    stamp = reviewStamp(doc);
+  doc.lines[5].text = doc.lines[5].text.slice(0, -1);
+  expect(reviewStamp(doc)).toEqual(stamp);
+  doc.lines[5].text = doc.lines[5].text.replace("8.7", "87");
+  expect(reviewStamp(doc)).not.toEqual(stamp);
+  const other = draft();
+  other.settings.left += 4;
+  expect(reviewStamp(other)).not.toEqual(stamp);
+});
+
