@@ -33,3 +33,15 @@ it("keeps a single comparison for overlapping jobs, not consecutive or remote pe
   expect(notes([a, job("乙", "兼职 2025.06-2025.10")])).toHaveLength(0);
   expect(notes([job("甲", "2026.12-2026.01")])[0]?.severity).toBe("优先");
 });
+it("does not praise contradictory metrics or compare unlike units", () => {
+  const list = notes([job("甲", "", ["耗时从 100ms 降至 80ms，降低 50%"])]);
+  expect(list.map((n) => n.rule)).toEqual(["change"]);
+  expect(list[0].body).toContain("20%");
+  for (const p of [
+    "耗时从 100ms 降至 80ms，降低 20%",
+    "从 2 秒降至 800 ms，降低 60%",
+  ])
+    expect(notes([job("甲", "", [p])]).some((n) => n.rule === "change")).toBe(
+      false,
+    );
+});
