@@ -1,4 +1,65 @@
 /* Screen-only feedback. Keep editable content and export surfaces stationary. */
+/* Text inputs and native selects can match :focus-visible on pointer clicks. */
+@media screen and (forced-colors: none) {
+  .studio[data-pointer] :is(input, select, textarea, button, a):focus-visible {
+    outline: none;
+  }
+  .studio[data-pointer] :is(.draft-search, .mark-search):focus-within {
+    background: var(--field-fill);
+  }
+  .studio[data-pointer] .preview-toolbar .source-toolbar .select-shell select:focus {
+    background: var(--surface);
+    box-shadow: none;
+  }
+}
+
+/* Keep native select semantics and the OS picker on older browsers and touch screens. */
+@supports (appearance: base-select) {
+  @media screen and (pointer: fine) and (forced-colors: none) {
+    .studio select:not([multiple], [size]),
+    .studio .source-toolbar .select-shell select,
+    .studio select:not([multiple], [size])::picker(select) {
+      appearance: base-select;
+    }
+    .studio .select-shell select::picker-icon,
+    .studio select option::checkmark {
+      display: none;
+    }
+    .studio .source-toolbar .select-shell select {
+      min-width: 80px;
+      align-items: center;
+    }
+    .studio select:not([multiple], [size])::picker(select) {
+      margin-block: 5px;
+      padding: 4px;
+      min-width: min(128px, 92vw);
+      border: 0;
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--popover-shadow);
+    }
+    .studio select:not([multiple], [size]) option {
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+    .studio select option:enabled:hover {
+      background: var(--subtle);
+    }
+    .studio select option:checked {
+      background: var(--selected);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+    .studio[data-pointer] select option:focus {
+      outline: none;
+    }
+  }
+}
 @media screen {
   .studio .preview-toolbar .action-tip {
     gap: 8px;
@@ -76,7 +137,7 @@
   .icon-picker .mark-search {
     color: var(--muted-ink);
   }
-  .studio .preview-toolbar .icon-picker .mark-search:focus-within {
+  .studio:not([data-pointer]) .preview-toolbar .icon-picker .mark-search:focus-within {
     border-color: var(--ring);
     outline: 3px solid color-mix(in srgb, var(--ring) 14%, transparent);
   }
