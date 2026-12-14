@@ -22,6 +22,7 @@ test("maintainer links and creating from a template preserve the original", asyn
   await modal.getByRole("button", { name: /青岚/ }).click();
   await modal.getByText("创建简历").click();
   await expect(page.locator(".document-name")).toHaveValue("后端实习");
+  await expect(page.locator(".editor-footer")).toHaveCount(0);
   await expect(page.locator(".resume-paper").first()).toHaveClass(
     /template-teal/,
   );
@@ -67,6 +68,8 @@ test("opens the A4 demo as a separate document", async ({ page }) => {
 test("intro is optional and can be reopened without changing the draft",async({page})=>{
   await page.goto("/");
   const guide=page.getByRole("region",{name:"新手引导"});
+  await expect(guide).toHaveCount(0);
+  await page.getByRole("button",{name:"快速上手"}).click();
   await expect(guide).toContainText("跟着预览编辑");
   await guide.getByRole("button",{name:"下一步"}).click();
   await expect(guide).toContainText("整理经历");
