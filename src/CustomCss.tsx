@@ -48,7 +48,7 @@ export function CustomCss({
         <div className="modal-heading">
           <div>
             <h2>自定义 CSS</h2>
-            <p>仅作用于简历，预览与 PDF 同步。应用后自动保存。</p>
+            <p>仅作用于简历，预览与 PDF 同步。</p>
           </div>
           <button aria-label="关闭 CSS 编辑" onClick={onClose}>
             <X size={20} />
