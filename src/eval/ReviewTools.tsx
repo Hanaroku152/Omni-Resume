@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, type RefObject } from "react";
+import { useImperativeHandle, useMemo, useState, useEffect, useLayoutEffect, type RefObject } from "react";
 import {
   ClipboardCheck,
   RotateCw,
@@ -9,6 +9,7 @@ import {
 import type { Resume } from "../flow";
 import type { Session } from "./ReviewPanel";
 import { liveNotes, reviewReady } from "./reviewExperience";
+import { quoteRange } from "./anchors";
 import "./reviewTools.css";
 
 const prompted = new Set<string>();
@@ -123,7 +124,9 @@ export function ReviewTrigger({
   );
 }
 
+const announced = new WeakSet<Session>();
 export function ReviewMarks({
+  marksRef,
   onEdit,
   session,
   doc,
@@ -131,6 +134,7 @@ export function ReviewMarks({
   locate,
   pages,
 }: {
+  marksRef: RefObject<import("../review").LocateReview | null>;
   onEdit: (id: string, note: NonNullable<Session["notes"]>[number], original: string) => boolean;
   session: Session;
   doc: Resume;
@@ -139,50 +143,72 @@ export function ReviewMarks({
   pages: unknown;
 }) {
   const [open, setOpen] = useState(false);
-  const [index, setIndex] = useState(0);
-  const notes = liveNotes(session, doc);
-  const current = notes[index] || notes[0];
+  const [animate] = useState(() => !announced.has(session));
+  useEffect(() => { announced.add(session); }, [session]);
+  const notes = useMemo(() => liveNotes(session, doc), [session, doc]);
+  const [selection, selectNote] = useState<{note: typeof notes[number]["note"]; id: string; target?: number}>();
+  const current = notes.find(n => n.note === selection?.note) ?? notes[0];
+  const id = current?.ids.find(i => i === selection?.id) ?? current?.id;
+  const anchor = current?.note.targets?.[selection?.target ?? -1] ?? current?.note.targets?.find(t => t.id === id);
+  useImperativeHandle(marksRef, () => (line, note, target) => {
+    const item = notes.find(n => n.note === note && n.ids.includes(line));
+    if (!item) return "deleted";
+    selectNote({note, id: line, target});
+    setOpen(true);
+    locate(line);
+    return item.changed ? "changed" : "ok";
+  });
   useLayoutEffect(() => {
     const root = workspace.current;
     if (!open || !root || !notes.length) return;
     const marked: HTMLElement[] = [];
     root.querySelectorAll<HTMLElement>("[data-line]").forEach((el) => {
-      const first = notes.findIndex((n) => n.id === el.dataset.line);
+      const first = notes.findIndex((n) => n.ids.includes(el.dataset.line!));
       if (first < 0) return;
       el.dataset.reviewMark = notes[first].note.type;
+      if (el.dataset.line === id) {
+        el.dataset.reviewCurrent = "";
+        el.dataset.reviewMark = current.note.type;
+      }
       marked.push(el);
     });
+    if (anchor?.exact && !current.changed && CSS.highlights && typeof Highlight !== "undefined") {
+      const range = quoteRange(marked.filter(el => el.dataset.line === id), anchor);
+      if (range) CSS.highlights.set("review-quote", new Highlight(range));
+    }
     const select = (event: MouseEvent) => {
       const id = (event.target as HTMLElement).closest<HTMLElement>(
         "[data-review-mark]",
       )?.dataset.line;
       if (!id) return;
-      const next = notes.findIndex((n) => n.id === id);
-      if (next >= 0) setIndex(next);
+      const next = notes.find(n => n.ids.includes(id));
+      if (next) selectNote({note: next.note, id});
     };
     root.addEventListener("click", select, true);
     return () => {
+      CSS.highlights?.delete("review-quote");
       root.removeEventListener("click", select, true);
-      marked.forEach((el) => delete el.dataset.reviewMark);
+      marked.forEach(el => { delete el.dataset.reviewMark; delete el.dataset.reviewCurrent; });
     };
-  }, [doc, session, open, pages]);
+  }, [notes, current, id, anchor, open, pages, workspace]);
   if (!current) return null;
   const move = (offset: number) => {
     const next =
       (notes.indexOf(current) + offset + notes.length) % notes.length;
-    setIndex(next);
+    selectNote(notes[next]);
     locate(notes[next].id);
   };
   return (
     <div className="review-marks">
       <button
         aria-pressed={open}
-        title="显示评测批注"
+        className={animate ? "review-hop" : undefined}
+        title={open ? "隐藏批注" : "显示评测批注"}
         aria-label={"批注 " + notes.length}
-        onClick={() => setOpen(!open)}
+        onClick={() => { if (!open) locate(id); setOpen(!open); }}
       >
         <MessageSquareText size={15} />
-        <span>批注 {notes.length}</span>
+        <span>批注</span><b>{notes.length}</b>
       </button>
       {open && (
         <aside
@@ -197,17 +223,19 @@ export function ReviewMarks({
               <X size={15} />
             </button>
           </header>
+          {current.changed && <strong className="changed-note">原文已修改，批注仅供参考</strong>}
+          {anchor?.exact && <blockquote>{anchor.exact}</blockquote>}
           <p>{current.note.body}</p>
           {current.note.alternatives?.map(option=><p key={option}>{option}</p>)}
           {current.note.fill && <p>{current.note.fill}</p>}
-          {current.note.edit?.draft && <button onClick={() => {
-            if (onEdit(current.id, current.note, session.originals.get(current.id) ?? "")) setOpen(false);
-          }}>预览改写并确认</button>}
+          {!current.changed && <button onClick={() => onEdit(id, current.note, session.originals.get(id) ?? "")}>
+            {current.note.edit?.draft && current.note.edit.original === session.originals.get(id) ? "预览改写并确认" : "编辑原文"}
+          </button>}
           <footer>
             <button onClick={() => move(-1)}>上一条</button>
             {notes.indexOf(current) + 1}/{notes.length}
             <button onClick={() => move(1)}>下一条</button>
-            <button onClick={() => locate(current.id)}>定位原文</button>
+            <button onClick={() => locate(id)}>定位原文</button>
           </footer>
         </aside>
       )}

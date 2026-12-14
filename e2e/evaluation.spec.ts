@@ -318,6 +318,7 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
     "岗位要求",
   ]);
   await expect(first.locator(".comparison table")).toHaveCount(2);
+  await expect(first.locator("#assessment .roleReading h3").first()).toHaveCSS("font-size","24px");
   await expect(first.locator(".roleGap")).toHaveCount(3);
   await expect(
     first.locator("#assessment details, #assessment button"),
@@ -332,19 +333,38 @@ test("one mixed report, local-only, with comparison and source navigation", asyn
     "截图含原始个人信息",
   );
   await first.locator(".editOrigin").click();
+  const card = page.locator(".review-card");
+  await expect(card).toBeVisible();
+  const title = await card.locator("header strong").innerText();
+  const toggle = page.locator(".review-marks > button");
+  await expect(toggle).toHaveAttribute("aria-pressed","true");
+  await toggle.click();
+  await expect(card).toHaveCount(0);
+  await toggle.click();
+  await expect(card.locator("header strong")).toHaveText(title);
+  await expect(page.getByLabel("修改稿")).toHaveCount(0);
+  await expect(page.locator("[data-review-current]").first()).toBeAttached();
+  await card.getByRole("button",{name:/编辑原文|预览改写/}).click();
   await expect(page.getByLabel("修改稿")).toBeVisible();
   await page.getByLabel("修改稿").fill("修改前先核对分页。".repeat(36));
   await expect(page.getByText(/按当前版式试排/)).toBeVisible();
-  await page.getByRole("button", { name: "定位原文", exact: true }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "定位原文", exact: true }).click();
   await first.close();
   const preview = page.waitForEvent("popup");
   await page.getByRole("button",{name:"查看报告",exact:true}).click();
   const reopened = await preview;
   await expect(reopened.locator("#manuscript")).toBeAttached();
   await reopened.locator(".editOrigin").click();
+  await expect(reopened.locator(".editOrigin")).toContainText("已定位");
+  await card.getByRole("button",{name:/编辑原文|预览改写/}).click();
   await page.getByLabel("修改稿").fill("修改后的原文");
   await page.getByText("确认应用",{exact:true}).click();
   await expect(reopened.locator('.marginCard[data-status="原文已修改"]').first()).toBeAttached();
+  await reopened.locator(".editOrigin").click();
+  await expect(reopened.locator(".editOrigin")).toContainText("此处已修改");
+  await expect(card).toContainText("仅供参考");
+  await expect(card.getByText("预览改写并确认")).toHaveCount(0);
+  await page.locator(".review-marks > button").click();
   await page.keyboard.press("Control+z");
   await expect(reopened.locator('.marginCard[data-status="原文已修改"]')).toHaveCount(0);
   await reopened.close();
@@ -803,6 +823,7 @@ test("段落批注合并、加粗预览、待填保护和试排应用",async({pa
   await expect(tab.locator(".leftProof").filter({hasText:"精简"}).first()).toHaveAttribute("style",/top: [0-9]/);
   await expect(selected.locator(".proofDraft")).toContainText("MySQL");
   await tab.locator(".editOrigin").click();
+  await page.locator(".review-card").getByText("预览改写并确认").click();
   const area=page.getByLabel("修改稿");
   const draft=await area.inputValue();
   expect(draft).toContain("**版本管理：**");

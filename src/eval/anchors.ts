@@ -57,6 +57,29 @@ export function uniqueSpan(text: string, ref: Anchor) {
   );
   return matches.length === 1 ? matches[0] : -1;
 }
+// Resolve against the rendered text so inline formatting never shifts offsets.
+export function quoteRange(elements: HTMLElement[], anchor: Anchor) {
+  const positions: { node: Node; offset: number }[] = [];
+  let text = "";
+  for (const el of elements) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const value = node.nodeValue ?? "";
+      for (let offset = 0; offset < value.length; offset++) {
+        if (!clean(value[offset])) continue;
+        text += value[offset];
+        positions.push({node, offset});
+      }
+    }
+  }
+  const start = uniqueSpan(text, anchor);
+  if (start < 0) return;
+  const first = positions[start], last = positions[start + clean(anchor.exact!).length - 1];
+  const range = document.createRange();
+  range.setStart(first.node, first.offset);
+  range.setEnd(last.node, last.offset + 1);
+  return range;
+}
 export function mergeBoxes(boxes: Box[]) {
   const out: Box[] = [];
   for (const b of boxes) {

@@ -44,7 +44,20 @@ it("retains the report on punctuation edits but flags metrics and layout changes
   expect(reviewStamp(other)).not.toEqual(stamp);
 });
 
-it("hides individual marks as soon as the source changes", () => {
+it("counts a multi-passage suggestion once and keeps independent notes editable", () => {
+  const doc = draft();
+  const session = {
+    notes: [{ lineId: "6", targets: [{ id: "6" }, { id: "4" }] }, { lineId: "6" }],
+    originals: new Map(doc.lines.map(line => [line.id, line.text])),
+  } as Session;
+  const notes = liveNotes(session, doc);
+  expect(notes).toHaveLength(2);
+  expect(notes[0].ids).toEqual(["6", "4"]);
+  doc.lines[3].text += "更新";
+  expect(liveNotes(session, doc).map(item => item.changed)).toEqual([true, false]);
+});
+
+it("keeps changed notes for reference until the line is removed", () => {
   const doc = draft();
   const session = {
     notes: [{ lineId: "6" }],
@@ -52,5 +65,7 @@ it("hides individual marks as soon as the source changes", () => {
   } as Session;
   expect(liveNotes(session, doc)).toHaveLength(1);
   doc.lines[5].text += "更新";
+  expect(liveNotes(session, doc)[0].changed).toBe(true);
+  doc.lines.splice(5, 1);
   expect(liveNotes(session, doc)).toHaveLength(0);
 });

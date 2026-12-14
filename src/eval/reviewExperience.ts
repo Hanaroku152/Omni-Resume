@@ -61,11 +61,9 @@ export function liveNotes(session: Session | undefined, doc: Resume) {
   return (session?.notes || []).flatMap((note) => {
     const ids = [
       ...new Set([...(note.targets || []).map((t) => t.id), note.lineId]),
-    ];
-    return ids.flatMap((id) =>
-      id && lines.has(id) && lines.get(id) === session?.originals.get(id)
-        ? [{ note, id }]
-        : [],
-    );
+    ].filter((id): id is string => !!id);
+    const remaining = ids.filter(id => lines.has(id));
+    const changed = ids.some(id => !lines.has(id) || lines.get(id) !== session?.originals.get(id));
+    return remaining.length ? [{note, id: remaining[0], ids: remaining, changed}] : [];
   });
 }
