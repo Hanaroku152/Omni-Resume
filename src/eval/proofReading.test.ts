@@ -106,3 +106,41 @@ it("无加粗原文也要拒绝擅自新增事实或删掉技术依据的改写"
     expect(card.edit?.draft).toBeUndefined();
   }
 });
+it("缓存承诺只审一次，保留单写机制、数字、样式及独立拼写问题", () => {
+  const text =
+    "**更新：**业务只写 Mysql，订阅变更日志异步更新 2 个缓存，保证缓存与数据库最终一致。";
+  const claim = cachePromise(unbold(text), [unbold(text)])!;
+  expect(claim).toBe("保证缓存与数据库最终一致");
+  const ai = {
+    ...note("proof", "未说明缓存一致性的验证方式", claim),
+    edit: {
+      original: unbold(text),
+      action: "建议删除保证缓存与数据库最终一致",
+      order: 0,
+    },
+  };
+  const [card] = run(
+    [
+      note("C4", "为效果声明补充验证依据", "减少业务层双写"),
+      ai,
+      note("cachePromise", "保留同步方式，删去这句承诺。", claim),
+      typo,
+    ],
+    text,
+  );
+  expect(card.rule).toBe("cachePromise");
+  expect(card.details?.map((d) => d.body)).toEqual(["统一拼写"]);
+  expect(card.edit?.draft).toBe(
+    "**更新：**业务只写 MySQL，订阅变更日志异步更新 2 个缓存。",
+  );
+  expect(card.edit?.action).toBe("");
+  expect(
+    cachePromise(unbold(text), [unbold(text), "消费失败后写入死信队列并重试"]),
+  ).toBeUndefined();
+  expect(
+    cachePromise("异步更新，无法保证缓存与数据库最终一致。", []),
+  ).toBeUndefined();
+  expect(omitPromise("异步更新，**" + claim + "**。", claim)).toBe(
+    "异步更新。",
+  );
+});
