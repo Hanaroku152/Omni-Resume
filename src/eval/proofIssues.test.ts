@@ -55,3 +55,28 @@ it("keeps identical independent issues separate and respects three lines", () =>
       "甲1",
     ]);
 });
+it("validates both excerpts, rejecting ambiguous, incomplete and invented citations", () => {
+  const packet = {
+    entries: [{ points: ["首次引入缓存", "移除所有缓存", "读写读写"] }],
+  } as unknown as Packet;
+  const refs = [
+    { entry: 0, point: 0, quote: "引入缓存" },
+    { entry: 0, point: 1, quote: "移除所有缓存" },
+  ];
+  const row = {
+    dimension: "前后一致性",
+    title: "核对缓存使用时间",
+    body: "两项决策是否属于同一版本？",
+    refs,
+  };
+  const list = verifiedFindings(
+    [
+      row,
+      { ...row, refs: refs.slice(1) },
+      { ...row, refs: [refs[0], { ...refs[1], quote: "Redis" }] },
+      { ...row, refs: [refs[0], { entry: 0, point: 2, quote: "读写" }] },
+    ],
+    packet,
+  );
+  expect(list).toEqual([row]);
+});
