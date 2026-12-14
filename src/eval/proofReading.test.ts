@@ -80,3 +80,22 @@ it("does not merge a contradiction, another row, or a highlight into an edit", (
   expect(result).toHaveLength(4);
   expect(result.every((x) => !x.edit)).toBe(true);
 });
+it("restores Markdown in verified excerpts and rejects dropped numbers", () => {
+  const item = {
+    ...long,
+    edit: {
+      original: "检索：去重。记录命中率。",
+      draft: "检索：去重。",
+      order: 0,
+      action: "删除重复内容",
+    },
+  };
+  expect(run([item], "**检索：**去重。记录命中率。")[0].edit?.draft).toBe(
+    "**检索：**去重。",
+  );
+  item.edit.original = "检索：去重。命中 12 道。";
+  expect(
+    run([item], "**检索：**去重。命中 12 道。")[0].edit?.draft,
+  ).toBeUndefined();
+});
+
