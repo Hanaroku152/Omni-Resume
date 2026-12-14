@@ -63,3 +63,8 @@ it("compares repeated notes as a multiset and handles empty legacy data", () => 
     audit({ ...sample, report: {}, trace: { calls: [] }, prompts: [] }),
   ).toMatchObject({ knownTokens: null, duplicateRate: null, elapsedMs: null });
 });
+it("checks fixed scenarios with no cloud calls", () => {
+  const result = suite();
+  expect(result.cases).toHaveLength(7);
+  expect(result.failed).toEqual([]);
+});
