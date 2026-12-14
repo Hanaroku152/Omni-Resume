@@ -1,15 +1,74 @@
 import { test, expect } from "@playwright/test";
 
-test("header stays fixed while the editor resizes, toolbar ordering and typography settings", async ({
+test("only the draft list scrolls and all actions stay visible", async ({page}) => {
+  await page.goto("/");
+  const toggle = page.getByRole("button", {name:"我的简历", exact:true});
+  for (let i=1; i<8; i++) {
+    await toggle.click();
+    await page.getByTitle("复制当前这份").click();
+  }
+  await toggle.click();
+  const menu = page.locator(".doc-menu");
+  const last = menu.getByRole("menuitemradio").last();
+  await expect(menu.getByRole("menuitemradio")).toHaveCount(8);
+  for (const [width,height] of [[1660,990],[1280,560],[390,700],[760,320]]) {
+    await page.setViewportSize({width,height});
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ratio:0.99});
+    await expect(menu).toBeInViewport({ratio:0.99});
+    expect(await menu.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+    await expect(menu.getByTitle("复制当前这份")).toBeInViewport({ratio:1});
+    await expect(menu.getByRole("searchbox")).toBeInViewport({ratio:1});
+  }
+});
+
+test("pointer focus is quiet across document and toolbar fields, Tab stays visible", async ({page}) => {
+  await page.goto("/");
+  const name = page.locator(".document-name");
+  await name.click();
+  await expect(name).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".doc-toggle")).toHaveCSS("outline-style","solid");
+  for (const field of ["简历字体", "纸张模式"]) {
+    const select = page.getByLabel(field, {exact:true});
+    await select.click();
+    await expect(select).toHaveCSS("outline-style","none");
+    await page.keyboard.press("Escape");
+    await expect(select).toHaveCSS("outline-style","none");
+  }
+});
+
+test("document title aligns while the editor resizes, toolbar ordering and typography settings", async ({
   page,
 }) => {
   await page.goto("/");
-  const toggle = page.getByRole("button", { name: "我的简历", exact: true });
-  const before = await toggle.boundingBox();
+  const checkName = async () => {
+    await expect.poll(() => page.evaluate(() => Math.abs(
+      document.querySelector(".doc-toggle")!.getBoundingClientRect().right -
+      document.querySelector(".editor-panel")!.getBoundingClientRect().right
+    ))).toBeLessThan(1);
+  };
+  await checkName();
   const handle = page.getByRole("separator", {
     name: "调整编辑区宽度",
     exact: true,
   });
+  const checkToolbarEdges = async () => {
+    await expect.poll(() => page.evaluate(() => {
+      const left = document.querySelector(".editor-heading .mode-tabs")!.getBoundingClientRect();
+      const right = document.querySelector(".source-toolbar")!.getBoundingClientRect();
+      return Math.max(Math.abs(left.top - right.top), Math.abs(left.bottom - right.bottom));
+    })).toBeLessThan(1);
+  };
+  await checkToolbarEdges();
+  expect(await page.locator(".source-toolbar").evaluate(el =>
+    {
+      const zoom = el.parentElement!.querySelector(".zoom-value")!.getBoundingClientRect();
+      const row = el.getBoundingClientRect();
+      return zoom.top >= row.top && zoom.bottom <= row.bottom &&
+        zoom.left > el.querySelector(".paper-mode")!.getBoundingClientRect().right;
+    },
+  )).toBe(true);
   const initialWidth = await page
     .locator(".editor-panel")
     .evaluate((el) => el.getBoundingClientRect().width);
@@ -21,7 +80,17 @@ test("header stays fixed while the editor resizes, toolbar ordering and typograp
       .locator(".editor-panel")
       .evaluate((el) => el.getBoundingClientRect().width),
   ).toBeGreaterThan(initialWidth);
-  expect((await toggle.boundingBox())!.x).toBeCloseTo(before!.x, 1);
+  await checkToolbarEdges();
+  await checkName();
+  const number = page.locator(".source-toolbar .step-field input").first();
+  await number.click();
+  await expect(number).toHaveCSS("outline-style", "none");
+  await expect(page.locator(".step-field .number-label").first()).toHaveCSS("outline-style", "none");
+  await expect(page.locator(".source-toolbar .step-field").first()).toHaveCSS("outline-style", "none");
+  expect(await page.locator(".zoom-track").evaluate(el=>el.clientWidth)).toBeGreaterThan(150);
+  const previous = Number(await number.inputValue());
+  await page.locator(".source-toolbar .step-buttons button").first().click();
+  await expect(number).toHaveValue(String(previous + 1));
   await expect(page.locator(".editor-hint")).toHaveCount(0);
   expect(
     await page
@@ -51,21 +120,21 @@ test("header stays fixed while the editor resizes, toolbar ordering and typograp
     ]);
   expect(rows).toHaveLength(6);
   await page.screenshot({ path: "../clean-typography.png" });
-  await dialog.getByLabel("简历字体", { exact: true }).selectOption("sans");
+  await dialog.getByLabel("简历字体", { exact: true }).selectOption("serif");
   await expect(page.locator(".resume-paper").first()).toHaveCSS(
     "font-family",
-    /Noto Sans SC/,
+    /Noto Serif SC/,
   );
   await page.getByRole("button", { name: "关闭窗口", exact: true }).click();
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(page.locator(".resume-paper").first()).toHaveCSS(
     "font-family",
-    /Noto Serif SC/,
+    /Noto Sans SC/,
   );
   await page.getByRole("button", { name: "重做", exact: true }).click();
   await expect(page.locator(".resume-paper").first()).toHaveCSS(
     "font-family",
-    /Noto Sans SC/,
+    /Noto Serif SC/,
   );
   await page.screenshot({ path: "../clean-toolbar.png" });
 });
@@ -268,6 +337,16 @@ test("document title stays visible across header breakpoints", async ({
   page,
 }) => {
   await page.goto("/");
+  await expect(page.locator(".app-header")).toHaveCSS("background-color", "rgb(251, 250, 246)");
+  await expect(page.locator(".app-header .brand > span")).toHaveCSS("font-size", "21px");
+  await expect(page.locator(".app-header .brand-mark")).toHaveCSS("height", "30px");
+  await expect(page.locator(".app-header .pdf-download")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(page.locator(".paper-workspace .resume-paper").first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.locator(".theme-toggle").click();
+  const pdf = page.locator(".app-header button[data-exporting]");
+  await expect(pdf).toHaveCSS("background-color", "rgb(255, 207, 98)");
+  await expect(pdf.locator(".pdf-download")).toHaveCSS("color", "rgb(29, 48, 76)");
+  await page.locator(".theme-toggle").click();
   const title = page.getByLabel("简历名称", { exact: true });
   await title.fill("后端工程师 · 校园招聘 · 项目经历补充版");
   for (const width of [320, 390, 600, 601, 700, 701, 900, 901, 1121, 1500]) {
