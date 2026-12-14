@@ -1,78 +1,56 @@
-@media screen {
-  .studio .segments {
-    position: relative;
-    isolation: isolate;
-  }
-  .studio .segments button[role="tab"][aria-selected] {
-    position: relative;
-    --control-bg: transparent;
-    background: transparent;
-    box-shadow: none;
-    transform: none;
-    transition: color var(--motion-color);
-  }
-  .segments .segment-mark {
-    pointer-events: none;
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    box-shadow: var(--shadow);
-    background: var(--surface);
-    transform-origin: left center;
-  }
-  .studio .segments button[aria-selected="false"]:hover {
-    color: var(--text);
-  }
+.studio .quick-actions .merge-paper {
+  display:inline-grid;
+  flex:none;
+  position:relative;
 }
-
-@media screen and (prefers-reduced-motion: no-preference) {
-  .segments .segment-mark.from-neighbour {
-    animation: segment-slide var(--motion-panel) var(--ease-out);
-  }
-  .studio
-    :is(.file-menu, .doc-menu, .contact-popover, .block-menu, .columns-menu) {
-    animation: editor-reveal var(--motion-color) var(--ease-out);
-  }
-  .studio .modal-backdrop .modal {
-    animation: editor-reveal var(--motion-panel) var(--ease-out);
-  }
-  .studio .template-card.active .template-name svg {
-    animation: template-check var(--motion-panel) var(--ease-out);
-  }
-  @keyframes segment-slide {
-    from {
-      transform: translateX(var(--shift)) scaleX(var(--stretch));
-    }
-    to {
-      transform: none;
-    }
-  }
-  @keyframes editor-reveal {
-    from {
-      opacity: 0;
-      translate: 0 -4px;
-    }
-    to {
-      opacity: 1;
-      translate: 0 0;
-    }
-  }
-  @keyframes template-check {
-    from {
-      opacity: 0;
-      scale: 0.76;
-    }
-    to {
-      opacity: 1;
-      scale: 1;
-    }
-  }
+.merge-paper svg {grid-area:1/1}
+.merge-paper svg:first-child {opacity:0}
+.studio .page-caption .page-success {
+  color:light-dark(#8c5700,#ffda82);
+  font-weight:600;
+  white-space:nowrap;
 }
-@media screen and (prefers-reduced-motion: reduce) {
-  .studio
-    :is(.segments, .modal, .block-menu, .selection-tools, .mobile-nav)
-    :is(button, input, select) {
-    transition: none;
+@media screen and (prefers-reduced-motion:no-preference) {
+  .studio .segments {isolation:isolate}
+  .studio .segments button[role=tab] {position:relative}
+  .studio .segments .segment-mark.from-neighbour {
+    position:absolute; inset:0; z-index:-1; pointer-events:none;
+    background:inherit; border-radius:inherit; transform-origin:left center;
+    animation:segment-slide 200ms cubic-bezier(.2,.8,.2,1);
   }
+  .studio .brand-mark path, .studio .saved-check path {
+    stroke-dasharray:120;
+    animation: pen-trace .62s ease-out backwards;
+  }
+  .studio .brand-mark path:nth-child(n+2) {animation-delay:.16s}
+  .studio .saved-check path {stroke-dasharray:14; animation-name:tick-trace; animation-duration:.32s}
+  .studio .primary[data-exporting=true] .pdf-download :is(line,polyline) {animation:download-drop .48s ease-out}
+  .studio .quick-actions button[aria-pressed=true] .lucide-paintbrush {
+    transform-origin:25% 75%;
+    animation:dip-brush .38s ease-out;
+  }
+  .studio .merge-paper[data-fitting=true] svg:first-child {
+    animation:stack-pages .55s ease-out;
+  }
+  .studio .quick-actions .merge-paper[data-fitting=true] svg:last-child {animation:join-pages .55s ease-out}
+  .studio .color-trigger {position:relative}
+  .studio .color-trigger[aria-expanded=true] .swatch-wave {
+    position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    animation:swatch-wave .36s ease-out;
+  }
+  .studio .paper-workspace .paper-row.flash-row {animation:paper-light .95s ease-out}
+  .studio .page-success {animation:one-page 2.6s ease both}
 }
+@keyframes segment-slide {
+  from {transform:translateX(var(--shift)) scaleX(var(--stretch))}
+  to {transform:none}
+}
+@keyframes pen-trace {from{stroke-dashoffset:120}to{stroke-dashoffset:0}}
+@keyframes tick-trace {from{stroke-dashoffset:14}to{stroke-dashoffset:0}}
+@keyframes download-drop {0%{translate:0 -4px}60%{translate:0 2px}100%{translate:0 0}}
+@keyframes dip-brush {40%{rotate:-20deg;translate:0 2px}75%{rotate:6deg}}
+@keyframes stack-pages {0%,25%{opacity:.5;translate:-4px -3px}80%{opacity:.25;translate:0 0}}
+@keyframes join-pages {25%{translate:3px 2px}75%{translate:0 -1px}}
+@keyframes swatch-wave {from{box-shadow:0 0 0 0 currentColor;opacity:.3}to{box-shadow:0 0 0 8px currentColor;opacity:0}}
+@keyframes paper-light {0%,100%{background-color:transparent}20%{background-color:#ffd66a40}}
+@keyframes one-page {0%,100%{opacity:0;translate:0 3px}12%,88%{opacity:1;translate:0 0}}
