@@ -35,7 +35,8 @@ for (const dir of ["src", "scripts"]) {
     const path = resolve(file.parentPath, file.name);
     const dest = resolve(root, path.slice(process.cwd().length + 1));
     if (file.isDirectory()) mkdirSync(dest, { recursive: true });
-    if (file.isFile() && !file.name.includes(".test.")) copyFileSync(path, dest);
+    if (file.isFile() && !file.name.includes(".test."))
+      copyFileSync(path, dest);
   }
 }
 process.env.RESUME_FOLDER = resolve(root, "resumes");
@@ -99,6 +100,16 @@ try {
       ),
     );
   assert.equal(cli("latest").id, id);
+  const quality = JSON.parse(
+    readFileSync(
+      resolve(root, "eval-reports/runs", id, "quality.json"),
+      "utf8",
+    ),
+  );
+  assert.equal(latest.schema, 2);
+  assert.deepEqual(cli("audit", id), { id, ...quality });
+  assert.deepEqual(cli("suite", "baseline").baselineChanges, []);
+  assert.deepEqual(cli("suite").baselineChanges, []);
   assert.deepEqual(cli("replay", id).changes, {});
   assert.deepEqual(cli("compare", id, "latest").changes, {});
   await page.route(origin + "mock/chat/completions", (route) =>
