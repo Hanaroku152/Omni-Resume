@@ -124,14 +124,15 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
         ? 6
         : 10;
   const depth = evidence.depth;
-  const output = (live ? 7 : 0) + (verified ? 4 : 0) + (measured ? 4 : 0);
+  const validated = owned && evidence.verified.some(t=>t.controlled && t.depth>=12);
+  const output = (live ? 7 : validated ? 5 : 0) + (verified ? 4 : 0) + (measured ? 4 : 0);
   const quality = ownership + depth + output;
   const placementLift =
     relevant && owned && quality >= 20 && /暑期|转正导向/.test(type) ? 3 : 0;
   // Verified deliveries can still reach 100 regardless of employer.
   const delivery = verified && owned && live && measured
     ? detail?.observational ? 4 : 9
-    : 0;
+    : validated && relevant ? 3 : 0;
   const raw = baseline + delivery + team + match + quality + placementLift;
   const cap = !bullets.length
     ? 0
@@ -167,6 +168,7 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     merit,
     match,
     quality,
+    output,
     measured,
     owned,
     ownership,
@@ -182,8 +184,8 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
 }
 export type WorkRecord = Omit<
   ReturnType<typeof assessWork>,
-  "ownership" | "skills"
-> & { entry: number; ownership?: number; skills?: string[] };
+  "ownership" | "skills" | "output"
+> & { entry: number; output?:number; ownership?: number; skills?: string[] };
 export function workScore(records: WorkRecord[], stage: string) {
   const [best, ...rest] = records;
   if (!best?.merit) return 0;

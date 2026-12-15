@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { prepare, ProviderError } from "./judge";
-import { runReview } from "./scheduler";
+import { blocksScore, runReview } from "./scheduler";
 
 function setup() {
   const model = {
@@ -393,4 +393,54 @@ it("跨段复核只合并同一证据同一问题", async () => {
   expect(mergeFindings([item, { ...item, title: "比较基准" }, second])).toEqual(
     [item, second],
   );
+});
+
+it("自动补审只发送有误经历，保留其他维度已经通过的判定", async () => {
+  const { opts, corrupt } = fixture();
+  corrupt(1);
+  const result = await runReview({ ...opts, retryTransient: true, request: async (...args) => {
+    const packet = JSON.parse(String(args[2]));
+    const repair = packet.batchReview && packet.entries.length === 1 &&
+      packet.entries[0].points[0].includes("分组1");
+    if (repair) corrupt(-1);
+    const raw = await opts.request(...args);
+    if (repair) raw.reviews[0].M1 = { ...raw.reviews[0].M1, state: "fail" };
+    return raw;
+  }});
+  expect(result.tasks.find(t => t.id === "B:0")).toMatchObject({state:"完成", attempts:2, tokens:24, usage:[{attempt:1,total:12},{attempt:2,total:12}]});
+  const baseline = await runReview(fixture().opts);
+  expect(result.rows).toEqual(baseline.rows);
+  expect(result.findings).toHaveLength(7);
+});
+
+it("自动补审仍失败时保留未知状态，阻止总分且只重试一次", async () => {
+  const { opts, corrupt, sizes } = fixture();
+  corrupt(1);
+  const result = await runReview({...opts, retryTransient:true});
+  expect(sizes).toHaveLength(5);
+  expect(result.rows.filter(r => r.state === "unknown")).toHaveLength(1);
+  expect(result.tasks.filter(blocksScore).map(t => t.id)).toEqual(["B:0"]);
+});
+
+it("岗位补审重新映射原经历和引用，失败的批注不阻断评分", async () => {
+  const {opts} = fixture();
+  const result = await runReview({...opts, retryTransient:true, request:async (...args) => {
+    const packet = JSON.parse(String(args[2]));
+    const raw = await opts.request(...args);
+    if (packet.batchReview) raw.reviews[0].checked = [];
+    else if (packet.entries.length > 1) raw.reviews.splice(4,1);
+    return raw;
+  }});
+  expect(result.tasks.some(t => t.notesOnly)).toBe(true);
+  expect(result.tasks.some(blocksScore)).toBe(false);
+  expect(result.rows.find(r => r.id==="M5" && r.entry===4)?.comments?.[0].refs[0])
+    .toMatchObject({source:4,exact:opts.data.text.entries[4].points[0]});
+});
+
+it("区分缓存读取和输出，不把未返回的用量当成零",async()=>{
+  const {parseUsage}=await import("./judge");
+  expect(parseUsage({prompt_tokens:100,completion_tokens:30,prompt_cache_hit_tokens:80})).toEqual({input:100,output:30,total:130,cached:80});
+  expect(parseUsage({total_tokens:70,prompt_tokens_details:{cached_tokens:0}})).toMatchObject({total:70,cached:0});
+  expect(parseUsage({total_tokens:20})?.cached).toBeUndefined();
+  expect(parseUsage(undefined)).toBeUndefined();
 });

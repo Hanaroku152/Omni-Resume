@@ -49,7 +49,8 @@ export const tracks: Track[] = [
   },
   {
     name: "Agent 开发",
-    domain: /Agent|工具(?:调用|超时|执行|重试|选择)|函数调用|工作流|RAG|检索|重排|MCP|提示词|上下文|智能体/i,
+    domain:
+      /Agent|工具(?:调用|超时|执行|重试|选择)|函数调用|工作流|RAG|检索|重排|MCP|提示词|上下文|智能体/i,
     method:
       /调用预算|最大步数|重试预算|超时回退|工具白名单|状态机|检查点|断点恢复|幂等|参数校验|权限校验|重试上限|降级|人工接管|引用溯源|混合检索|向量召回|重排|RRF|BM25|上下文裁剪|记忆压缩|分层记忆|失败归因|判分规则|结构化输出|意图校验|工具路由/i,
     check:
@@ -100,7 +101,13 @@ export function trackFor(role: string) {
       ? "Agent 开发"
       : /LLM\s*算法/i.test(role)
         ? "大模型算法"
-        : role==="后端"?"后端开发":role==="前端"?"前端开发":/^(测开|测试|测开\/测试)$/.test(role)?"测试开发":role;
+        : role === "后端"
+          ? "后端开发"
+          : role === "前端"
+            ? "前端开发"
+            : /^(测开|测试|测开\/测试)$/.test(role)
+              ? "测试开发"
+              : role;
   return tracks.find((t) => t.name === name);
 }
 const action =
@@ -133,6 +140,98 @@ function taskUnits(points: string[]) {
   });
   return units;
 }
+// Employment and upstream responsibility are independent. Neither implies adoption.
+export function sourceFacts(entry: Source) {
+  const header = entry.heading || entry.title || "";
+  const body = entry.points
+    .filter((p) => pointRole(p) === "正文")
+    .map(asserted)
+    .join("。");
+  const repository =
+    /(?:^|[｜|\s])(?:https?:\/\/github\.com\/)?((?=[\w.-]*[a-z_])[\w.-]+\/[\w.-]+)(?=\s|[｜|]|$)/i.exec(
+      header,
+    )?.[1];
+  const personal = /个人开源|个人项目|独立开源/.test(header);
+  const pr = /\bPR\s*#?\d+|\/pull\/\d+|合并请求|Pull Request/i;
+  const community =
+    /开源|社区贡献|github\.com/i.test((entry.group || "") + header) ||
+    (!!repository &&
+      /stars?|维护者|核心贡献者|maintainer|committer|上游开发|write\s*权限/i.test(
+        header + "。" + body,
+      )) ||
+    pr.test(body);
+  const roleText = [
+    asserted(header),
+    ...entry.points
+      .filter((p) => pointRole(p) === "正文" || responsibility.test(p))
+      .map(asserted),
+  ]
+    .flatMap((s) => s.split(/[。；\n]/))
+    .filter(
+      (p) =>
+        !/(?:未获|未担任|并非|非维护|申请|希望|计划|拟任|非核心|不是|尚未|未成为|not a |未取得|无权|没有|候选|导师|同事|他人|(?:维护者|核心贡献者|maintainer)(?:审核|批准|合并|建议|要求|反馈)|(?:团队|同学|他人|朋友|成员)(?:是|为|担任|拥有)|与维护者|与.{0,8}维护者(?:协作|合作|沟通)|(?:向|由|协助|联系|请教|邀请|感谢).{0,10}(?:维护者|贡献者|maintainer|committer)|(?:团队|项目)的?维护者(?:负责|主导|审核)|maintainer\s+review)/i.test(
+          p,
+        ),
+    )
+    .join("。");
+  const maintainer =
+    community &&
+    /持续维护|长期维护|维护者|\b(?:maintainer|committer)\b|write\s*权限/i.test(
+      roleText,
+    );
+  const contributor =
+    community && /核心贡献者|负责上游开发|core contributor/i.test(roleText);
+  const adopted =
+    community &&
+    body
+      .split(/[。；]/)
+      .some(
+        (p) =>
+          /被采纳|已合并|合入主干|已被接受|\bmerged\b/i.test(p) &&
+          !/未被|未合|未.*合并|待审核|not (?:yet )?merged|待合并|未采纳|未获|没有合并|尚未|合并到本地/i.test(
+            p,
+          ),
+      );
+  const implementation = body
+    .split(/[。；]/)
+    .some(
+      (p) =>
+        /修复|实现|设计|重构|新增|优化|适配|兼容|改进|开发|编写|接入|改用|替代|引入|构建|复现|改造|拆分|改写|主导|重写|迁移|搭建|补充测试|补齐|完善文档/.test(
+          p,
+        ) &&
+        !/仅修改文档|错别字|拼写|typo|(?:导师|团队|同事)(?:负责|主导|实现)|^(?:熟悉|了解|学习)/i.test(
+          p,
+        ),
+    );
+  const upstream = !personal && community && (maintainer || contributor);
+  const hasPR = pr.test(body);
+  const open =
+    !personal &&
+    community &&
+    implementation &&
+    ((adopted && hasPR) || upstream);
+  const contribution =
+    !personal &&
+    (upstream ||
+      /社区贡献|开源贡献|上游贡献/.test(header) ||
+      (pr.test(body) &&
+        (/开源|社区/.test(entry.group || "") ||
+          entry.points.every((p) => pr.test(p)))));
+  return {
+    hasPR,
+    repository,
+    personal,
+    community,
+    maintainer,
+    contributor,
+    adopted,
+    implementation,
+    upstream,
+    open,
+    contribution,
+    body,
+  };
+}
 export function entryEvidence(entry: Source, role = "") {
   const { points } = entry;
   const preferred = trackFor(role);
@@ -143,10 +242,7 @@ export function entryEvidence(entry: Source, role = "") {
       .filter((p) => pointRole(p) === "背景" || responsibility.test(p))
       .map(asserted),
   ].join("。");
-  const body = points
-    .filter((p) => pointRole(p) === "正文")
-    .map(asserted)
-    .join("。");
+  const source = sourceFacts(entry);
   const cases = taskUnits(points).flatMap(({ raw, index }) => {
     const text = asserted(raw).trim();
     const s = text;
@@ -159,24 +255,28 @@ export function entryEvidence(entry: Source, role = "") {
     const track = matches.find((t) => t === preferred) || matches[0];
     const mechanism =
       !!track ||
-      /(?:使用|通过|引入|基于|设计|实现|将|改为|利用|采用|构建|拆分|解耦|优化|搭建)[^。；]{0,42}(?:解耦|原子操作|批量写入|异步投递|降级|分桶|合并请求|预加载|分片|延迟加载|多任务|蒸馏|重试|隔离|剪枝|调度|并行|缓存复用|状态机|去重|失败回放|增量更新|故障注入|梯度累积|参数校验)/.test(s) ||
+      /(?:使用|通过|引入|基于|设计|实现|将|改为|利用|采用|构建|拆分|解耦|优化|搭建)[^。；]{0,42}(?:解耦|原子操作|批量写入|异步投递|降级|分桶|合并请求|预加载|分片|延迟加载|多任务|蒸馏|重试|隔离|剪枝|调度|并行|缓存复用|状态机|去重|失败回放|增量更新|故障注入|梯度累积|参数校验)/.test(
+        s,
+      ) ||
       /(?:改为|改用|采用)[^，。；]{2,30}，(?:未就绪|失败|超时|未命中|异常|中断|过期)时(?:返回|跳过|复用|重新|回退|降级)/.test(
         s,
       ) ||
       /(?:通过|基于|采用|利用|改用|改为|使用)[^，。；]{2,32}(?:避免|防止|解决|校验|隔离|拆分|合并|复用|过滤|替换|识别|限制|分配|同步|更新|生成|保证|拦截|修复)/.test(
         s,
       );
-    const { pair, comparable,pairedTest } = comparisonEvidence(text);
+    const { pair, comparable, pairedTest } = comparisonEvidence(text);
     // A launch status, hardware model or PR number alone is not an experiment.
-    const measured = pairedTest ||
-      metric.test(text) &&
-      (pair ||
-        substantiated(text) ||
-        /提升|下降|降低|增长|缩短|降至|提高|[升降]\s*\d+(?:\.\d+)?%/.test(
-          text,
-        ));
+    const measured =
+      pairedTest ||
+      (metric.test(text) &&
+        (pair ||
+          substantiated(text) ||
+          /提升|下降|降低|增长|缩短|降至|提高|[升降]\s*\d+(?:\.\d+)?%/.test(
+            text,
+          )));
     const bounded =
-      comparable || pairedTest ||
+      comparable ||
+      pairedTest ||
       matches.some((t) => t.check.test(text)) ||
       (!matches.length && validation.test(text));
     const invalid =
@@ -188,17 +288,32 @@ export function entryEvidence(entry: Source, role = "") {
         raw,
       );
     // Bounded production evidence supports a lower tier than a controlled comparison.
-    const field = /[1-9]\d*\s*(?:万|千)?(?:余)?\s*(?:个|条|组|次|份|道|台)?\s*(?:[\u4e00-\u9fff]{0,5})\s*(?:请求|样本|用户|用例|并发|连接|任务|设备|case|图片|页面|查询|记录|跨度|span)/i.test(s) ||
-      /(?:线上|日均|生产环境|每月|灰度|真实流量)/.test(s);
-    const paired = /(?:耗时|延迟|吞吐|成本|准确率|成功率|时延|P(?:50|95|99)|LCP|TTFT|QPS)[^，。；]{0,12}(?:从|由)\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)?\s*(?:降低|缩短|提升|提高|降|升|增|减少)?(?:到|至)\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)/i.test(s);
-    const fieldResult = !invalid && !leakage && !/目标为|预计|有望|期望|预期|拟将|计划将|未达标|未达到|未实测|未经验证|没有验证|未验证/.test(s) && (paired ||
-      field && /(?:耗时|时长|延迟|吞吐|准确性|准确率|一致率|成功率|错误率|成本|通过率|CTR|CVR|召回率|带宽|帧率|LCP|TTFT|P95)[^，。；]{0,12}(?:降低|提高|缩短|提升|降至|达|下降|增加|减少|[+-])\s*\d+(?:\.\d+)?\s*(?:%|％|ms|s|秒|分钟|倍|元)/i.test(s));
+    const field =
+      /[1-9]\d*\s*(?:万|千)?(?:余)?\s*(?:个|条|组|次|份|道|台)?\s*(?:[\u4e00-\u9fff]{0,5})\s*(?:请求|样本|用户|用例|并发|连接|任务|设备|case|图片|页面|查询|记录|跨度|span)/i.test(
+        s,
+      ) || /(?:线上|日均|生产环境|每月|灰度|真实流量)/.test(s);
+    const paired =
+      /(?:耗时|延迟|吞吐|成本|准确率|成功率|时延|P(?:50|95|99)|LCP|TTFT|QPS)[^，。；]{0,12}(?:从|由)\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)?\s*(?:降低|缩短|提升|提高|降|升|增|减少)?(?:到|至)\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)/i.test(
+        s,
+      );
+    const fieldResult =
+      !invalid &&
+      !leakage &&
+      !/目标为|预计|有望|期望|预期|拟将|计划将|未达标|未达到|未实测|未经验证|没有验证|未验证/.test(
+        s,
+      ) &&
+      (paired ||
+        (field &&
+          /(?:耗时|时长|延迟|吞吐|准确性|准确率|一致率|成功率|错误率|成本|通过率|CTR|CVR|召回率|带宽|帧率|LCP|TTFT|P95)[^，。；]{0,12}(?:降低|提高|缩短|提升|降至|达|下降|增加|减少|[+-])\s*\d+(?:\.\d+)?\s*(?:%|％|ms|s|秒|分钟|倍|元)/i.test(
+            s,
+          )));
     const scoped = measured && bounded && !leakage;
     const verified =
       mechanism &&
       !invalid &&
       !leakage &&
-      (scoped || fieldResult ||
+      (scoped ||
+        fieldResult ||
         observed.test(text) ||
         (/(?:模拟|复现|重放|乱序|断网|并发|回放|故障注入)/.test(text) &&
           /(?:通过\s*[1-9]\d*\s*[组条个项]回归(?:用例|测试)|[1-9]\d*\s*[组条个项]回归(?:用例|测试)(?:全部|均)?通过)/.test(
@@ -225,6 +340,17 @@ export function entryEvidence(entry: Source, role = "") {
         text,
         mechanism,
         measured: verified && (scoped || fieldResult),
+        // A measured trade-off needs both an outcome and a bounded comparison.
+        controlled:
+          verified &&
+          scoped &&
+          trade &&
+          /(?:相比|对照|替代|改用|基线|持平|代价|下降约|消融|改动前|从.{1,20}至)/.test(
+            text,
+          ) &&
+          /(?:并发|单流|双机|固定|相同|同一|测试集|回归|压测|负载|样本|同等|流量|故障注入|对照组|消融|实验组|回放)/.test(
+            text,
+          ),
         observational: fieldResult && !scoped,
         leakage,
         matches,
@@ -245,63 +371,17 @@ export function entryEvidence(entry: Source, role = "") {
   const depth = best?.depth
     ? Math.min(15, best.depth + Math.min(2, independent.size - 1))
     : 0;
-  const repository =
-    /(?:^|[｜|\s])(?:https?:\/\/github\.com\/)?((?=[\w.-]*[a-z_])[\w.-]+\/[\w.-]+)(?=\s|[｜|]|$)/i.exec(
-      header,
-    )?.[1];
-  const identity = asserted(header) + "。" + body;
-  const personal = /个人开源|个人项目|独立开源/.test(header);
-  const community =
-    /开源|社区贡献|github\.com/i.test((entry.group || "") + header) ||
-    !!repository ||
-    /\bPR\s*#?\d+|\/pull\/\d+/i.test(body);
-  const validRole = identity
-    .split(/[，。；]/)
-    .filter(
-      (p) =>
-        !/未获|未担任|并非|非维护|申请|希望|计划|拟任|协助维护者|与维护者|向维护者|由维护者|非核心|不是|尚未|未成为|not a /i.test(
-          p,
-        ),
-    )
-    .join("。");
-  const maintainer =
-    community &&
-    /持续维护|长期维护|维护者|maintainer|write\s*权限/i.test(validRole);
-  const contributor =
-    community && /核心贡献者|上游开发|core contributor/i.test(validRole);
-  const adopted =
-    community &&
-    body
-      .split(/[。；]/)
-      .some(
-        (p) =>
-          /被采纳|已合并|合入主干|已被接受|\bmerged\b/i.test(p) &&
-          !/未被|未合|not (?:yet )?merged|待合并|未采纳/i.test(p),
-      );
-  const implementation = body
-    .split(/[。；]/)
-    .some(
-      (p) =>
-        /修复|实现|设计|重构|新增|优化|适配|兼容|改进|开发|调度|编写/.test(p) &&
-        !/仅修改文档|错别字|typo/i.test(p),
-    );
-  const upstream = !personal && community && (maintainer || contributor);
-  const open =
-    community && implementation && (adopted || maintainer || contributor);
   return {
+    ...source,
+    open:
+      source.open &&
+      (source.adopted ||
+        verified.length > 0 ||
+        /长期负责核心模块|持续维护/.test(source.body)),
     best,
     depth,
     verified,
     tasks: ordered,
-    body,
-    repository,
-    maintainer,
-    contributor,
-    adopted,
-    upstream,
-    open,
-    personal,
-    community,
   };
 }
 export type EntryEvidence = ReturnType<typeof entryEvidence>;

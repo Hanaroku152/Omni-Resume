@@ -36,7 +36,7 @@ function check(
   return {
     r,
     work: assessWork(entries[0], r),
-    score: scoreReport(r, f, false, {}, new Date(2026, month-1, 15)),
+    score: scoreReport(r, f, false, {}, new Date(2026, month - 1, 15)),
   };
 }
 const backend = "负责开发订单接口，为避免重复请求，采用唯一索引实现幂等。";
@@ -185,7 +185,7 @@ it("开源维护不能替代第二段实习，专项能力用于筛选机会", (
     id: "b",
     title: "示例引擎",
   };
-  const { score } = check([job(infra), project], "AI Infra",{},9);
+  const { score } = check([job(infra), project], "AI Infra", {}, 9);
   expect(score.career?.title).toContain("第二段实习");
   expect(score.career?.decision).toContain("跨团队");
   expect(score.career?.depth).toBe(false);
@@ -319,67 +319,214 @@ it("同一任务重复不叠加，明确的补充验证可与实现关联", () =
   );
 });
 
-it("不把计划中的回放结果当作已发生的验证，保留本人已交付部分",()=>{
-  const text="带教全程主导架构，我仅实现订单接口。计划开展故障注入，验证重放后不再重复扣款。";
+it("不把计划中的回放结果当作已发生的验证，保留本人已交付部分", () => {
+  const text =
+    "带教全程主导架构，我仅实现订单接口。计划开展故障注入，验证重放后不再重复扣款。";
   expect(asserted(text)).not.toMatch(/主导|故障注入|不再重复扣款/);
   expect(asserted(text)).toContain("实现订单接口");
   expect(entryEvidence(job(text)).depth).toBe(0);
 });
-it("七个展示名称均命中各自的技术轨道",()=>{
-  expect(["Agent 开发","后端","前端","AI Infra","搜广推算法","测开/测试","LLM 算法"].map(r=>trackFor(r)?.name))
-   .toEqual(["Agent 开发","后端开发","前端开发","AI Infra","搜广推算法","测试开发","大模型算法"]);
+it("七个展示名称均命中各自的技术轨道", () => {
+  expect(
+    [
+      "Agent 开发",
+      "后端",
+      "前端",
+      "AI Infra",
+      "搜广推算法",
+      "测开/测试",
+      "LLM 算法",
+    ].map((r) => trackFor(r)?.name),
+  ).toEqual([
+    "Agent 开发",
+    "后端开发",
+    "前端开发",
+    "AI Infra",
+    "搜广推算法",
+    "测试开发",
+    "大模型算法",
+  ]);
 });
 
-it.each(tracks)("%s 更换为可定位的开源贡献后保留验证过的技术事实", (role, _, strong) => {
- const project = job(strong,"项目经历");
- const pr = {...project,group:"开源贡献", title:"示例库 | 社区贡献",points:[strong + " PR #314 已合并"]};
- const tech=(e: Entry)=>check([e],role).score.groups[1].lines[0]?.parts?.find(p=>p.name==="技术难度")?.earned;
- expect(tech(pr)).toBeGreaterThan(0);
- expect(tech(pr)).toEqual(tech(project));
+it.each(tracks)(
+  "%s 更换为可定位的开源贡献后保留验证过的技术事实",
+  (role, _, strong) => {
+    const project = job(strong, "项目经历");
+    const pr = {
+      ...project,
+      group: "开源贡献",
+      title: "示例库 | 社区贡献",
+      points: [strong + " PR #314 已合并"],
+    };
+    const tech = (e: Entry) =>
+      check([e], role).score.groups[1].lines[0]?.parts?.find(
+        (p) => p.name === "技术难度",
+      )?.earned;
+    expect(tech(pr)).toBeGreaterThan(0);
+    expect(tech(pr)).toEqual(tech(project));
+  },
+);
+it("有范围的生产结果提供有限支持，无范围、跨任务或计划数据不借分", () => {
+  const topic = "负责为订单接口实现幂等校验，";
+  const depth = (s: string) => entryEvidence(job(topic + s), "后端开发").depth;
+  expect(depth("线上统计 320 个请求，错误率下降 15%")).toBeGreaterThan(0);
+  expect(depth("线上统计 320 个请求，错误率下降 15%")).toBeLessThan(
+    depth(result),
+  );
+  expect(depth("统计 300 个异常 Case，错误率下降 15%")).toBeGreaterThan(0);
+  expect(depth("统计 300 个异常Case，错误率下降 15%")).toBe(
+    depth("统计 300 个异常 Case，错误率下降 15%"),
+  );
+  expect(depth("错误率下降 15%")).toBe(0);
+  expect(depth("计划上线后统计 320 个请求，目标为错误率下降 15%")).toBe(0);
+  expect(depth("另一项目线上统计 320 个请求，错误率下降 15%")).toBe(0);
+  expect(depth("PR #42 已合并")).toBe(0);
 });
-it("有范围的生产结果提供有限支持，无范围、跨任务或计划数据不借分",()=>{
- const topic="负责为订单接口实现幂等校验，";
- const depth=(s:string)=>entryEvidence(job(topic+s),"后端开发").depth;
- expect(depth("线上统计 320 个请求，错误率下降 15%")).toBeGreaterThan(0);
- expect(depth("线上统计 320 个请求，错误率下降 15%")).toBeLessThan(depth(result));
- expect(depth("统计 300 个异常 Case，错误率下降 15%")).toBeGreaterThan(0);
- expect(depth("统计 300 个异常Case，错误率下降 15%")).toBe(depth("统计 300 个异常 Case，错误率下降 15%"));
- expect(depth("错误率下降 15%")).toBe(0);
- expect(depth("计划上线后统计 320 个请求，目标为错误率下降 15%")).toBe(0);
- expect(depth("另一项目线上统计 320 个请求，错误率下降 15%")).toBe(0);
- expect(depth("PR #42 已合并")).toBe(0);
+it("换行只影响排版，不能改变表达或技术评分，未测行数不猜密度", () => {
+  const e = {
+    ...job(backend),
+    points: [backend, result, "负责设计接口请求的参数校验。"],
+  };
+  const grade = (pointRows?: number[]) =>
+    check([{ ...e, pointRows }]).score.groups;
+  const light = grade([1, 1, 2]),
+    busy = grade([4, 4, 5]);
+  expect(busy[6].score!).toBeLessThan(light[6].score!);
+  expect(grade()[6].lines.some((l) => l.name === "扫读负担")).toBe(false);
+  expect(busy.slice(0, 6).map((g) => g.score)).toEqual(
+    light.slice(0, 6).map((g) => g.score),
+  );
 });
-it("换行只影响排版，不能改变表达或技术评分，未测行数不猜密度",()=>{
- const e={...job(backend),points:[backend,result,"负责设计接口请求的参数校验。"]};
- const grade=(pointRows?:number[])=>check([{...e,pointRows}]).score.groups;
- const light=grade([1,1,2]), busy=grade([4,4,5]);
- expect(busy[6].score!).toBeLessThan(light[6].score!);
- expect(grade()[6].lines.some(l=>l.name==="扫读负担")).toBe(false);
- expect(busy.slice(0,6).map(g=>g.score)).toEqual(light.slice(0,6).map(g=>g.score));
-});
-it("成绩与排名在专业前面也能识别，课程名不能替代专业",()=>{
- const edu=(education:string)=>check([job(backend)],"后端开发",{education}).score.groups[2];
- expect(edu("某大学 本科 GPA 3.9/4.0 软件工程").score).toBe(edu("某大学 本科 软件工程").score);
- expect(edu("某大学 本科 环境工程 主修课程 软件工程").score!).toBeLessThan(edu("某大学 本科 软件工程").score!);
+it("成绩与排名在专业前面也能识别，课程名不能替代专业", () => {
+  const edu = (education: string) =>
+    check([job(backend)], "后端开发", { education }).score.groups[2];
+  expect(edu("某大学 本科 GPA 3.9/4.0 软件工程").score).toBe(
+    edu("某大学 本科 软件工程").score,
+  );
+  expect(edu("某大学 本科 环境工程 主修课程 软件工程").score!).toBeLessThan(
+    edu("某大学 本科 软件工程").score!,
+  );
 });
 
-it("同一经历的其他交付只能支持覆盖广度，不能把单项升成已验证",()=>{
- const a = check([job(backend+result)]).r.directions[0].abilities.map((item,i)=>({...item,entry:0,point:i,level:i?1:.75}));
- expect(a.length).toBeGreaterThanOrEqual(3);
- expect(directionLevels(a,false)[0]).toBe(.85);
- expect(directionCoverage(a,false)!).toBeGreaterThan(directionCoverage(a,true)!);
- expect(directionLevels(a.map(x=>({...x,point:0})),false)[0]).toBe(.75);
- expect(directionLevels(a.map((x,i)=>i===1?{...x,level:0}:x),false)[0]).toBe(.75);
+it("同一经历的其他交付只能支持覆盖广度，不能把单项升成已验证", () => {
+  const a = check([job(backend + result)]).r.directions[0].abilities.map(
+    (item, i) => ({ ...item, entry: 0, point: i, level: i ? 1 : 0.75 }),
+  );
+  expect(a.length).toBeGreaterThanOrEqual(3);
+  expect(directionLevels(a, false)[0]).toBe(0.85);
+  expect(directionCoverage(a, false)!).toBeGreaterThan(
+    directionCoverage(a, true)!,
+  );
+  expect(
+    directionLevels(
+      a.map((x) => ({ ...x, point: 0 })),
+      false,
+    )[0],
+  ).toBe(0.75);
+  expect(
+    directionLevels(
+      a.map((x, i) => (i === 1 ? { ...x, level: 0 } : x)),
+      false,
+    )[0],
+  ).toBe(0.75);
 });
-it("科研方案、实际对照、计划和导师贡献分别处理",()=>{
- const exp=(text:string)=>paperSignals(job(text,"科研论文"),true).parts.find(p=>p[0]==="实验设计")![2];
- expect(exp("计划在测试集进行消融实验")).toBe(0);
- expect(exp("导师主导测试集消融实验")).toBe(0);
- expect(exp("负责独立测试集消融实验，准确率提升 3%")).toBeGreaterThan(exp("负责独立测试集消融实验"));
+it("科研方案、实际对照、计划和导师贡献分别处理", () => {
+  const exp = (text: string) =>
+    paperSignals(job(text, "科研论文"), true).parts.find(
+      (p) => p[0] === "实验设计",
+    )![2];
+  expect(exp("计划在测试集进行消融实验")).toBe(0);
+  expect(exp("导师主导测试集消融实验")).toBe(0);
+  expect(exp("负责独立测试集消融实验，准确率提升 3%")).toBeGreaterThan(
+    exp("负责独立测试集消融实验"),
+  );
 });
-it("同样的结果前置后更易找到，连续短句不会被当作长段",()=>{
- const detail="通过请求队列隔离慢任务，批量合并重复请求，保留请求原始顺序，避免重试时重复扣款，对超时任务采用独立线程处理，增加自动降级和告警策略，重新设计高峰期订单服务的执行路径，补充失败重放和数据库写入结果验证";
- const result="耗时降低 25%";
- expect(readingLoad(detail+"，"+result).cost).toBeGreaterThan(readingLoad(result+"，"+detail).cost);
- expect(readingLoad(result).cost).toBe(0);
+it("同样的结果前置后更易找到，连续短句不会被当作长段", () => {
+  const detail =
+    "通过请求队列隔离慢任务，批量合并重复请求，保留请求原始顺序，避免重试时重复扣款，对超时任务采用独立线程处理，增加自动降级和告警策略，重新设计高峰期订单服务的执行路径，补充失败重放和数据库写入结果验证";
+  const result = "耗时降低 25%";
+  expect(readingLoad(detail + "，" + result).cost).toBeGreaterThan(
+    readingLoad(result + "，" + detail).cost,
+  );
+  expect(readingLoad(result).cost).toBe(0);
+});
+
+it.each(tracks)(
+  "%s 上游职责、勋章、项目分与画像共用可验证的实践",
+  (role, weak, strong) => {
+    const repo = (point: string, label = "核心贡献者", stars = 15): Entry => ({
+      ...job(point, "开源经历"),
+      title: "orbit/engine",
+      heading: "orbit/engine | " + stars + " Stars",
+      points: ["我的职责：作为模块" + label + "，负责上游开发。", point],
+    });
+    const result = check([repo(strong)], role);
+    expect(result.r.kinds).toEqual(["开源贡献"]);
+    expect(
+      result.score.extra?.lines.find((m) => m.symbol === "code")?.name,
+    ).toBe("核心贡献者");
+    expect(
+      result.score.groups[1].lines[0].parts?.some((p) => p.name === "工程价值"),
+    ).toBe(true);
+    expect(result.score.portrait?.label).toBe("开源派");
+    expect(result.score.career?.route).toContain("orbit/engine");
+    const maint = check([repo(strong, "维护者")], role);
+    expect(
+      maint.score.extra?.lines.find((m) => m.symbol === "code")?.name,
+    ).toBe("核心维护者");
+    expect(check([repo(strong, "维护者", 50000)], role).score.total).toEqual(
+      maint.score.total,
+    );
+    expect(
+      check([repo(weak)], role).score.extra?.lines.some(
+        (m) => m.symbol === "code",
+      ),
+    ).toBeFalsy();
+    const intern = check([{ ...repo(strong), group: "实习经历" }], role);
+    expect(intern.r.kinds[0]).toBe("工作实践");
+    expect(intern.score.groups[1].lines).toHaveLength(0);
+    expect(intern.score.extra?.lines.some((m) => m.symbol === "code")).toBe(
+      true,
+    );
+  },
+);
+it.each([
+  "向维护者提交建议",
+  "导师担任核心贡献者",
+  "与项目维护者协作",
+  "未获得 Write 权限",
+  "团队成员是 Maintainer",
+  "计划成为核心贡献者",
+  "维护者审核了我的方案",
+  "使用开源工具部署模型",
+])("不把 %s 当作个人上游身份", (line) => {
+  const e = {
+    ...job(backend + result, "开源经历"),
+    heading: "demo/tools 80k Stars",
+    points: [line, backend + result],
+  };
+  expect(entryEvidence(e).upstream).toBe(false);
+  expect(
+    check([e]).score.extra?.lines.some(
+      (m) => m.symbol === "code" || m.symbol === "star",
+    ),
+  ).toBeFalsy();
+});
+it("同仓库只取最高职责，独立仓库递减，同一任务复制不加分", () => {
+  const item = (name: string, role: string, point: string): Entry => ({
+    ...job(point, "开源经历"),
+    title: name,
+    heading: name + " | " + role,
+  });
+  const a = item("alpha/core", "维护者", backend + result);
+  const b = item("beta/core", "核心贡献者", infra);
+  const code = (entries: Entry[]) =>
+    check(entries)
+      .score.extra?.lines.filter((m) => m.symbol === "code")
+      .map((m) => m.earned);
+  expect(
+    code([a, { ...a, title: "alias", heading: "alias/core | 维护者" }]),
+  ).toEqual([2.5]);
+  expect(code([a, b])).toEqual([2.5, 0.5]);
+  expect(code([b, { ...a, heading: "beta/core | 维护者" }])).toEqual([2.5]);
 });

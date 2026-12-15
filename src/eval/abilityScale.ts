@@ -36,14 +36,18 @@ export function abilityScale(
   f: Facts,
   evidence = f.entries.map((e) => entryEvidence(e)),
 ) {
-  const tasks = evidence.map((e) => e.verified.map((task) => task.text));
+  const tasks = evidence.map((e) => e.verified);
   function practice(lines: Evidence[]) {
     // Keep validation, decision and ownership in the same task. Never pool unrelated claims.
 
     const cases = lines.flatMap((l) => {
       if (l.entry == null || pct(l) < 70) return [];
 
-      return tasks[l.entry].map((t) => {
+      return tasks[l.entry].map((task) => {
+        const t = task.text;
+        const bounded = task.controlled && task.depth>=12 && task.matches.length &&
+          !/导师主导|团队主导|仅协助|跟随团队/.test(t) &&
+          /本人|主导|负责|实现|重构|改用|分配|替代|设计|构建|拆分/.test(t);
         const ownership = /独立|主导|牵头|负责|自主设计/.test(t);
         const change = /取舍|权衡|替代|改为|相比|改用|对比|瓶颈|为避免/.test(t);
         const edge =
@@ -74,8 +78,8 @@ export function abilityScale(
           !(validate || compare) ||
           !(ownership || /实现|设计|构建|开发|重构/.test(t))
         )
-          return 0;
-        if (!(ownership || change)) return 0;
+          return bounded ? 10 : 0;
+        if (!(ownership || change)) return bounded ? 10 : 0;
         if (!impact) return validate && compare ? 20 : 10;
         return (
           10 +

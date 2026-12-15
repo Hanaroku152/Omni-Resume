@@ -119,12 +119,21 @@ export function usesThinking(config: AgentConfig) {
       /^http:\/\/127\.0\.0\.1:\d+\/__local_text\/v1$/.test(config.baseUrl))
   );
 }
+export type TokenUsage = { input?: number; output?: number; cached?: number; total: number };
+export function parseUsage(raw: any): TokenUsage | undefined {
+  const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
+  const input = count(raw?.prompt_tokens) ?? count(raw?.input_tokens);
+  const output = count(raw?.completion_tokens) ?? count(raw?.output_tokens);
+  const cached = count(raw?.prompt_tokens_details?.cached_tokens) ?? count(raw?.prompt_cache_hit_tokens) ?? count(raw?.input_tokens_details?.cached_tokens);
+  const total = count(raw?.total_tokens) ?? (input != null && output != null ? input + output : undefined);
+  return total == null ? undefined : { total, input, output, cached };
+}
 export function requestJudge(
   config: AgentConfig,
   instruction: string,
   input: unknown,
   signal: AbortSignal,
-  usage?: (tokens: number) => void,
+  usage?: (tokens: number, detail?: TokenUsage) => void,
 ) {
   return requestModel(config, instruction, input, signal, usage, false);
 }
@@ -133,7 +142,7 @@ export function requestSummary(
   instruction: string,
   input: unknown,
   signal: AbortSignal,
-  usage?: (tokens: number) => void,
+  usage?: (tokens: number, detail?: TokenUsage) => void,
 ) {
   return requestModel(config, instruction, input, signal, usage, true);
 }
@@ -142,7 +151,7 @@ async function requestModel(
   instruction: string,
   input: unknown,
   signal: AbortSignal,
-  usage?: (tokens: number) => void,
+  usage?: (tokens: number, detail?: TokenUsage) => void,
   summarize = false,
 ) {
   const base = new URL(config.baseUrl);
@@ -202,13 +211,13 @@ async function requestModel(
     if (!response.ok) throw new ProviderError(response.status);
     const result = await response.json();
     const content = result.choices?.[0]?.message?.content;
+    const detail = parseUsage(result.usage);
     if (call) {
-      call.tokens = result.usage?.total_tokens;
+      call.tokens = detail?.total;
       if (typeof content === "string") call.content = content;
       call.status = "invalid";
     }
-    if (Number.isSafeInteger(result.usage?.total_tokens))
-      usage?.(result.usage.total_tokens);
+    if (detail) usage?.(detail.total, detail);
     if (result.choices?.[0]?.finish_reason === "length")
       throw new OutputLimitError();
     if (typeof content !== "string") throw Error("缺少回复");

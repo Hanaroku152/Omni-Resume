@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readEdits, readNarrative, readDimensions } from "./synthesis";
+import { readEdits, readNarrative, readDimensions, requestedDimensions } from "./synthesis";
 const quote = "使用队列异步处理耗时任务";
 const packet = {
   stage: "实习",
@@ -10,16 +10,11 @@ const packet = {
   ],
 };
 const data = {
-  headline: "突出异步处理能力",
   strength: "异步处理的经历体现了你对系统响应速度的关注",
   improvement: "实际收益的对照条件还不够清楚",
 };
-it("首页只强调对应段落中的完整判断，不截掉否定词或强调泛泛推测", () => {
-  const input = {...data, strengthKey:"异步处理的经历", improvementKey:"对照条件还不够清楚"};
-  expect(readNarrative(input,packet)).toEqual(input);
-  expect(readNarrative({...input,strengthKey:"一段未出现的能力"},packet)?.strengthKey).toBeUndefined();
-  expect(readNarrative({...input,improvement:"未说明失败后的处理方式",improvementKey:"说明失败后的处理方式"},packet)?.improvementKey).toBeUndefined();
-  expect(readNarrative({...input,improvement:"招聘者难以判断是否可靠",improvementKey:"招聘者难以判断"},packet)?.improvementKey).toBeUndefined();
+it("首页兼容旧响应并丢弃未展示的标题与强调词", () => {
+  expect(readNarrative({...data, headline:"旧标题", strengthKey:"异步处理的经历", improvementKey:"对照条件还不够清楚"},packet)).toEqual(data);
 });
 it("综合评价不依赖面试题或模型给分", () => {
   expect(readNarrative({ ...data, score: 100 }, packet)).toEqual(data);
@@ -34,9 +29,9 @@ it("rejects ambiguous, fabricated, incomplete or sensitive output", () => {
     { strength: "耗时下降30%" },
     { improvement: "在「耗时」后补充样本量" },
     { strength: "hello@example.com" },
-    { headline: "entry 0" },
-    { headline: "你能通过面试吗？" },
-    { headline: "你是Top 1%的候选人" },
+    { strength: "entry 0" },
+    { strength: "你能通过面试吗？" },
+    { strength: "你是Top 1%的候选人" },
     { improvement: "[占位]" },
   ])
     expect(readNarrative({ ...data, ...bad }, packet)).toBeUndefined();
@@ -45,10 +40,8 @@ it("rejects ambiguous, fabricated, incomplete or sensitive output", () => {
 it("仅采用能定位到同类经历的解读，逐项丢弃无依据的判断", () => {
   const good = {
     kind: "工作实践",
-    headline: "异步处理的收益清晰",
     assessment:
       "使用队列异步处理耗时任务，耗时下降30%，说明这项改动对任务效率有帮助。",
-    recommendation: "保留对照条件。",
     evidenceIds: ["0.0"],
   };
   for (const bad of [
@@ -58,7 +51,6 @@ it("仅采用能定位到同类经历的解读，逐项丢弃无依据的判断"
     },
     { evidenceIds: ["0.2"] },
     { assessment: good.assessment.replace("30", "90") },
-    { recommendation: "补充[具体对象]" },
   ]) {
     expect(readDimensions([{ ...good, ...bad }, good], packet)).toEqual([good]);
   }
@@ -113,4 +105,15 @@ it("综合评价与批注不替项目补同伴、不要求增加项目数量",()
   const edit={entry:0,point:0,action:"在现有项目中补充一个异步处理失败案例"};
   expect(readEdits([edit],input)).toHaveLength(1);
   expect(readEdits([{...edit,action:"说明你与同伴的分工及负责的功能"}],{...input,entries:[{...project,heading:"工具箱 | 团队项目"}]})).toHaveLength(1);
+});
+
+it("只在单段经历缺少对应评价时请求补充解读",()=>{
+  const review = {entry:0,work:true};
+  const score = {groups:[{label:"实习与工作",score:85}],entryReviews:[review]} as NonNullable<Parameters<typeof requestedDimensions>[2]>;
+  expect(requestedDimensions(packet,[],score)).toEqual([{kind:"工作实践"}]);
+  const checks = [{id:"M6",entry:0,state:"pass",assessment:"已核实"}] as Parameters<typeof requestedDimensions>[1];
+  expect(requestedDimensions(packet,checks,score)).toEqual([]);
+  const two = {...packet, entries:[...packet.entries,{...packet.entries[0],entry:1}]};
+  score.entryReviews.push({...score.entryReviews[0],entry:1});
+  expect(requestedDimensions(two,[],score)).toEqual([]);
 });

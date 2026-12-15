@@ -70,9 +70,9 @@ export function careerPlan(
       (bridge
         ? "可从后端可靠性切入，重点看 " + focus + "。"
         : "优先展示与主方向直接相关的交付。")
-    : "优先看 " +
+    : "优先看「" +
       focus +
-      "岗位。" +
+      "」岗位。" +
       (alternate
         ? "投「" +
           alternate.name +

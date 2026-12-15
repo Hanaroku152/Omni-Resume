@@ -59,6 +59,7 @@ export type Medal = {
   earned: number;
   reason: string;
   occurrences?: string[];
+  sourceEntries?: number[];
   entry?: number;
   upgrade?: string;
   progress: number;
@@ -107,7 +108,9 @@ export function scoreMedals(
   jobs: WorkRecord[],
 ) {
   const winners = new Map<Category, Medal>();
-  const workAwards = new Map<number,{label:string;reason:string}>();
+  const workAwards = new Map<number, { label: string; reason: string }>();
+  const creditedChanges = new Set<string>();
+  const contributions = new Map<string, Medal>();
   const matches = new Map<string, Map<string, string>>();
   let pending: { name: string } | undefined;
   function award(
@@ -126,11 +129,35 @@ export function scoreMedals(
     const max = value ?? nominal;
     // Count independent evidence before selecting the one scoring winner.
     const source = entry == null ? undefined : f.entries[entry];
-    const identity = source ? source.heading || source.title : reason;
+    const identity =
+      symbol === "code" && entry != null && evidence[entry].repository
+        ? evidence[entry].repository!
+        : source
+          ? source.heading || source.title
+          : reason;
     const key = identity.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
-    const bucket = matches.get(name) ?? new Map<string,string>();
+    if (symbol === "code") {
+      const change =
+        entry == null ? "" : evidence[entry].body.replace(/[\s，。；]/g, "");
+      if (change && creditedChanges.has(change) && !contributions.has(key))
+        return;
+      if (change) creditedChanges.add(change);
+      const prior = contributions.get(key);
+      if (key && (!prior || prior.max < max))
+        contributions.set(key, {
+          symbol,
+          rare,
+          reason,
+          entry,
+          earned: 0,
+          max,
+          progress,
+          name: !rare && max === 1.5 ? "核心贡献者" : name,
+        });
+    }
+    const bucket = matches.get(name) ?? new Map<string, string>();
     if (key && !bucket.has(key)) bucket.set(key, reason);
-    matches.set(name,bucket);
+    matches.set(name, bucket);
     const old = winners.get(symbol);
     if (old && (old.max > max || (old.max === max && old.progress >= progress)))
       return;
@@ -158,7 +185,9 @@ export function scoreMedals(
       upgrade: !rare && hint ? hint : undefined,
     });
   }
-  const school = r.target.school !== false && academicHonor(educationRecord(f.education || "").source);
+  const school =
+    r.target.school !== false &&
+    academicHonor(educationRecord(f.education || "").source);
   if (school) award("school", school.rare, school.basis);
   const { grade, scholarship } = academicAwards(f.education, f.awards);
   if (grade) award("grade", grade.rare, grade.reason);
@@ -179,12 +208,24 @@ export function scoreMedals(
     )
       continue;
     const research = job.platform === "研究机构";
-    if (research && !/研发|模型|算法|科研|训练|推理|实验|评测|Agent/i.test(body)) continue;
+    if (
+      research &&
+      !/研发|模型|算法|科研|训练|推理|实验|评测|Agent/i.test(body)
+    )
+      continue;
     const rare = job.platform === "S+" || research;
     const value = rare ? 2 : job.platform === "A" ? 0.5 : 1;
-    const label = rare ? "顶级名企" : /实习/.test(header+e.group) ? "名企实习" : "名企经历";
-    const reason = header+" · "+(job.promotion ?? (research ? "研究机构研发" : job.platform+" 档"))+" · 同类取最高分";
-    workAwards.set(job.entry,{label,reason});
+    const label = rare
+      ? "顶级名企"
+      : /实习/.test(header + e.group)
+        ? "名企实习"
+        : "名企经历";
+    const reason =
+      header +
+      " · " +
+      (job.promotion ?? (research ? "研究机构研发" : job.platform + " 档")) +
+      " · 同类取最高分";
+    workAwards.set(job.entry, { label, reason });
     award("work", rare, reason, job.entry, "", 0, value);
   }
   const awards = (f.awards || "")
@@ -370,32 +411,28 @@ export function scoreMedals(
         );
       }
     }
+    if (owned || fact.personal || !fact.community) return;
+    const pr = fact.hasPR;
+    const substantive = fact.implementation;
+    const repo = fact.repository || title;
+    const responsibility = fact.upstream && fact.open && !program.test(all);
     if (
-      owned ||
-      !/开源|社区贡献|github\.com|\bPR\b|\/pull\//i.test(e.group + all)
+      responsibility &&
+      fact.maintainer &&
+      (fact.verified.length ||
+        /长期负责核心模块|持续维护|回归测试|合入主干/.test(text))
     )
-      return;
-    const pr = /\bPR\s*#?\d+|\/pull\/\d+|合并请求|Pull Request/i.test(text);
-    const substantive =
-      /修复|优化|实现|新增|改进|重构|适配|补充测试|兼容|补齐|编写|核心模块|完善文档|解决|开发/.test(
-        text,
-      ) && !/错别字|拼写|typo/i.test(text);
-    const core = /核心模块|核心功能|架构重构|独立模块/.test(text);
-    const long = fact.maintainer || /长期负责|持续贡献/.test(text);
-    const significant =
-      stars >= 1000 || /Apache|\bVue\b|\bReact\b|PyTorch|知名开源/i.test(head);
-    const maintainer =
-      significant &&
-      !/未担任|申请|非维护|并非|未成为|向维护者/.test(all) &&
-      (/担任维护者|项目维护者|\b(?:Maintainer|Committer)\b/i.test(all) ||
-        (core &&
-          long &&
-          substantive &&
-          fact.adopted &&
-          /(?:合并|采纳).{0,5}(?:[5-9]|\d{2,})\s*个?\s*PR|(?:[5-9]|\d{2,})\s*个?\s*PR.{0,6}(?:合并|采纳)|长期负责.*模块/i.test(
-            text,
-          )));
-    if (maintainer) award("code", true, title + " · 项目维护或核心模块贡献", i);
+      award("code", true, repo + " · 维护职责与具体实现", i);
+    else if (responsibility && fact.contributor && fact.verified.length)
+      award(
+        "code",
+        false,
+        repo + " · 核心模块贡献，有实现与验证记录",
+        i,
+        "",
+        1,
+        1.5,
+      );
     else if (
       pr &&
       substantive &&
@@ -412,16 +449,37 @@ export function scoreMedals(
       else if (!/已拒绝|已关闭|驳回/.test(text)) pending = { name: title };
     }
   });
-  // Award the strongest tier once per category. Allocate the cap in display order.
-  const lines = [...winners.values()].sort(
-    (a, b) => Number(b.rare) - Number(a.rare) || b.max - a.max,
-  );
+  // Only the strongest role counts for each repository. Additional repositories
+  // share one point, even if their roles are different.
+  const repos = [...contributions.values()].sort((a, b) => b.max - a.max);
+  const lines = [...winners.values()].filter((m) => m.symbol !== "code");
+  const byRole = new Map<boolean, Medal>();
+  repos.forEach((m, i) => {
+    const points = i === 0 ? m.max : i <= 2 ? 0.5 : 0;
+    const prior = byRole.get(m.rare);
+    if (!prior)
+      byRole.set(m.rare, {
+        ...m,
+        max: points,
+        sourceEntries: m.entry == null ? [] : [m.entry],
+      });
+    else {
+      prior.max += points;
+      if (m.entry != null) prior.sourceEntries?.push(m.entry);
+      (prior.occurrences ??= [prior.reason]).push(m.reason);
+    }
+  });
+  lines.push(...byRole.values());
+  lines.sort((a, b) => Number(b.rare) - Number(a.rare) || b.max - a.max);
   const available = Math.max(0, 12 - lines.reduce((sum, x) => sum + x.max, 0));
   let earned = 0;
   for (const m of lines) {
-    const tierName = tiers[m.symbol].find((_,i)=>isRareTier(m.symbol,i)===m.rare)![0];
+    const tierName = tiers[m.symbol].find(
+      (_, i) => isRareTier(m.symbol, i) === m.rare,
+    )![0];
     const sources = matches.get(tierName);
-    if (sources && sources.size > 1) m.occurrences = [...sources.values()];
+    if (m.symbol !== "code" && !m.occurrences && sources && sources.size > 1)
+      m.occurrences = [...sources.values()];
     m.earned = Math.min(12 - earned, m.max);
     earned += m.earned;
     if (m.upgrade) {

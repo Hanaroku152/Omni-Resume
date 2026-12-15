@@ -42,6 +42,31 @@ const run = (facts: Facts) => evaluate(facts, target);
 const facts = input.facts;
 const base = run(facts);
 const score = scoreReport(base, facts);
+it("双行单位与岗位合成一段，内部小标题不拆出空经历", () => {
+  const rows = [
+    "实习经历",
+    "示例科技 ｜ 数据组",
+    "数据开发 ｜ 2025.01 — 2025.05",
+    "个人职责：维护统计服务。",
+    "报表生成",
+    "• 实现日报生成。",
+    "示例科技 ｜ 研发组",
+    "开发实习 ｜ 2025.07 — 至今",
+    "接口优化",
+    "• 优化列表分页。",
+  ];
+  const page = { ...sample, runs: rows.map((text,i) => ({
+    text, x: text.includes("｜") ? 70 : 32, y: 20 + i * 14,
+    w: 230, h: 10, bold: [1,4,6,8].includes(i),
+  })) };
+  const {entries} = pdfDocument("test.pdf", [page]).facts;
+  expect(entries).toHaveLength(2);
+  expect(entries[0].heading).toContain("数据开发");
+  expect(entries[0].points).toContain("报表生成");
+  expect(entries[1].heading).toContain("研发组");
+  expect(entries[1].points).toContain("接口优化");
+  expect(entries[1].points).not.toContain("报表生成");
+});
 it("企业与仓库子标题不拆分，开源结项也不属于最后一个仓库", () => {
   expect(input.data.sections).toEqual([
     "教育背景",
@@ -49,7 +74,7 @@ it("企业与仓库子标题不拆分，开源结项也不属于最后一个仓�
     "开源经历",
     "荣誉与社区贡献",
   ]);
-  expect(base.kinds).toEqual(["工作实践", "项目"]);
+  expect(base.kinds).toEqual(["工作实践", "开源贡献"]);
   expect(facts.entries[0].heading).toContain("sample/engine");
   expect(facts.entries[0].pointRows).toEqual([2]);
   expect(facts.entries[1].points).toHaveLength(2);

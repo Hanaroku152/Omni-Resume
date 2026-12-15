@@ -2,8 +2,6 @@ import type { Note } from "./manuscript";
 import type { Entry } from "./engine";
 import { asserted } from "./claims";
 
-export type Question = { entry: number; topic: string; question: string };
-
 const themes = [
   /(?:准确性|准确率)[^；。]{0,28}(?:判定|样本|判据|口径)/,
   /一致率.{0,36}(?:准确率|原模型|抽检)/,
@@ -12,23 +10,136 @@ const themes = [
 ];
 const normalized = (s: string) => s.replace(/[\s，。；：、]/g, "");
 
+// Compare assertions only with their own source lines. A neighbouring experiment
+// may use a different baseline, even when both lines describe the same metric.
+function groundedNotes(notes: Note[], originals: Map<string, string>) {
+  const rewritten = notes.map((n) => {
+    if (
+      !n.lineId ||
+      n.type === "亮点" ||
+      n.type === "核对" ||
+      n.dimension === "前后一致性"
+    )
+      return n;
+    const ids = n.targets?.length ? n.targets.map((t) => t.id) : [n.lineId];
+    const texts = ids.map((id) => (id ? originals.get(id) || "" : ""));
+    if (texts.some((s) => !s)) return n;
+    const source = texts[0];
+    const baseline =
+      /(?:相比|相较于|对比基线为|对照组为|相对于|对照版本为)[^，。；]{2,}/;
+    const concurrency = /(?:单流|\d+\s*(?:路)?并发|并发数[为：: ]*\d+)/;
+    const hardware =
+      /(?:单机|多机|双机|集群|[AHBV]\d{2,3}|RTX\s*\d{4}|\d+\s*核)/i;
+    const missing = /(?:未(?:给出|说明|交代|提供|写明)|缺少|缺乏)/;
+    let { title, body, edit } = n;
+    if (texts.every((t) => hardware.test(t))) {
+      body = body.replace(
+        /(未交代|未说明|补一句|补充|缺少)(?:硬件|设备)(?:环境)?[、和]/g,
+        "$1",
+      );
+    }
+    if (
+      texts.every((t) => concurrency.test(t)) &&
+      missing.test(title) &&
+      /并发/.test(title)
+    ) {
+      title = /输入长度|序列长度/.test(body)
+        ? "补充输入长度或负载类型"
+        : "说明并发测试的适用范围";
+      body = body.replace(/(未交代|未说明|缺少)并发(?:条件|数)?[、和]/g, "$1");
+    }
+    if (
+      texts.every((t) => baseline.test(t)) &&
+      missing.test(title) &&
+      /基线|对照/.test(title)
+    ) {
+      title =
+        body
+          .match(/[\u4e00-\u9fa5A-Za-z]{2,8}率的具体范围/)?.[0]
+          ?.replace(/^.*(?:交代|说明|写明)/, "") || "说明对照实验的适用条件";
+    }
+    const assertion =
+      /(?:基线|对照组|对比对象|对照版本)(?:应为|是|为|设为|改为)[「“]?([^，。；、？！？」”\n]{2,40})/;
+    const unsupported = (s: string) => {
+      const value = s.match(assertion)?.[1];
+      return (
+        !!value &&
+        !/还是|是否|如果|若|或是/.test(s) &&
+        !normalized(source).includes(normalized(value))
+      );
+    };
+    if (
+      unsupported(body) ||
+      unsupported(edit?.draft || "") ||
+      unsupported(edit?.action || "")
+    ) {
+      title = "核对实际对照方案";
+      body =
+        "对照测试记录确认比较对象。没有记录时，保留能确认的做法和结果，不补写推测的基线。";
+      edit = undefined;
+    }
+    if (title === "调整经历表述") {
+      if (/复用率|命中率|覆盖率/.test(body)) title = "写清比例的适用范围";
+      else if (/并发|输入长度|负载/.test(body)) title = "补充实测负载条件";
+      else if (/基线|对照/.test(body)) title = "说明对照方案";
+    }
+    return { ...n, title, body, edit };
+  });
+  return rewritten.filter((n) => {
+    if (
+      !n.lineId ||
+      n.type === "核对" ||
+      n.type === "亮点" ||
+      n.severity === "优先" ||
+      n.edit?.draft ||
+      n.edit?.action ||
+      n.details?.length ||
+      n.alternatives ||
+      (n.targets?.length ?? 0) > 1
+    )
+      return true;
+    const peers = rewritten.filter(
+      (p) =>
+        p !== n &&
+        p.lineId === n.lineId &&
+        p.rule === "proof" &&
+        p.type === "AI",
+    );
+    if (n.title === "核对实际对照方案")
+      return !peers.some((p) => /基线|对比对象/.test(p.body + p.title));
+    if (n.rule === "C3" && /测试负载/.test(n.body))
+      return !peers.some((p) => /负载|输入长度|率的具体范围/.test(p.body));
+    if (!n.rule && n.edit && /率的具体范围/.test(n.body))
+      return !peers.some((p) => /率的具体范围/.test(p.body));
+    if (
+      (n.rule === "M5" || n.title === "补充实测负载条件") &&
+      /并发|输入长度/.test(n.body)
+    )
+      return !peers.some(
+        (p) =>
+          /并发/.test(p.body) &&
+          /输入长度/.test(p.body) &&
+          p.targets?.some((t) => t.exact?.includes(n.quote || "\u0000")),
+      );
+    return true;
+  });
+}
+
 // Keep distinct facts, blocking corrections and editable drafts independent.
 export function distribute(notes: Note[], entries: Entry[]) {
-  const lines = new Map<
-    string,
-    { entry: number; text: string; rows: number }
-  >();
-  entries.forEach((e, entry) =>
+  const originals = new Map<string, string>();
+  entries.forEach((e) =>
+    e.pointIds?.forEach((id, i) => originals.set(id, e.points[i] || "")),
+  );
+  notes = groundedNotes(notes, originals);
+  const lines = new Map<string, { rows: number }>();
+  entries.forEach((e) =>
     e.pointIds?.forEach((id, i) =>
       lines.set(id, {
-        entry,
-        text: e.points[i] || "",
         rows: e.pointRows?.[i] || 0,
       }),
     ),
   );
-  const questions: Question[] = [];
-  const seen = new Set<string>();
   const byLine = new Map<string, Note[]>();
   for (const n of notes)
     if (n.lineId) {
@@ -49,7 +160,6 @@ export function distribute(notes: Note[], entries: Entry[]) {
     const id = n.lineId;
     const line = id && lines.get(id);
     if (!id || !line || !safe(n)) return true;
-    const { entry, text } = line;
     const content = n.title + " " + n.body;
     const trade =
       /(选型|选择.{0,18}(架构|方案|模型|路径)|为何选择|选择依据|为何采用|技术取舍|方案取舍)/.test(
@@ -59,29 +169,11 @@ export function distribute(notes: Note[], entries: Entry[]) {
       /(异常处理|异常时|故障恢复|失败恢复|异常.{0,10}恢复|如何降级|重复投递|失败时|工具超时)/.test(
         content,
       );
-    const topic = text.match(/^([^：:。]{2,32})[：:]/)?.[1] || "";
-    const key = id + "|" + (trade ? "trade" : "recovery");
     if (
       (trade || recovery) &&
       !/矛盾|夸大|承诺|误导|保证|未验证却|不成立|错误率/.test(content) &&
       (n.type === "AI" || n.rule === "B4" || n.rule === "technicalProof")
     ) {
-      if (!seen.has(key)) {
-        const delegated = /(团队|导师|同事|架构师)(?:负责|主导|设计|选定)/.test(
-          text,
-        );
-        const question = trade
-          ? delegated
-            ? "团队确定方案后，你负责哪一步？接入时遇到了什么约束，怎样验收？"
-            : "当时有哪些备选方案？哪项约束决定了你的选择，怎么验证取舍？"
-          : /工具调用|工具超时|工作流|Workflow/i.test(text + content)
-            ? "工具超时后从哪一步恢复？怎样确认不会重复执行或误报成功？"
-            : /消息|队列|投递|Kafka|RocketMQ/i.test(text)
-              ? "消息积压或重复投递时，哪些数据不能丢？怎样验证恢复结果？"
-              : "如果关键依赖失败，系统会怎样处理？你怎样确认恢复结果？";
-        questions.push({ entry, topic, question });
-        seen.add(key);
-      }
       return false;
     }
     const neighbors = byLine.get(id)!;
@@ -149,7 +241,7 @@ export function distribute(notes: Note[], entries: Entry[]) {
       return { ...n, body: "用一句话替换次要背景。" + n.body };
     return n;
   });
-  return { notes: concise, questions };
+  return { notes: concise };
 }
 
 // A positive mark refers to the exact result, never the entire paragraph.

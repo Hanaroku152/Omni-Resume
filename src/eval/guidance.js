@@ -337,22 +337,11 @@ function roleReading(host, r) {
     plan.steps.forEach((text,i)=>{
       const row=add(list,"li");
       add(row,"b",["今天","接下来几周","未来几个月"][i]);
-      const overlap=i===1 && r.interview?.length && !plan.room && text.includes("实际交付准备技术追问");
-      add(row,"p",overlap?"从下方追问选一个真实案例，用两分钟讲清自己的决定、验证方法和仍未解决的限制。":text);
+      add(row,"p",text);
     });
     if(plan.campus) add(timeline,"small","招聘批次和截止时间以企业公告为准。");
   }
   host.append(layout);
-  const questions = r.interview || [];
-  if(questions.length){
-    const prep=add(host,"details","","jobMatrix");
-    add(prep,"summary","面试准备 · "+questions.length+" 个追问");
-    for(const q of questions){
-      const row=add(prep,"p");
-      add(row,"strong",[entries[q.entry] && short(entries[q.entry]),q.topic].filter(Boolean).join(" · "));
-      add(row,"span","　"+q.question);
-    }
-  }
   let collapsed = [];
   window.addEventListener("beforeprint", () => {
     collapsed = [...host.querySelectorAll(".roleReading details:not([open]), .jobMatrix:not([open])")];
@@ -868,8 +857,10 @@ function renderCompetition(root, d) {
     for(const l of lines){
       const category=add(host,"h4",l.name,"bonusCategory earnedCategory");
       category.dataset.bonus=l.symbol;
+      category.dataset.tier=l.name;
       add(category,"span",honorPoints(l));
-      item("",l.reason);
+      if(l.symbol==="code" && l.occurrences?.length) l.occurrences.forEach(reason=>item("",reason));
+      else item("",l.reason);
     }
     return;
   }
@@ -924,12 +915,15 @@ function renderCompetition(root, d) {
     const header=add(box,"div","","reviewTitle");
     add(header,"strong",short(e));
     box.dataset.entry = review.entry;
-    const medals=(report.score.extra?.lines||[]).filter(l=>l.entry===review.entry && !(review.workAward && l.symbol==="work"));
+    const medals=(report.score.extra?.lines||[]).filter(l=>(l.entry===review.entry || l.sourceEntries?.includes(review.entry)) && !(review.workAward && l.symbol==="work"));
     if(review.workAward) add(header,"span",review.workAward.label,"goldTag").title=review.workAward.reason;
     for(const m of medals) add(header,"span",m.name,"goldTag");
     if(work&&!review.workAward&&!medals.length&&platforms[review.platform]) add(header,"span",platforms[review.platform]);
     const summary = reviews.length===1 && reading && !model(work?"M6":"M2",review.entry) &&
       !/缺少验证|验证不足|缺少指标|未给出指标|缺少对照/.test(reading.assessment) ? reading.assessment : "";
     add(box,"p",summary || review.text);
+    const line=lines.find(l=>l.entry===review.entry);
+    const proof=line?.parts?.find(p=>p.name===(work?"交付与验证":"工程价值"));
+    if(proof && proof.earned<proof.max) add(box,"small",proof.reason+"。");
   }
 }

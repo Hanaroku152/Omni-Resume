@@ -13,7 +13,7 @@ import { candidateProfile, type PlanningOptions } from "./candidate";
 import type { Facts, Snapshot } from "./engine";
 import { compare, snapshot } from "./engine";
 import type { Target } from "./profiles";
-import { runReview, type Task, type Models } from "./scheduler";
+import { blocksScore, runReview, type Task, type Models } from "./scheduler";
 import type { Packet, Comment } from "./judge";
 import { pipeline } from "./registry";
 import type {ResumeDocument as Input, ReviewData} from "./document";
@@ -61,12 +61,7 @@ export function beginEvaluation(context: Context, date = new Date()) {
           r.kinds,
         ),
       );
-    const scorePending = tasks.some(
-      (t) =>
-        !t.notesOnly && t.id !== "M3" &&
-        !t.id.startsWith("P:") &&
-        (t.state === "失败" || t.state === "部分完成"),
-    );
+    const scorePending = tasks.some(blocksScore);
     const score = scoreReport(
       r,
       { ...facts, pageFills },
@@ -143,7 +138,11 @@ export async function reviewDocument(
     requests:result.tasks.reduce((n,t)=>n+(t.attempts??Number(!!t.requested)),0),
     reused:result.tasks.filter(t=>t.state==="复用").length,
     reportedTokens:result.tasks.reduce((n,t)=>n+(t.tokens??0),0),
-    missingUsage:result.tasks.filter(t=>t.requested&&t.tokens==null).length,
+    missingUsage: result.tasks.reduce((n,t) => n + Math.max(0,(t.attempts ?? Number(!!t.requested)) - (t.usage?.length ?? 0)),0),
+    tokenUsage: result.tasks.map(t => ({
+      stage: t.id, reused: t.reuse, calls: t.usage ?? [],
+      retryTokens: t.usage?.filter(u => u.attempt > 1).reduce((sum,u) => sum + u.total,0),
+    })),
   };
   return { ...result, assessment, synthesis,timings };
 }
@@ -254,8 +253,7 @@ export function assembleReport({
       }
     });
   notes = prepareProof(notes, facts.entries, input.originals, target.tone);
-  const editorial = distribute(notes, facts.entries);
-  notes = editorial.notes;
+  notes = distribute(notes, facts.entries).notes;
   sourceOrder(notes);
   if (!deep) last.key += ai ? "comment" : "local";
   const diff = compare(previous?.last, last);
@@ -279,7 +277,6 @@ export function assembleReport({
           tasks.some(
             (t) => t.id === "M3" && ["失败", "部分完成"].includes(t.state),
           )),
-      interview: editorial.questions,
       readings: deep ? synthesis?.dimensions : undefined,
       narrative: deep ? synthesis?.value : undefined,
       diff,

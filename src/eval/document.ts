@@ -19,7 +19,6 @@ export type ReviewData = {
   sectionLengths: number[];
   entries: Entry[];
   evaluation?: Evaluation & {
-    interview?: import('./editorial').Question[];
     localLayout?: boolean;
     readings?: import("./synthesis").Synthesis["dimensions"];
     narrative?: import("./synthesis").Narrative;

@@ -93,6 +93,7 @@ export function readLines(pages: PdfPage[]) {
   let margin: number | undefined;
   pages.forEach((p, page) => {
     const size = median(p.runs.map((r) => r.h)) ?? 10;
+    let employerX: number | undefined;
     for (const { row, column } of order(p)) {
       const first = row[0],
         prev = lines.at(-1);
@@ -172,6 +173,18 @@ export function readLines(pages: PdfPage[]) {
             (first.h > size * 1.12 ||
               (first.bold && text.length < 30 && !/[：:。]/.test(text)))));
       let kind: Line["kind"] = "text";
+      // A company banner can put the role and dates on a second aligned line.
+      const roleLine = same && prev.kind === "entry" &&
+        /实习|工作|internship|employment/i.test(group) &&
+        !dated.test(prev.text) && dated.test(text) && !isBullet &&
+        gapY < size * 2 && Math.abs(first.x - prev.runs[0].x) < size &&
+        /[|｜]/.test(prev.text) && /[|｜]/.test(text) &&
+        /开发|工程师|实习|设计|运营|产品|研究|分析|engineer|intern/i.test(text);
+      if (roleLine) {
+        employerX = first.x;
+        appendRow(prev, true);
+        continue;
+      }
       // Two-line internship headers can put the repository and dates below the employer.
       const subheading =
         same &&
@@ -218,6 +231,11 @@ export function readLines(pages: PdfPage[]) {
         appendRow(prev);
         continue;
       }
+      // Short bold workstream headings aligned with the body belong to this job.
+      if (kind === "entry" && employerX != null && same &&
+          first.x < employerX - size && first.bold && !dated.test(text) &&
+          !/[|｜]/.test(text)) kind = "text";
+      if (kind === "entry" || kind === "section" || !same) employerX = undefined;
       lines.push({
         page,
         column,

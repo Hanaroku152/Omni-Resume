@@ -90,12 +90,11 @@ it("复合建议只有在同一行的每个问题都已覆盖时才合并", () =
     distribute([a, b, { ...both, severity: "优先" }], [job]).notes,
   ).toHaveLength(3);
 });
-it("只移动追问，保留可编辑建议和事实核对", () => {
+it("过滤纯面试追问，保留可编辑建议和事实核对", () => {
   const n = note("为何选择这个方案");
   const draft = { ...n, edit: { original: "指标", action: "精简", order: 1 } };
   const out = distribute([n, n, draft, { ...n, type: "核对" }], [job]);
-  expect(out.questions).toHaveLength(1);
-  expect(out.questions[0].question).toContain("团队确定");
+  expect(out).not.toHaveProperty("questions");
   expect(out.notes).toHaveLength(2);
 });
 it("只标原文已有的量化结果", () => {
@@ -113,4 +112,33 @@ it("已有样本数量时只追问未说明的判定标准", () => {
     title: "通过率缺少样本和判定标准",
   };
   expect(distribute([n], [job]).notes[0].title).toBe("通过率缺少判定标准");
+});
+
+it("同一行已有对照和并发时，只提示缺失的测试条件", () => {
+  const e = { ...job, points: ["相比旧版，16 路并发下耗时下降 12%。"] };
+  const out = distribute(
+    [
+      { ...note("未说明输入长度"), title: "缺少并发条件" },
+      { ...note("未说明覆盖率的具体范围"), title: "缺少对照基线" },
+    ],
+    [e],
+  );
+  expect(out.notes.map((n) => n.title).join("")).not.toMatch(
+    /缺少并发|缺少对照/,
+  );
+});
+it("禁止从另一条结果借用实验基线", () => {
+  const e = { ...job, points: ["耗时降低 22%。", "相比旧实现，内存降低 8%。"] };
+  const n = {
+    ...note("点明对比基线是旧实现。"),
+    edit: {
+      order: 1,
+      action: "替换",
+      original: e.points[0],
+      draft: "对照组为旧实现。",
+    },
+  };
+  const out = distribute([n], [e]);
+  expect(out.notes[0].edit).toBeUndefined();
+  expect(out.notes[0].body).not.toContain("旧实现");
 });

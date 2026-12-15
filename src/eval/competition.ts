@@ -224,7 +224,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
         text,
       );
     const delivery = result * (comparison || tested || live ? 1 : 0.65);
-    const community = kind === "开源贡献" || /社区贡献|开源贡献/.test(e.title);
+    const community = fact.contribution || kind === "开源贡献";
     if (kind === "科研论文") {
       const signal = paperSignals(
         e,
@@ -247,6 +247,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
             record.type,
           ),
           row("岗位相关性", 25, record.match, record.summary),
+          row("交付与验证",15,record.output,record.live?"有交付记录，结合验证与指标评分":record.output>=13?"有对照验证，未确认实际上线或使用情况":"结合实际验证、可量化结果和交付状态评分",detail?.verified?e.points[detail.index]:undefined),
           row("技术难度", 15, record.depth, detail?.observational ? "有实现与实际指标，缺少同条件对照" : detail?.verified ? "有实现与验证依据" : detail?.mechanism ? "有实现线索，验证不足" : "尚缺可核验的实现", detail?.depth ? e.points[detail.index] : undefined),
         ]),
         entry: i,
@@ -258,18 +259,18 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       if (!verified) return;
       const quote = e.points[verified.index];
       const change = verified.text;
-      const issue = hasConcreteNeed(change) || /缺陷|不兼容|异常|失败|误报|瓶颈|回归|泄漏|崩溃/.test(change);
-      const boundary = /向后兼容|兼容性|调用方|旧版本|接口约定|边界|协议|上游|下游|默认行为|多平台|跨平台/.test(change);
-      const regression = /回归测试|用例|对照组|压测|消融|基准测试|故障注入|独立测试集/.test(change);
-      const scope = /本人|独立|负责|主导|修复|实现|设计|重构|改用|新增/.test(change);
+      const issue = hasConcreteNeed(change) || /缺陷|不兼容|异常|失败|误报|瓶颈|回归|泄漏|崩溃|阻塞|逐条|冲突|冗余|重复/.test(change);
+      const boundary = /向后兼容|兼容性|调用方|旧版本|接口约定|边界|协议|上游|下游|默认行为|多平台|跨平台|传输接口|持平|代价|退化|下降约/.test(change);
+      const regression = verified.controlled || /回归测试|用例|对照组|压测|消融|基准测试|故障注入|独立测试集/.test(change);
+      const scope = !/导师主导|团队主导|仅协助/.test(change) && /本人|独立|负责|主导|修复|实现|设计|重构|改用|新增|抽象|替代|分配|拆分|调度优化|引入|复现|构建/.test(change);
       const impact = /修复后|不再|未再|恢复正常|用户反馈|受影响|复现步骤|下游验证|兼容旧版/.test(change);
       const parts = [
         row("问题价值",3,issue?3:1,issue?"说明了故障或实际约束":"未说明受影响的场景",quote),
         row("技术难度",5,5*complexity,"依据具体实现及验证条件",quote),
-        row("架构理解",4,(verified.trade?2:0)+(boundary?2:1),boundary?"交代了接口或兼容边界":"可说明对既有行为的影响",quote),
+        row("架构取舍",4,(verified.trade?2:0)+(boundary?2:1),boundary?"交代了接口或兼容边界":"可说明对既有行为的影响",quote),
         row("贡献范围",3,scope?3:1,scope?"有明确修改动作":"个人修改范围待确认",quote),
         row("测试验证",3,regression?3:2,regression?"有测试场景及结果":"有验证线索，可补回归范围",quote),
-        row("上游影响",2,impact?2:0,impact?"说明修复效果或影响范围":"仓库热度不能代替修改效果",quote),
+        row("工程价值",2,impact?2:verified.measured?1:0,impact?"说明修复效果或影响范围":verified.measured?"有实测收益，尚未确认下游使用效果":"可补充修改前后行为差异",quote),
       ];
       projects.push({...row(title,20,sum(parts,"earned"),"开源贡献 · 按实际修改计分",undefined,parts),entry:i});
     } else {
@@ -342,7 +343,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     .sort((a,b)=>Number(b.work?.relevant)-Number(a.work?.relevant)).slice(0, 3);
   const best = ranked(projects).slice(0, 2);
   // A small supplementary contribution must not dilute a complete project.
-  if (best.length === 2 && r.kinds[best[1].entry!] === "开源贡献" &&
+  if (best.length === 2 && r.kinds[best[1].entry!] === "开源贡献" && !evidence[best[1].entry!].upstream &&
       best[1].earned < best[0].earned) best.pop();
   // Writing advice only. Compare each project on its own so a strong internship
   // cannot hide the skills demonstrated by a project.
@@ -424,7 +425,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const topPaper = ranked(papers)[0];
   if (best.length === 2)
     best.forEach((p, i) => {
-      p.reason = "项目原分 " + p.earned + " / 20";
+      p.reason = (p.reason.startsWith("开源贡献")?"开源贡献 · ":"")+"项目原分 " + p.earned + " / 20";
       p.max = i ? 6 : 14;
       p.earned = round((p.earned * p.max) / 20);
     });
@@ -533,6 +534,15 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const career = base.total == null ? undefined : careerPlan(
     r, work.flatMap(line => line.work ? [line.work] : []), directions, education, options, date,profile,sustained,
   );
+  if(career && specialty && !career.room && career.campus && !/核对毕业资格|先核对在校要求/.test(career.label)){
+    const sources = proven.filter(({i})=>evidence[i].open && evidence[i].upstream);
+    if(sources.length){
+      const names = [...new Set(sources.map(p=>p.title))].slice(0,3).map(s=>"「"+s+"」").join("、");
+      if(career.title==="先投递，按反馈补强") career.title="投递「"+specialty.name+"」时，突出上游贡献";
+      career.route += "建议突出"+names+"中的实际改动，区分个人负责的部分和团队成果。";
+      career.steps[1] = "整理可公开的代码、评审记录和验证结果，标明哪些改动已合并。"+career.steps[1];
+    }
+  }
   const planned = groups.map((g) => ({
     ...g,
     plan: base.total == null ? undefined : improvement(
@@ -558,7 +568,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     entryReviews: f.entries.flatMap((e,entry)=>{
       const kind = r.kinds[entry];
       const job = kind === "工作实践";
-      if(!job && kind !== "项目" && !projects.some(p=>p.entry===entry)) return [];
+      if(!job && kind !== "项目" && kind !== "开源贡献" && !projects.some(p=>p.entry===entry)) return [];
       const record = job ? work.find(l=>l.entry===entry)?.work ?? {...assessWork(e,r),entry} : undefined;
       const assessment = (id:string)=>r.checks.find(c=>c.entry===entry && c.id===id &&
         c.state!=="unknown" && c.state!=="na" && c.assessment)?.assessment;

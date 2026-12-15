@@ -27,6 +27,7 @@ import {
   type Settings,
 } from "./models";
 import {
+  blocksScore,
   taskPlan,
   type ReviewCache,
   type Task,
@@ -156,7 +157,7 @@ export function ReviewPanel({
   }
   const { text: config, vision } = settingsValue;
   const skipSummary=useRef<AbortController|null>(null);
-  const [retryTransient,setRetryTransient]=useState(false);
+  const [retryTransient,setRetryTransient]=useState(true);
   const [privateMode, setPrivateMode] = useState(true);
   const [redacted, setRedacted] = useState<Sheet[] | null>();
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -319,8 +320,7 @@ export function ReviewPanel({
   // Keep the comparison baseline stable even after publishing the new report.
   useLayoutEffect(() => {
     if (!result) { prepared.current = null; return; }
-    if (prefsId && !prepared.current && (!previous || (!result.assessment.scorePending &&
-      !result.tasks.some(t => t.state === "失败" || t.state === "部分完成")))) {
+    if (prefsId && !prepared.current && (!previous || !result.assessment.scorePending)) {
       launch(true);
     }
   }, [result]);
@@ -341,8 +341,7 @@ export function ReviewPanel({
     if (saveOnly) {
       prepared.current = current;
       previous?.progress.retire();
-      const complete = !scorePending && score.total != null &&
-        !tasks.some(t => t.state === "失败" || t.state === "部分完成");
+      const complete = !scorePending && score.total != null;
       done(current, complete ? {score:score.total!, medals:score.extra?.lines ?? []} : undefined);
       return;
     }
@@ -419,6 +418,9 @@ export function ReviewPanel({
               ...t,
               attempts: (prev?.attempts ?? 0) + (t.attempts ?? Number(!!t.requested)),
               elapsedMs: (prev?.elapsedMs ?? 0) + t.ms,
+              usage: [...(prev?.usage ?? []), ...(t.usage ?? []).map(u => ({
+                ...u, attempt: u.attempt + (prev?.attempts ?? Number(!!prev?.requested)),
+              }))],
               tokens:
                 prev?.tokens == null ? t.tokens : prev.tokens + (t.tokens ?? 0),
             };
@@ -460,7 +462,7 @@ export function ReviewPanel({
   const progress = busy || comments !== null;
   const total = plannedRequests;
   const status = busy ? "评测中 "+Math.min(99,reviewPercent(tasks,total))+"%" :
-    tasks.some(t=>t.state==="失败"||t.state==="部分完成") ? "重试评测" :
+    tasks.some(blocksScore) ? "重试评测" :
     comments !== null ? "查看报告" : error ? "重试评测" : "";
   useEffect(()=>onStatus(status),[status,onStatus]);
   return createPortal(
@@ -512,7 +514,7 @@ export function ReviewPanel({
                   <>
                       <label>
                         <input type="checkbox" checked={retryTransient} onChange={e=>setRetryTransient(e.target.checked)}/>
-                        服务暂时不可用时，每项审阅自动重试一次（可能额外计费）
+                        服务暂时不可用或校验未通过时，每项审阅最多自动重试一次（可能额外计费）
                       </label>
                       {modelFields("text")}
                       {modelFields("text", true)}

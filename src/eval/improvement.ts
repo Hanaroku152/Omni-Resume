@@ -209,6 +209,8 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       }
       return;
     }
+    const upstream=f.entries.find((_,i)=>r.kinds[i]==="开源贡献");
+    if(upstream) return timeline(plan(upstream.title,["选一项你亲自完成的修改，写清触发条件、实现和如何验证。未合并的改动标明当前状态。"]));
     const listed = f.entries.find((_,i)=>r.kinds[i]==="项目");
     if (listed) return timeline(plan(listed.title, ["用一个具体功能说明它服务谁、你如何实现，以及怎样确认它能正常工作。"]));
     if (!missing.length && r.abilities.some(a=>a.level>=0.75 && a.entry!=null && r.kinds[a.entry]==="工作实践")) return;

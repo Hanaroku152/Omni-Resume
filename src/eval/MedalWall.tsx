@@ -21,8 +21,8 @@ const rules: Record<keyof typeof tiers, string[]> = {
     "在 S+ 企业有具体工作经历，或在指定研究机构参与研发。企业类勋章只取最高一档计分。",
   ],
   code: [
-    "给他人的开源项目提交有实质内容的 PR，并被合并。可以写清改动和 PR 编号。",
-    "在有一定规模的开源项目中担任维护者，或持续贡献核心功能并有多次合并记录。",
+    "有实质改动的 PR 已合并，或承担核心模块贡献且有实现与验证记录。同一仓库取最高档，其余仓库各加 0.5 分，最多再加 1 分。",
+    "说明上游维护职责、具体改动和验证依据。仓库热度不计入个人贡献。",
   ],
   star: [
     "你主导的开源项目获得至少 100 Stars。把项目名和 Star 数写在一起，方便识别。",
@@ -298,7 +298,7 @@ export function MedalWall({
                 )}
               </div>
               <div className="mw-note">
-                点开勋章看看怎么获得。同类取最高档，最多加 12 分。
+                点开勋章看看怎么获得。附加能力最多加 12 分。
               </div>
             </div>
             {active && (
@@ -318,7 +318,7 @@ export function MedalWall({
                   {active.result ? "已获得" : higher ? "已升级" : "未获得"} · {active.value}
                 </span>
                 <p>{active.rule}</p>
-                {active.result?.count && <p>共获得 {active.result.count} 次，同类只加一次分。</p>}
+                {active.result?.count && <p>{active.symbol==="code" ? "来自 "+active.result.count+" 个仓库，同一仓库只计最高职责。" : "共获得 "+active.result.count+" 次，同类只加一次分。"}</p>}
                 {active.result && active.result.earned !== active.max && (
                   <p>
                     附加分已达上限，这枚实际计入 {active.result.earned} 分。

@@ -20,7 +20,7 @@ import {
   validateGroup,
   type evidence,
 } from "./deep";
-import { mask, ProviderError, requestJudge } from "./judge";
+import { mask, ProviderError, requestJudge, type TokenUsage } from "./judge";
 import type { Decision } from "./engine";
 import type { Sheet } from "./manuscript";
 import { policy, stages } from "./profiles";
@@ -34,12 +34,23 @@ export type Task = {
   requestMs?: number;
   notesOnly?: boolean;
   tokens?: number;
+  usage?: (TokenUsage & { attempt: number })[];
   attempts?: number;
   elapsedMs?: number;
   requested?: boolean;
   reuse: number;
   reason?: string;
 };
+export function recordUsage(task: Task) {
+  return (total: number, detail?: TokenUsage) => {
+    task.tokens = (task.tokens ?? 0) + total;
+    task.usage = [...(task.usage ?? []), { ...detail, total, attempt: task.attempts ?? 1 }];
+  };
+}
+export function blocksScore(t: Task) {
+  return !t.notesOnly && t.id !== "M3" && !t.id.startsWith("P:") &&
+    (t.state === "失败" || t.state === "部分完成");
+}
 type Goal = { label: string; bonus: boolean };
 type Memo = {
   findings?: Finding[];
@@ -263,6 +274,23 @@ export async function runReview(options: {
     );
     task.state = "执行中";
     emit();
+    // Validation and upstream retries share one extra request and the original deadline.
+    async function retryInvalid(payload: Parameters<typeof requestJudge>[2]) {
+      if (!options.retryTransient || task.attempts !== 1 || controller.signal.aborted) return;
+      task.attempts = 2;
+      const sent = performance.now();
+      try {
+        const response = await send(model, prompt, payload, controller.signal,
+          recordUsage(task));
+        controller.signal.throwIfAborted();
+        return response;
+      } catch (error) {
+        signal.throwIfAborted();
+        task.reason = controller.signal.aborted ? "请求超时" : describeFailure(error);
+      } finally {
+        task.requestMs = (task.requestMs ?? 0) + Math.round(performance.now() - sent);
+      }
+    }
     const reuse = new Map<number, Decision>();
     const valid = (r: Decision) => r.state !== "unknown";
     try {
@@ -296,38 +324,42 @@ export async function runReview(options: {
             task.reuse++;
           } else missing.push({ index, key });
         }
+        const payloadFor = (subset: typeof missing) => JSON.stringify({
+          ...context, batchReview: true,
+          entries: subset.map(({index}, entry) => ({
+            ...entries[index], ...ledger?.[index], entry,
+          })),
+        });
+        const read = (raw: any, index: number, local: number) => {
+          const hits = Array.isArray(raw?.reviews)
+            ? raw.reviews.filter((r: any) => r?.entry === local) : [];
+          return readItem(data, entries[index], hits.length === 1 ? hits[0] : undefined);
+        };
         let raw: any;
         try {
           if (missing.length) {
             task.requested = true;
-            raw = await request(
-              model,
-              prompt,
-              JSON.stringify({
-                ...context,
-                batchReview: true,
-                entries: missing.map(({ index }, entry) => ({
-                  ...entries[index],
-                  ...ledger?.[index],
-                  entry,
-                })),
-              }),
-              controller.signal,
-              (n) => (task.tokens = n),
-            );
+            raw = await request(model, prompt, payloadFor(missing), controller.signal,
+              recordUsage(task));
             controller.signal.throwIfAborted();
           }
         } finally {
+          const parsed = missing.map(({index}, local) => read(raw, index, local));
+          const failed = missing.flatMap((entry, i) =>
+            !parsed[i].complete || !parsed[i].rows.every(valid) ? [{...entry, i}] : []);
+          const retry = raw && failed.length ? await retryInvalid(payloadFor(failed)) : undefined;
+          if (retry) failed.forEach(({index, i}, local) => {
+            const fix = read(retry, index, local);
+            const first = parsed[i];
+            first.rows = first.rows.map((row, j) => valid(row) ? row : fix.rows[j]);
+            if (!first.complete && fix.complete) {
+              first.findings = fix.findings;
+              first.complete = true;
+            }
+          });
           let incomplete = false;
-          missing.forEach(({ index, key }, local) => {
-            const hits = Array.isArray(raw?.reviews)
-              ? raw.reviews.filter((r: any) => r?.entry === local)
-              : [];
-            const item = readItem(
-              data,
-              entries[index],
-              hits.length === 1 ? hits[0] : undefined,
-            );
+          missing.forEach(({index, key}, local) => {
+            const item = parsed[local];
             items.set(index, atPosition(item, index));
             if (item.complete && item.rows.every(valid))
               cache.set(key, { key, rows: item.rows, findings: item.findings });
@@ -343,7 +375,7 @@ export async function runReview(options: {
             task.state = rows.some(valid) ? "部分完成" : "失败";
             task.notesOnly = rows.every(valid);
             if (raw)
-              task.reason = task.notesOnly
+              task.reason ??= task.notesOnly
                 ? "部分批注无法定位，可重试"
                 : "部分经历缺少可核验的判断";
           } else task.state = missing.length ? "完成" : "复用";
@@ -386,7 +418,7 @@ export async function runReview(options: {
           prompt,
           JSON.stringify(input),
           controller.signal,
-          (n) => (task.tokens = n),
+          recordUsage(task),
         );
         controller.signal.throwIfAborted();
         const source = { ...input, requirements: [] };
@@ -510,43 +542,69 @@ export async function runReview(options: {
         prompt,
         payload,
         controller.signal,
-        (n) => (task.tokens = n),
+        recordUsage(task),
       );
       controller.signal.throwIfAborted();
       if (blind) {
         goals = parseGoals(raw?.requirements, jd);
         if (!goals.length) {
-          task.reason = "没有可回查的岗位要求";
+          const retry = await retryInvalid(payload);
+          goals = parseGoals(retry?.requirements, jd);
+        }
+        if (!goals.length) {
+          task.reason ??= "没有可回查的岗位要求";
           throw Error();
         }
         cache.set(id, { key, rows: [], goal: goals });
       } else {
-        const rows = validateGroup(
-          group,
-          { ...data, text },
-          sheets,
-          raw?.reviews,
-        );
-        if (!visual)
-          rows.forEach((row, i) => {
-            row.entry = indices[i];
-            row.comments?.forEach((c) =>
-              c.refs.forEach((ref) => {
-                if (ref.source != null) ref.source = indices[ref.source];
-              }),
-            );
-          });
+        const rows = validateGroup(group, { ...data, text }, sheets, raw?.reviews);
+        const missing = rows.flatMap((row, i) => valid(row) ? [] : [i]);
+        const matches = target ? verifiedMatches(data.text, raw?.matches) : [];
+        if (missing.length && options.retryTransient && task.attempts === 1) {
+          const subset = { ...text, entries: visual ? [] :
+            missing.map((i, entry) => ({ ...text.entries[i], entry })) };
+          const pages = visual ? missing.map((i, index) => ({ ...data.visual.pages[i], index })) : [];
+          const selected = visual ? missing.map(i => sheets[i]) : [];
+          const retry = await retryInvalid(visual ? [
+            { type: "text", text: JSON.stringify({ ...data.visual, pages, roles: data.text.roles }) },
+            ...selected.map(s => ({ type: "image_url", image_url: { url: s.image } })),
+          ] : JSON.stringify(subset));
+          if (retry) {
+            const fixed = validateGroup(group, {
+              ...data, text: subset, visual: { ...data.visual, pages },
+            }, selected, retry.reviews);
+            fixed.forEach((row, local) => {
+              if (!valid(row)) return;
+              const i = missing[local];
+              row.comments?.forEach(c => c.refs.forEach(ref => {
+                if (ref.source != null) ref.source = missing[ref.source];
+              }));
+              rows[i] = { ...row, title: rows[i].title, page: rows[i].page };
+            });
+            if (target) {
+              const packet = { ...data.text, entries: subset.entries };
+              for (const match of verifiedMatches(packet, retry.matches)) {
+                if (!matches.some(m => m.name === match.name))
+                  matches.push({ ...match, entry: missing[match.entry] });
+              }
+            }
+          }
+        }
+        if (!visual) rows.forEach((row, i) => {
+          row.entry = indices[i];
+          row.comments?.forEach(c => c.refs.forEach(ref => {
+            if (ref.source != null) ref.source = indices[ref.source];
+          }));
+        });
         const ordered = visual
           ? rows
           : [...rows, ...reuse.values()].sort((a, b) => a.entry! - b.entry!);
-        if (target && ordered.length && ordered.every(valid)) {
-          ordered[0].matches = verifiedMatches(data.text, raw?.matches);
-        }
+        if (target && ordered.length && ordered.every(valid)) ordered[0].matches = matches;
         results.set(id, ordered);
         task.reuse = reuse.size;
         cache.set(id, { key, rows: ordered, parts });
         if (!ordered.every(valid)) {
-          task.reason = "部分引文或判定未通过校验";
+          task.reason ??= "部分引文或判定未通过校验";
           task.state = ordered.some(valid) ? "部分完成" : "失败";
           return;
         }

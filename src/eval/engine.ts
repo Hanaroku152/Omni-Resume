@@ -1,4 +1,4 @@
-import { entryEvidence as reviewEvidence } from "./practice";
+import { entryEvidence as reviewEvidence, sourceFacts } from "./practice";
 import { riskScenario, prevention, mechanism, missingBenchmarkContext } from "./evidenceSignals";
 import { pointRole, contributionAction } from "./structure";
 import { asserted, hasOutcome, substantiated, observableDelivery, singleWriteSync } from "./claims";
@@ -425,12 +425,7 @@ export function entryKind(e: Entry) {
   if (/实习|工作|任职|internship|employment/i.test(e.group)) return "工作实践";
   if (/科研|论文|发表|学术研究|publications|research/i.test(e.group))
     return "科研论文";
-  if (
-    e.points.some((p) => contribution.test(p)) &&
-    !/个人开源/.test(e.heading||e.title) &&
-    (/社区贡献|开源贡献/.test(e.heading||e.title) ||
-      e.points.every((p) => contribution.test(p)))
-  )
+  if (sourceFacts(e).contribution)
     return "开源贡献";
   return "项目";
 }

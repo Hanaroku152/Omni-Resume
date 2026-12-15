@@ -33,7 +33,7 @@ function mountHonors(scene, dimensions, extra, select) {
     add(dialog, "h2", m.name).id = "honorTitle";
     add(dialog, "small", (m.rare ? "稀有勋章 · " : "") + m.score);
     if (m.count > 1) {
-      add(dialog, "p", "共获得 " + m.count + " 次，同类只加一次分。").id = "honorBasis";
+      add(dialog, "p", m.symbol==="code" ? "来自 "+m.count+" 个仓库。同一仓库按最高职责计分，其余仓库各加 0.5 分，最多再加 1 分。" : "共获得 " + m.count + " 次，同类只加一次分。").id = "honorBasis";
       const list = add(dialog, "ol", "", "honorSources");
       for (const reason of m.occurrences) add(list, "li", reason);
     } else add(dialog, "p", m.basis).id = "honorBasis";
@@ -41,7 +41,7 @@ function mountHonors(scene, dimensions, extra, select) {
     const target =
       !m.dimension &&
       [...document.querySelectorAll(".bonusCategory")].find(
-        (el) => el.dataset.bonus === m.category,
+        (el) => el.dataset.bonus === m.category && el.dataset.tier === m.name,
       );
     const dim = dimensions.findIndex((d) => d.label === m.dimension);
     if (target || dim >= 0)
