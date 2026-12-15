@@ -1,7 +1,8 @@
 import type { Line, Picture, Settings, Template } from "./flow";
 import type { SourceDesign } from "./freeform";
 import { applySourceContentStyle } from "./freeform";
-import { rowStyle, lineHtml } from "./render";
+import type { CSSProperties } from "react";
+import { rowStyle, lineHtml, fonts } from "./render";
 import { boundedCache } from "./boundedCache";
 
 // A single host owns this cache; callers provide all appearance dependencies.
@@ -81,4 +82,19 @@ export function measureRow(
   } finally {
     delete node.dataset.edit;
   }
+}
+
+export function paperStyle(settings:Settings,headerContactHeight=0){
+  return {
+    "--accent": settings.accent,
+    "--ink": settings.color,
+    "--header-contact-height": headerContactHeight + "px",
+    "--body-align": settings.justify ? "justify" : "start",
+    "--header-align":
+      settings.headerAlign === "template"
+        ? "center"
+        : settings.headerAlign,
+    fontFamily: fonts[settings.font],
+    color: settings.color,
+  } as CSSProperties;
 }

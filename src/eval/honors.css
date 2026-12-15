@@ -1,0 +1,265 @@
+.honor .honorSources {
+  text-align:left;
+  margin:12px auto;
+  padding-left:24px;
+  font-size:14px;
+  line-height:1.7;
+  overflow-wrap:anywhere;
+}
+.honor .honorSources li + li {margin-top:6px}
+.awards {
+  position: absolute;
+  top: calc(100% + 46px);
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 5%;
+  z-index: 5;
+}
+.awards button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #79501a;
+  font: 500 14px system-ui;
+  cursor: pointer;
+  animation: arrive 0.55s backwards;
+}
+.awards button svg,
+.honor svg {
+  position: static;
+  display: block;
+  width: clamp(72px, 19cqw, 96px);
+  height: auto;
+  filter: drop-shadow(0 4px 3px #75490920);
+  transition: transform 0.25s;
+  margin: auto;
+}
+.awards button:hover svg,
+.awards button:focus-visible svg {
+  transform: translateY(-5px);
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+dialog.honor {
+  margin: auto;
+  text-align: center;
+  color: #203450;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 32px));
+  padding: 26px 24px 24px;
+  border: 1px solid #ecdcb9;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 50% 0%, #ffedbd80, transparent 48%), #fffdf8;
+  box-shadow: 0 22px 70px #10243e36;
+}
+.honor::backdrop {
+  background: #12274161;
+  backdrop-filter: blur(4px);
+}
+.honor svg {
+  width: 104px;
+}
+.honor h2 {
+  font: 700 25px/1.4 system-ui;
+  color: #1d314e;
+  margin: 6px 0 8px;
+}
+.honor small {
+  display: inline-block;
+  background: #fff1cf;
+  color: #87500b;
+  border-radius: 16px;
+  font: 500 14px/26px system-ui;
+  padding: 0 13px;
+}
+.honor p {
+  border-top: 1px solid #eadfc9;
+  margin: 20px 0 24px;
+  padding-top: 17px;
+  font: 400 15px/1.75 system-ui;
+  color: #51637b;
+  text-wrap: pretty;
+}
+.honor button {
+  background: #203450;
+  color: white;
+  border: 0;
+  font: 500 15px/22px system-ui;
+  padding: 10px 30px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.honor button:hover {
+  background: #324e70;
+}
+.honor .close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 0;
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  color: #607188;
+  font: 22px Arial;
+  border-radius: 50%;
+}
+.honor .close:hover {
+  background: #eee9df;
+}
+
+.scoreScene:has(.awards) {
+  margin-bottom: 190px;
+}
+.scoreScene:has(.scoreParts span:nth-child(3)) .awards {
+  top: calc(100% + 62px);
+}
+.awards {
+  gap: 3%;
+  align-items: flex-start;
+}
+.awards button {
+  max-width: 22%;
+  font-size: clamp(12px, 3.2cqw, 14px);
+}
+.awards button svg {
+  width: min(19cqw, 96px);
+}
+.awards:has(button:nth-child(5)) button svg {
+  width: 16cqw;
+}
+.awards .moreHonor {
+  position: absolute;
+  top: 100%;
+  margin-top: 7px;
+  max-width: none;
+}
+.honor p {
+  overflow-wrap: anywhere;
+}
+.honor .locateHonor,
+.honor .nextHonor {
+  background: transparent;
+  color: #81540b;
+  padding-inline: 12px;
+}
+.honor .locateHonor:hover,
+.honor .nextHonor:hover {
+  background: #fff1cf;
+}
+.honor .nextHonor {
+  display: block;
+  margin: 8px auto 0;
+}
+.scoreHero .goldTag,
+.scoreHero .reviewTitle .goldTag {
+  display: inline-block;
+  color: #825009;
+  background: #fff1cf;
+  border: 1px solid #efd396;
+  border-radius: 6px;
+  font: 500 13px/1.5 system-ui;
+  padding: 2px 8px;
+}
+main .quickTake:not(.layoutReview > .quickTake),
+main .keyPhrase,
+main .readingPoint p,
+main .brief p,
+main p strong,
+main p b {
+  font-weight: 400 !important;
+}
+main .keyPhrase {
+  color: inherit;
+}
+.bonusSummary .goldTag {
+  margin-left: 10px;
+}
+.bonusSummary .earnedCategory {
+  color: #865311;
+}
+@media (max-width: 480px) {
+  .awards {
+    gap: 2%;
+  }
+  .awards:has(button:nth-child(5)) button {
+    font-size: 11px;
+  }
+  .honor button {
+    padding-inline: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .awards button {
+    animation: none;
+  }
+}
+@media print {
+  dialog.honor {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  #overview .folio:has(.awards) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .folio:has(.awards) .brief {
+    display: contents;
+  }
+  .folio:has(.awards) .brief p {
+    order: 3;
+    margin: 0;
+  }
+  .scoreScene:has(.awards) {
+    margin-bottom: 165px;
+  }
+}
+@media (max-width: 360px) {
+  .awards:has(button:nth-child(5)) button {
+    font-size: 10px;
+  }
+}
+
+.honor .upgradeHint {
+  background: #fff2d3;
+  color: #784909;
+  font: 400 14px/1.7 system-ui;
+  padding: 10px 14px;
+  margin: -10px 0 20px;
+  border-radius: 10px;
+}
+.honor .medalRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  background: transparent;
+  color: #223752;
+  padding: 5px 8px;
+}
+.honor .medalRow:hover {
+  background: #fff0cd;
+}
+.honor .medalRow svg {
+  width: 48px;
+  margin: 0;
+}
+dialog.honor {
+  max-height: 85dvh;
+  overflow: auto;
+}
+.awards:has(.moreHonor) {
+  padding-bottom: 6px;
+}
+.scoreScene:has(.moreHonor) {
+  margin-bottom: 220px;
+}

@@ -13,7 +13,7 @@
     font-size: 13px;
   }
   .versions::backdrop {
-    background: #17141750;
+    background: var(--scrim);
   }
   .versions > div {
     padding: 22px;

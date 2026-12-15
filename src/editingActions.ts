@@ -1,4 +1,4 @@
-import { parseMarkdown, type Line, type Resume, type Settings } from "./flow";
+import { parseMarkdown, type Line, type Resume } from "./flow";
 import { validLink } from "./formatting";
 import { companyIcons, inline } from "./render";
 
@@ -183,35 +183,4 @@ export function paintRow(doc: Resume, source: Line, target: Line): Resume {
     };
   }
   return next;
-}
-
-export function compactSettings(base: Settings, level: number): Settings {
-  const reduce = (n: number, min: number, delta: number) =>
-    Math.min(n, Math.max(min, Math.round((n - delta * level) * 100) / 100));
-  const types = { ...base.types };
-  for (const key of Object.keys(types) as (keyof typeof types)[]) {
-    const t = types[key];
-    types[key] = {
-      ...t,
-      before: reduce(t.before, 0, 3),
-      after: reduce(t.after, 0, 2),
-    };
-  }
-  return {
-    ...base,
-    types,
-    top: reduce(base.top, 16, 20),
-    bottom: reduce(base.bottom, 16, 20),
-    left: reduce(base.left, 22, 16),
-    right: reduce(base.right, 22, 16),
-    lineHeight: reduce(base.lineHeight, 1.3, 0.3),
-    bodyLineHeight:
-      base.bodyLineHeight === undefined
-        ? undefined
-        : reduce(base.bodyLineHeight, 1.3, 0.3),
-    bulletBeforeHeadingGap:
-      base.bulletBeforeHeadingGap === undefined
-        ? undefined
-        : reduce(base.bulletBeforeHeadingGap, 0, 4),
-  };
 }

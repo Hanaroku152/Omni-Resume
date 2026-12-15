@@ -61,7 +61,7 @@ export function uniqueName(taken: string[], base: string) {
   return `${base} ${i}`;
 }
 
-function normalizeEntry(raw: unknown): DocEntry | null {
+export function normalizeEntry(raw: unknown): DocEntry | null {
   if (!raw || typeof raw !== "object") return null;
   const item = raw as Partial<DocEntry>;
   if (!item.doc) return null;
@@ -119,7 +119,7 @@ function stripLegacy(stored: RawTurn[], legacy: RawTurn[]) {
 // 早期只有一条「公共」对话记录，而且会被读到就复制到当前简历里。
 // 这里把旧对话交给最早的那份简历，并清掉其它简历里一模一样的副本，
 // 免得新建的简历一打开助手就带着别人的对话。
-function settleLegacyTurns(items: DocEntry[]) {
+export function settleLegacyTurns(items: DocEntry[]) {
   try {
     const legacyRaw = localStorage.getItem(AGENT_TURNS_KEY),
       legacy = legacyRaw ? parseTurns(legacyRaw) : null;
@@ -175,7 +175,7 @@ function write(library: DocLibrary) {
 }
 
 // 读取简历列表；老版本只有单份文档，这里自动装进列表，用户不会丢稿。
-export function loadLibrary(): { library: DocLibrary; notice: string } {
+export function loadLibrary(initialize = true): { library: DocLibrary; notice: string; unreadable?: boolean } {
   let damaged = false;
   try {
     const raw = localStorage.getItem(DOCS_KEY);
@@ -188,13 +188,13 @@ export function loadLibrary(): { library: DocLibrary; notice: string } {
         const activeId = items.some((i) => i.id === parsed.activeId)
           ? String(parsed.activeId)
           : items[0].id;
-        settleLegacyTurns(items);
+        if (initialize) settleLegacyTurns(items);
         return {
           library: { activeId, items },
           notice:
             items.length === parsed.items?.length
               ? ""
-              : "部分草稿无法读取，原始列表将在保存前备份保留。",
+              : "部分草稿无法读取，旧版原始列表仍保留。",
         };
       }
       damaged = true;
@@ -222,15 +222,15 @@ export function loadLibrary(): { library: DocLibrary; notice: string } {
   }
   const first = makeEntry(doc || initialResume());
   const library = { activeId: first.id, items: [first] };
-  if (!damaged) {
+  if (initialize && !damaged) {
     try {
       write(library);
     } catch {
       notice = "无法保存到本机，请下载备份；刷新前不要关闭页面。";
     }
   }
-  settleLegacyTurns(library.items);
-  return { library, notice };
+  if (initialize) settleLegacyTurns(library.items);
+  return { library, notice, unreadable: !doc && (damaged || !!notice) };
 }
 
 export function saveLibrary(library: DocLibrary) {
@@ -275,26 +275,7 @@ export function openSession() {
   function commit(next: DocLibrary) {
     const other = external();
     if (other) {
-      const previous = new Map(base.items.map((x) => [x.id, x]));
-      const stored = new Map(latestLibrary(bytes).items.map((x) => [x.id, x]));
-      const wanted = new Map(next.items.map((x) => [x.id, x]));
-      const latest = new Map(other.library.items.map((x) => [x.id, x]));
-      // A renamed or deleted remote draft must never be silently resurrected.
-      for (const [id, old] of previous) {
-        if (old === wanted.get(id) && id !== next.activeId) continue;
-        if (JSON.stringify(stored.get(id)) !== JSON.stringify(latest.get(id)))
-          throw new DraftConflict();
-      }
-      const items = next.items.flatMap((item) =>
-        previous.get(item.id) !== item || item.id === next.activeId
-          ? [item]
-          : latest.has(item.id)
-            ? [latest.get(item.id)!]
-            : [],
-      );
-      for (const item of latest.values())
-        if (!previous.has(item.id)) items.push(item);
-      next = { ...next, items };
+      next = mergeDrafts(base, latestLibrary(bytes), next, other.library);
     }
     if (localStorage.getItem(DOCS_KEY) !== (other ? other.raw : bytes))
       throw new DraftConflict();
@@ -316,4 +297,27 @@ export function openSession() {
     return { target, items };
   }
   return { ...boot, commit, refresh, external };
+}
+
+export function mergeDrafts(base: DocLibrary, baseline: DocLibrary, next: DocLibrary, remote: DocLibrary) {
+  const previous = new Map(base.items.map((x) => [x.id, x]));
+  const stored = new Map(baseline.items.map((x) => [x.id, x]));
+  const wanted = new Map(next.items.map((x) => [x.id, x]));
+  const latest = new Map(remote.items.map((x) => [x.id, x]));
+  // A renamed or deleted remote draft must never be silently resurrected.
+  for (const [id, old] of previous) {
+    if (old === wanted.get(id) && id !== next.activeId) continue;
+    if (JSON.stringify(stored.get(id)) !== JSON.stringify(latest.get(id)))
+      throw new DraftConflict();
+  }
+  const items = next.items.flatMap((item) =>
+    previous.get(item.id) !== item || item.id === next.activeId
+      ? [item]
+      : latest.has(item.id)
+        ? [latest.get(item.id)!]
+        : [],
+  );
+  for (const item of latest.values())
+    if (!previous.has(item.id)) items.push(item);
+  return { ...next, items };
 }

@@ -1,5 +1,6 @@
-import { educationRecord } from "./education";
-import { asserted, substantiated } from "./claims";
+import { entryEvidence } from "./practice";
+
+import { substantiated } from "./claims";
 import type { Facts } from "./engine";
 
 // Piecewise linear conversion. The radar uses the original ability score.
@@ -31,8 +32,11 @@ type Evidence = {
   parts?: Evidence[];
 };
 const pct = (l: Evidence) => (l.max ? (100 * l.earned) / l.max : 0);
-export function abilityScale(f: Facts) {
-  const tasks = f.entries.map((e) => e.points.map(asserted));
+export function abilityScale(
+  f: Facts,
+  evidence = f.entries.map((e) => entryEvidence(e)),
+) {
+  const tasks = evidence.map((e) => e.verified.map((task) => task.text));
   function practice(lines: Evidence[]) {
     // Keep validation, decision and ownership in the same task. Never pool unrelated claims.
 
@@ -92,54 +96,13 @@ export function abilityScale(f: Facts) {
   }
   return (label: string, base: number, lines: Evidence[]) => {
     let lift = 0;
-    if (label === "教育背景") {
-      const band = lines[0].max ? lines[0].reason.split(" · ")[0] : "";
-      const school = new Map([
-        ["普通本科", 60],
-        ["双一流", 75],
-        ["211", 85],
-        ["985", 100],
-      ]).get(band);
-      const { source: edu, points } = educationRecord(f.education || "");
-      const rank = edu.match(
-        /(?:专业|年级|排名|专业排名|年级排名)\s*[:：]?\s*前?\s*(\d+(?:\.\d+)?)\s*[%％]/,
-      );
-      const top = rank && +rank[1] > 0 ? +rank[1] : Infinity;
-      const gpa = edu.match(
-        /(?:绩点|GPA)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*\/\s*([45](?:\.0+)?)\b/i,
-      );
-      const ratio = gpa && +gpa[1] <= +gpa[2] ? +gpa[1] / +gpa[2] : 0;
-      const academic =
-        top <= 1
-          ? 20
-          : top <= 5
-            ? 12
-            : top <= 10
-              ? 7
-              : ratio >= 0.95
-                ? 10
-                : ratio >= 0.9
-                  ? 5
-                  : 0;
-      const foundation =
-        points +
-        (school == null
-          ? lines[1].max
-            ? lines[1].earned
-              ? 75
-              : 60
-            : 70
-          : school +
-            (band === "985" && /清华大学|北京大学/.test(edu) ? 10 : 0) +
-            (lines[1].max ? (lines[1].earned ? 5 : -10) : 0));
-      return Math.min(150, Math.max(0, foundation + academic));
-    }
+    if (label === "教育背景") return base;
     if (base < 65) return base;
     if (label === "项目质量") {
       lift = practice(lines);
     } else if (label === "科研论文") {
       const paper = lines[0];
-      if (paper && base >= 85 && /已发表|已录用/.test(paper.reason)) {
+      if (paper && base >= 85) {
         const primary = paper.parts?.some(
           (p) =>
             p.name === "个人贡献" &&
@@ -147,6 +110,11 @@ export function abilityScale(f: Facts) {
         );
         const full = (name: string) =>
           paper.parts?.some((p) => p.name === name && pct(p) === 100);
+        const tested = paper.parts?.some(p=>p.name==="实验设计" && pct(p)>=70);
+        if (tested && full("个人贡献") && full("研究方法")) {
+          // Attribution and publication alone cannot reach the high research tier.
+          lift = Math.min(100-base, (primary ? 4 : 0) + (paper.reason==="已发表" ? 2 : 0));
+        }
         if (full("个人贡献") && full("实验设计") && full("研究方法")) {
           lift =
             (primary ? 20 : 5) +

@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { join } from "node:path";
 
 const allowed =
-  /^(?:privacy\.md|index\.html|favicon\.svg|ICON-NOTICES\.txt|licenses\/[\w.-]+\.(?:txt|md)|assets\/[\w.-]+\.(?:css|js|ico|svg|webp|png|woff2?)|crests\/(?:[\da-z]+\.png|(?:index|directory)\.json)|marks\/(?:[a-z0-9]+\.svg|index\.json))$/;
+  /^(?:reader\/(?:(?:chi_sim|eng)\.traineddata\.gz|(?:worker\.min|tesseract-core-lstm\.wasm)\.js|(?:cmaps|standard_fonts|wasm)\/[\w.-]+\.(?:bcmap|pfb|ttf|wasm|js)|[\w.-]+\.txt)|assets\/sample-[\w-]+\.html|eval\/index\.html|privacy\.md|index\.html|favicon\.svg|ICON-NOTICES\.txt|licenses\/[\w.-]+\.(?:txt|md)|assets\/[\w.-]+\.(?:css|mjs|js|ico|svg|webp|png|woff2?)|crests\/(?:[\da-z]+\.png|(?:index|directory)\.json)|marks\/(?:[a-z0-9]+\.svg|index\.json))$/;
 const paths = new Set();
 function check(dir = "") {
   for (const item of readdirSync(join("dist", dir), { withFileTypes: true })) {

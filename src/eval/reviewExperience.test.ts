@@ -57,6 +57,23 @@ it("counts a multi-passage suggestion once and keeps independent notes editable"
   expect(liveNotes(session, doc).map(item => item.changed)).toEqual([true, false]);
 });
 
+it("同一行的局部改动只影响对应引文，重复引文无法确定时保守失效", () => {
+  const doc = draft();
+  const line = doc.lines[5];
+  line.text = "**耗时降低 63%**，成本降低 30%。";
+  const session = {
+    notes: ["耗时降低 63%", "成本降低 30%"].map(exact => ({
+      lineId: line.id, targets: [{id: line.id, kind: "text", exact}],
+    })),
+    originals: new Map([[line.id, line.text]]),
+  } as Session;
+  const changes = () => liveNotes(session, doc).map(n => n.changed);
+  line.text = "耗时降低 63%，成本降低 20%。";
+  expect(changes()).toEqual([false, true]);
+  line.text += "耗时降低 63%。";
+  expect(changes()).toEqual([true, true]);
+});
+
 it("keeps changed notes for reference until the line is removed", () => {
   const doc = draft();
   const session = {

@@ -1,7 +1,15 @@
+import {
+  evidenceIndex,
+  indexGuide,
+  batches,
+  batchPrompt,
+  readItem,
+  atPosition,
+} from "./batchReview";
 import { verifiedFindings, type Finding } from "./proofIssues";
 import { pointRole } from "./structure";
 import { technicalContext } from "./technical";
-import { usesThinking } from "./judge";
+import { OutputLimitError, usesThinking } from "./judge";
 import { tonePrompt } from "./tone";
 import type { AgentConfig } from "../agent";
 import {
@@ -20,8 +28,11 @@ type Input = ReturnType<typeof evidence>;
 export type Task = {
   id: string;
   title: string;
-  state: "排队" | "执行中" | "完成" | "部分完成" | "失败" | "复用";
+  state: "排队" | "执行中" | "完成" | "部分完成" | "失败" | "复用" | "本地补充";
   ms: number;
+  queueMs?: number;
+  requestMs?: number;
+  notesOnly?: boolean;
   tokens?: number;
   attempts?: number;
   elapsedMs?: number;
@@ -57,6 +68,7 @@ export function parseGoals(raw: unknown, jd: string): Goal[] {
     .map(({ label, bonus }) => ({ label, bonus }));
 }
 export function describeFailure(e: unknown) {
+  if(e instanceof OutputLimitError)return "模型输出被截断，请重试未完成的部分";
   if (e instanceof ProviderError && e.code === 413)
     return "内容超出模型处理上限，请精简后再试";
   if (e instanceof ProviderError)
@@ -87,7 +99,12 @@ function bodyIndices(e: Input["text"]["entries"][number]) {
     p.trim() && (e.roles?.[i] ?? pointRole(p)) === "正文" ? [i] : [],
   );
 }
-export function taskPlan(jd: string, data: Input, visual = true): Task[] {
+export function taskPlan(
+  jd: string,
+  data: Input,
+  visual = true,
+  combined = false,
+): Task[] {
   const match = !!(
     jd.trim() ||
     data.text.roles.length ||
@@ -96,42 +113,99 @@ export function taskPlan(jd: string, data: Input, visual = true): Task[] {
   return [
     ...(jd.trim() ? [{ id: "JD", title: "独立解析岗位" }] : []),
     ...groups.filter(
-      (g) => (visual || g.id !== "M3") && (g.id !== "M5" || match),
+      (g) =>
+        (!combined || g.id === "M3" || g.id === "M5") &&
+        (visual || g.id !== "M3") &&
+        (g.id !== "M5" || match),
     ),
-    ...data.text.entries.flatMap((e, i) =>
-      bodyIndices(e).length
-        ? [{ id: "P:" + i, title: "逐条审阅 · " + e.kind + " " + (i + 1) }]
-        : [],
-    ),
+    ...(combined
+      ? batches(data.text.entries).map((_, i) => ({
+          id: "B:" + i,
+          title: "经历审阅 · " + (i + 1),
+        }))
+      : data.text.entries.flatMap((e, i) =>
+          bodyIndices(e).length
+            ? [{ id: "P:" + i, title: "逐条审阅 · " + e.kind + " " + (i + 1) }]
+            : [],
+        )),
   ].map(({ id, title }) => ({ id, title, state: "排队", reuse: 0, ms: 0 }));
 }
 export async function runReview(options: {
   models: Models;
   visual?: boolean;
+  combined?: boolean;
   data: Input;
   sheets: Sheet[];
   jd: string;
   cache: ReviewCache;
+  // Local identity only. Never include editor IDs in a provider payload.
+  entryIds?: string[];
+  retryTransient?: boolean;
   signal: AbortSignal;
   timeout: number;
   progress: (tasks: Task[]) => void;
   request?: typeof requestJudge;
 }) {
   const { models, data, sheets, cache, signal, timeout, progress } = options;
-  const request = options.request ?? requestJudge;
+  const queued = performance.now();
+  const partitions = batches(data.text.entries);
+  const send = options.request ?? requestJudge;
   const jd = mask(options.jd.trim()),
-    tasks = taskPlan(jd, data, options.visual),
+    tasks = taskPlan(jd, data, options.visual, options.combined),
     emit = () => {
       if (!signal.aborted) progress(tasks.map((t) => ({ ...t })));
     };
+  const activePoints = new Set<string>();
   const readings = new Map<string, Finding[]>();
   const results = new Map<string, Decision[]>();
   let goals: Goal[] = [];
   const entries = data.text.entries;
+  const ledger = options.combined ? entries.map(evidenceIndex) : undefined;
   const parts = await Promise.all(entries.map((e) => fingerprint(e)));
+  const independentVision = models.text.baseUrl !== models.vision.baseUrl;
+  let concurrency = 4;
   const run = async (task: Task) => {
     signal.throwIfAborted();
     const start = performance.now();
+    task.queueMs = Math.round(start - queued);
+    const request: typeof requestJudge = async (
+      config,
+      prompt,
+      payload,
+      signal,
+      usage,
+    ) => {
+      task.attempts = 1;
+      const sent = performance.now();
+      try {
+        return await send(config, prompt, payload, signal, usage);
+      } catch (error) {
+        // Only retry explicit upstream failures, within the same timeout and consent budget.
+        if (
+          !options.retryTransient ||
+          !(error instanceof ProviderError) ||
+          ![502, 503].includes(error.code)
+        )
+          throw error;
+        signal.throwIfAborted();
+        await new Promise<void>((resolve, reject) => {
+          const cancel = () => {
+            clearTimeout(timer);
+            reject(signal.reason);
+          };
+          const timer = setTimeout(() => {
+            signal.removeEventListener("abort", cancel);
+            resolve();
+          }, 500);
+          signal.addEventListener("abort", cancel, { once: true });
+        });
+        signal.throwIfAborted();
+        task.attempts = 2;
+        return await send(config, prompt, payload, signal, usage);
+      } finally {
+        task.requestMs = Math.round(performance.now() - sent);
+      }
+    };
     const { id } = task;
     const visual = id === "M3",
       target = id === "M5",
@@ -140,8 +214,10 @@ export async function runReview(options: {
     const group = groups.findIndex((g) => g.id === id);
     const focus = stages[data.text.stage as keyof typeof stages]?.hint;
     const pointIndex = id.startsWith("P:") ? Number(id.slice(2)) : -1;
-    const prompt =
-      pointIndex >= 0
+    const batch = id.startsWith("B:");
+    const prompt = batch
+      ? tonePrompt("经典") + batchPrompt + (focus ?? "")
+      : pointIndex >= 0
         ? pointPrompt
         : blind
           ? jdPrompt
@@ -153,30 +229,127 @@ export async function runReview(options: {
                 "实习侧重可确认的个人实现，校招侧重从问题到交付，社招侧重决策及影响，转岗侧重能力迁移。不要跨阶段要求。"
               : "") +
             (target
-              ? "对于未提供预设能力的自定义方向，仅结合原文职责和给出的岗位要求解释关联，不虚构必备条件。"
+              ? (ledger ? indexGuide : "") +
+                "对于未提供预设能力的自定义方向，仅结合原文职责和给出的岗位要求解释关联，不虚构必备条件。"
               : "");
-    const context = target
-      ? {
-          ...data.text,
-          tone: undefined,
-          entries: undefined,
-          jobEvidence: goals,
-          abilities: abilityNames(data.text),
-        }
-      : {
-          stage: data.text.stage,
-          ...technicalContext(data.text.roles),
-          requirements: [],
-        };
+    const context = batch
+      ? { stage: data.text.stage, roles: [], requirements: [] }
+      : target
+        ? {
+            ...data.text,
+            tone: undefined,
+            entries: undefined,
+            jobEvidence: goals,
+            criteria: data.text.roles.map(
+              (role) => technicalContext([role]).focus,
+            ),
+            abilities: abilityNames(data.text),
+          }
+        : {
+            stage: data.text.stage,
+            ...technicalContext(data.text.roles),
+            requirements: [],
+          };
     const controller = new AbortController();
     const cancel = () => controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
-    const timer = setTimeout(cancel, usesThinking(model) ? 190000 : timeout);
+    const timer = setTimeout(
+      cancel,
+      usesThinking(model)
+        ? 190000
+        : model.model === "MiniMax-M4"
+          ? 95000
+          : timeout,
+    );
     task.state = "执行中";
     emit();
     const reuse = new Map<number, Decision>();
     const valid = (r: Decision) => r.state !== "unknown";
     try {
+      if (batch) {
+        const indices = partitions[Number(id.slice(2))];
+        const items = new Map<number, ReturnType<typeof atPosition>>();
+        const missing: { index: number; key: string }[] = [];
+        const scope = [
+          policy.version,
+          model.baseUrl,
+          model.model,
+          prompt,
+          context,
+        ];
+        const keys = await Promise.all(
+          indices.map((index) =>
+            fingerprint([
+              ...scope,
+              ledger?.[index],
+              { ...entries[index], entry: 0 },
+            ]),
+          ),
+        );
+        controller.signal.throwIfAborted();
+        for (const [position, index] of indices.entries()) {
+          const key = "batch:" + keys[position];
+          activePoints.add(key);
+          const saved = cache.get(key);
+          if (saved) {
+            items.set(index, atPosition(saved, index));
+            task.reuse++;
+          } else missing.push({ index, key });
+        }
+        let raw: any;
+        try {
+          if (missing.length) {
+            task.requested = true;
+            raw = await request(
+              model,
+              prompt,
+              JSON.stringify({
+                ...context,
+                batchReview: true,
+                entries: missing.map(({ index }, entry) => ({
+                  ...entries[index],
+                  ...ledger?.[index],
+                  entry,
+                })),
+              }),
+              controller.signal,
+              (n) => (task.tokens = n),
+            );
+            controller.signal.throwIfAborted();
+          }
+        } finally {
+          let incomplete = false;
+          missing.forEach(({ index, key }, local) => {
+            const hits = Array.isArray(raw?.reviews)
+              ? raw.reviews.filter((r: any) => r?.entry === local)
+              : [];
+            const item = readItem(
+              data,
+              entries[index],
+              hits.length === 1 ? hits[0] : undefined,
+            );
+            items.set(index, atPosition(item, index));
+            if (item.complete && item.rows.every(valid))
+              cache.set(key, { key, rows: item.rows, findings: item.findings });
+            if (!item.complete) incomplete = true;
+          });
+          const rows = indices.flatMap((i) => items.get(i)!.rows);
+          results.set(id, rows);
+          readings.set(
+            id,
+            indices.flatMap((i) => items.get(i)!.findings),
+          );
+          if (!rows.every(valid) || incomplete) {
+            task.state = rows.some(valid) ? "部分完成" : "失败";
+            task.notesOnly = rows.every(valid);
+            if (raw)
+              task.reason = task.notesOnly
+                ? "部分批注无法定位，可重试"
+                : "部分经历缺少可核验的判断";
+          } else task.state = missing.length ? "完成" : "复用";
+        }
+        return;
+      }
       if (pointIndex >= 0) {
         const entry = entries[pointIndex];
         const input = {
@@ -187,14 +360,22 @@ export async function runReview(options: {
         };
         const key = await fingerprint([
           policy.version,
+          options.entryIds?.[pointIndex] ?? pointIndex,
           model.model,
           model.baseUrl,
           prompt,
           input,
         ]);
-        const memo = cache.get(id);
-        if (memo?.key === key && memo.findings) {
-          readings.set(id, memo.findings);
+        activePoints.add("point:" + key);
+        const memo = cache.get("point:" + key);
+        if (memo?.findings) {
+          readings.set(
+            id,
+            memo.findings.map((f) => ({
+              ...f,
+              refs: f.refs.map((ref) => ({ ...ref, entry: pointIndex })),
+            })),
+          );
           task.state = "复用";
           task.reuse = 1;
           return;
@@ -236,7 +417,7 @@ export async function runReview(options: {
           return;
         }
         task.state = "完成";
-        cache.set(id, { key, rows: [], findings });
+        cache.set("point:" + key, { key, rows: [], findings });
         return;
       }
       if (target && jd && !goals.length) {
@@ -261,7 +442,7 @@ export async function runReview(options: {
                 sheets.map((s) => [s.image, s.regions.map((r) => r.id)]),
               ]
             : target
-              ? [context, parts]
+              ? [context, parts, ledger]
               : context,
       ]);
       const saved = cache.get(id);
@@ -300,7 +481,11 @@ export async function runReview(options: {
       const indices = entries.map((_, i) => i).filter((i) => !reuse.has(i));
       const text = {
         ...context,
-        entries: indices.map((index, entry) => ({ ...entries[index], entry })),
+        entries: indices.map((index, entry) => ({
+          ...entries[index],
+          ...(target ? ledger?.[index] : undefined),
+          entry,
+        })),
       };
       const payload = blind
         ? JSON.stringify({ jd })
@@ -369,11 +554,17 @@ export async function runReview(options: {
       task.state = "完成";
     } catch (e) {
       signal.throwIfAborted();
+      if (
+        e instanceof ProviderError &&
+        e.code === 429 &&
+        !(visual && independentVision)
+      )
+        concurrency = 2;
       task.state = "失败";
       task.reason ??= controller.signal.aborted
         ? "请求超时"
         : describeFailure(e);
-      if (!blind && pointIndex < 0) {
+      if (!blind && !batch && pointIndex < 0) {
         task.reuse = reuse.size;
         results.set(
           id,
@@ -392,22 +583,46 @@ export async function runReview(options: {
   emit();
   // Start the isolated JD task first. Only job alignment requires its result.
   const job = tasks.find((t) => t.id === "JD");
-  const goalReady = job ? run(job) : Promise.resolve();
-  const queue = tasks.filter((t) => t !== job && t.id !== "M5");
-  const worker = async () => {
-    for (let t = queue.shift(); t; t = queue.shift()) await run(t);
+  const alignment = tasks.find((t) => t.id === "M5");
+  const vision = independentVision
+    ? tasks.find((t) => t.id === "M3")
+    : undefined;
+  const queue = tasks.filter(
+    (t) => t !== job && t !== alignment && t !== vision,
+  );
+  if (options.combined) {
+    const cost = (task: Task) =>
+      task.id === "M3"
+        ? Infinity
+        : (partitions[Number(task.id.slice(2))]?.reduce(
+            (sum, i) => sum + entries[i].points.join("").length,
+            0,
+          ) ?? 0);
+    queue.sort((a, b) => cost(b) - cost(a));
+  }
+  if (job || alignment) queue.unshift((job ?? alignment)!);
+  // Retire excess workers after a rate limit, without interrupting active calls.
+  const worker = async (slot: number) => {
+    while (slot < concurrency) {
+      const task = queue.shift();
+      if (!task) return;
+      await run(task);
+      if (task === job && alignment) queue.unshift(alignment);
+    }
   };
-  await Promise.all([
-    worker(),
-    worker(),
-    goalReady.then(async () => {
-      const t = tasks.find((x) => x.id === "M5");
-      if (t) await run(t);
-    }),
-  ]);
+  const workers = Array.from({ length: concurrency }, (_, i) => worker(i));
+  if (vision) workers.push(run(vision));
+  await Promise.all(workers);
   signal.throwIfAborted();
+  for (const key of cache.keys())
+    if (
+      (key.startsWith("point:") || key.startsWith("batch:")) &&
+      !activePoints.has(key)
+    )
+      cache.delete(key);
   return {
     tasks,
+    ledger,
     goals,
     findings: tasks.flatMap((t) => readings.get(t.id) ?? []),
     rows: tasks.flatMap((t) => results.get(t.id) ?? []),

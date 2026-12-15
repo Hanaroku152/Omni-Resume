@@ -1,60 +1,68 @@
-import { prepareProof } from "./proofReading";
-import {sourceOrder} from "./proofIssues";
-import { usesThinking } from "./judge";
-import { resolveAnchor } from "./anchors";
-import { ReviewProgress } from "./ReviewProgress";
+import {resumePrefs,saveResumePrefs} from "../resumePrefs";
+import { compare } from './engine';
+import {reviewSnapshot,beginEvaluation,reviewDocument,assembleReport} from "./workflow";
+import { checkLabel, useModelCheck } from "./useModelCheck";
+import { scoreChange } from "./reviewCopy";
+import { ReviewProgress, reviewPercent } from "./ReviewProgress";
+import { ReviewEmblem } from "../ReviewEmblem";
 import { tones } from "./tone";
-import { synthesize, type Synthesis } from "./synthesis";
-import { reconcile } from "./reconcile";
+import type {Synthesis} from "./synthesis";
 import { evidence } from "./deep";
-import type { Decision } from "./engine";
-import { recheckNotes, annotate, type Sheet, type Note } from "./manuscript";
-import { scoreReport } from "./competition";
-import { useEffect, useRef, useState } from "react";
+import type {Sheet,Note} from "./manuscript";
+import { resumePlanning, type PlanningOptions } from "./candidate";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ChevronDown,
-  Check,
-  ClipboardCheck,
+  ShieldCheck, ChevronDown,
+  Check, LoaderCircle, RotateCw,
+  Sprout, Scale, ScanSearch,
   X,
   Star,
-  Pencil,
-  ShieldCheck,
   Plus,
 } from "lucide-react";
 import {
-  settings,
-  remember,
-  probe,
-  routeModels,
+  defaults, dualSettings, settings,
+  remember, sessionMode,
   privacyCopy,
   type Settings,
 } from "./models";
 import {
-  runReview,
-  describeFailure,
   taskPlan,
   type ReviewCache,
   type Task,
 } from "./scheduler";
 import { mask } from "./judge";
-import { type collectReview, openReview } from "../review";
+import {openReview,type LocateReview} from "./output";
+import type {ResumeDocument,ReviewData} from "./document";
+import { createReviewState, type ReviewState } from "./reviewState";
 import {
-  profiles,
   stages,
   inferTarget,
   parseJD,
   blend,
   type Target,
 } from "./profiles";
-import { compare, snapshot, type Snapshot } from "./engine";
+import { type Snapshot } from "./engine";
 import { prepare, type Comment } from "./judge";
 import { pipeline } from "./registry";
 import { observing, clearCalls, record } from "./loop";
+import { loadProfile, saveProfile, forgetProfile, type ReviewProfile } from "./deviceReview";
 import "./panel.css";
 
+const roleLabels = new Map([
+  ["Agent 开发", "Agent 开发"], ["后端开发", "后端"], ["前端开发", "前端"],
+  ["AI Infra", "AI Infra"], ["推荐算法", "搜广推算法"], ["测试开发", "测开/测试"], ["大模型算法", "LLM 算法"],
+]);
+const toneChoices = {
+  幼师: { Icon: Sprout, hint: "先肯定亮点，再给出建议" },
+  经典: { Icon: Scale, hint: "平衡亮点与改进建议" },
+  mean: { Icon: ScanSearch, hint: "直接指出薄弱环节" },
+};
+
 export type Session = {
-  report: import("../review").ReviewData;
+  planning?: PlanningOptions;
+  progress: ReviewState;
+  report: ReviewData;
   originals: Map<string,string>;
   mode: string;
   target: Target;
@@ -64,55 +72,99 @@ export type Session = {
   cache?: ReviewCache;
   synthesis?: Synthesis;
   score?: number | null;
+  scorePending?: boolean;
 };
 export function ReviewPanel({
   input,
-  previous, hidden, stale, minimize, onStatus, changedLines,
+  previous: initialSession, hidden, stale, minimize, onStatus,
   onLocate,
   done,
   close,
 }: {
-  input: ReturnType<typeof collectReview>;
+  input: ResumeDocument & { documentId: string };
   previous?: Session;
-  changedLines: (originals:Map<string,string>)=>Set<string>|undefined;
   hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
-  onLocate: import("../review").LocateReview;
-  done: (s: Session) => void;
+  onLocate?: LocateReview;
+  done: (s: Session, completed?: {score:number; medals:import("./medals").Medal[]}) => void;
   close: () => void;
 }) {
+  const [previous] = useState(initialSession);
+  const prepared = useRef<Session | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const abort = useRef<AbortController | null>(null);
-  const [target, setTarget] = useState<Target>(
+  const prefsId = input.data.sourceKind==="pdf" ? undefined : input.documentId;
+  const [initialReview] = useState(
     () => {
       const initial = previous?.target ?? inferTarget([...input.originals.values()].slice(0, 6), input.data.name);
-      return initial.stage === "首次实习" ? { ...initial, stage: "日常实习" } : initial;
+      const prefs=prefsId ? resumePrefs(prefsId) : {};
+      const stage=prefs.stage && Object.hasOwn(stages,prefs.stage) ? prefs.stage : initial.stage;
+      const roles=prefs.roles ?? initial.roles;
+      const changed=stage!==initial.stage || JSON.stringify(roles)!==JSON.stringify(initial.roles);
+      return {target:{...initial,stage:stage==="首次实习"?"日常实习":stage,roles,
+        tone:prefs.tone ?? initial.tone,needs:changed?[]:initial.needs},jd:changed?"":previous?.jd ?? ""};
     },
   );
-  const [allRoles, setAllRoles] = useState(false);
-  const [jd, setJD] = useState(previous?.jd ?? "");
+  const [target,setTarget]=useState<Target>(initialReview.target);
+  const planning = resumePlanning(input.originals.values());
+  const [jd, setJD] = useState(initialReview.jd);
   const [role, setRole] = useState("");
-  const [mode, setMode] = useState(previous?.mode ?? "full");
-  const ai = mode !== "local",
-    visual = mode === "full",
-    deep = visual || mode === "analysis";
+  const mode = "full";
   const [adding, setAdding] = useState(false);
   const [advanced, setAdvanced] = useState(false);
-  const [synthesis, setSynthesis] = useState<Synthesis>();
-  const [reviews, setReviews] = useState<Decision[]>([]);
+  const [result,setResult]=useState<Awaited<ReturnType<typeof reviewDocument>>>();
+  const {rows:reviews=[],goals=[],synthesis}=result??{};
   const [settingsValue, setSettings] = useState(settings);
-  const { text: config, vision } = routeModels(settingsValue);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [stored, setStored] = useState<ReviewProfile>();
+  const [editingKey, setEditingKey] = useState<"text" | "vision">();
+  const [keepKeys, setKeepKeys] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadProfile().then(profile => {
+      if (!live || !profile) return;
+      setStored(profile);
+      setKeepKeys(true);
+      if (!sessionMode()) {
+        setSettings(dualSettings(profile.settings));
+      }
+    }).catch(() => {
+      if (live) setError("没能读取上次的配置，这次可以手动填写。");
+    }).finally(() => { if (live) setLoadingProfile(false); });
+    return () => { live = false; };
+  }, []);
+  async function updateProfile(remove: boolean) {
+    setSaving(true);
+    setError("");
+    try {
+      if (remove) {
+        await forgetProfile();
+        setStored(undefined);
+        setKeepKeys(false);
+      } else {
+        const active = settingsValue;
+        await saveProfile({settings: active, mode});
+        setStored({settings: active, mode});
+        remember(active,mode);
+      }
+    } catch {
+      setKeepKeys(remove);
+      setError(remove ? "未能清除，请在浏览器中清除此站点的数据。" : "浏览器无法保存，仍可在本页评测。");
+    } finally {
+      setSaving(false);
+    }
+  }
+  const { text: config, vision } = settingsValue;
+  const skipSummary=useRef<AbortController|null>(null);
+  const [retryTransient,setRetryTransient]=useState(false);
   const [privateMode, setPrivateMode] = useState(true);
   const [redacted, setRedacted] = useState<Sheet[] | null>();
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [goals, setGoals] = useState<{ label: string; bonus: boolean }[]>([]);
-  const [connection, setConnection] = useState("");
-  const [testing, setTesting] = useState(false);
+  const textCheck = useModelCheck(config, false, loadingProfile);
+  const visionCheck = useModelCheck(vision, true, loadingProfile);
   const [busy, setBusy] = useState(false);
   const elapsedMs = useRef<number | undefined>(undefined);
   const cache = useRef<ReviewCache>(new Map(previous?.cache));
-  const incomplete = tasks.some(
-    (t) => t.id !== "M3" && !t.id.startsWith("P:") && (t.state === "失败" || t.state === "部分完成"),
-  );
   const [error, setError] = useState("");
   const [comments, setComments] = useState<Comment[] | null>(null);
   const { data, facts } = input;
@@ -126,15 +178,15 @@ export function ReviewPanel({
   useEffect(() => {
     let live = true;
     void input.capture.then((result) => {
-      if (live) setSheets(result);
-    });
+      if (live) setSheets(result?.length ? result : null);
+    }).catch(()=>{ if(live)setSheets(null); });
     return () => {
       live = false;
     };
   }, [input.capture]);
   useEffect(() => {
     let live = true;
-    if (visual && sheets && privateMode && !redacted)
+    if (sheets && privateMode && !redacted)
       void privacyCopy(sheets)
         .then((v) => {
           if (live) setRedacted(v);
@@ -145,20 +197,19 @@ export function ReviewPanel({
     return () => {
       live = false;
     };
-  }, [visual, sheets, privateMode]);
+  }, [sheets, privateMode, redacted]);
   const packet = prepare(facts.entries, target);
-  const outbound = visual ? (privateMode ? redacted : sheets) : [];
+  const outbound = sheets && privateMode ? redacted : sheets;
   const bundle = evidence(packet, outbound ?? [], facts);
-  const plan = taskPlan(jd, bundle, visual);
+  const plan = taskPlan(jd, bundle, true,true);
   const plannedRequests = plan.length + Number(packet.entries.length > 0);
+  const requestLimit=plannedRequests+(retryTransient?plan.length:0);
   const send = JSON.stringify(
-    deep
-      ? {
+    {
           ...bundle,
           abilities: blend(target).map((a) => mask(a.name)),
           jd: mask(jd),
-        }
-      : packet,
+        },
     null,
     2,
   );
@@ -166,93 +217,83 @@ export function ReviewPanel({
     elapsedMs.current = undefined;
     if (observing) clearCalls();
     setComments(null);
-    setReviews([]);
-    setSynthesis(undefined);
+    setResult(undefined);
     setTasks([]);
-    setGoals([]);
     setError("");
-    setConnection("");
   }
   function changeSettings(next: Settings) {
     setSettings(next);
     reset();
   }
-  function localProvider(base: string) {
-    if (!import.meta.env.DEV) return "";
-    return base === location.origin + "/__local_text/v1"
-      ? "DeepSeek"
-      : base === location.origin + "/__local_eval/v1"
-        ? "MiniMax"
-        : "";
+  function savedKey(slot: "text" | "vision") {
+    const saved = stored?.settings[slot];
+    return !!saved?.apiKey && saved.baseUrl === settingsValue[slot].baseUrl && saved.apiKey === settingsValue[slot].apiKey;
   }
-  function modelFields(slot: "text" | "vision", secret = false) {
+  function modelFields(slot: "text" | "vision", secret = false, compact = false) {
     return (["baseUrl", "model", "apiKey"] as const).map((key, i) => {
       const visual = slot === "vision";
-      if (!visual && (key === "apiKey") !== secret) return null;
-      if (
-        import.meta.env.DEV &&
-        key === "apiKey" &&
-        localProvider(settingsValue[slot].baseUrl)
-      )
-        return (
-          <span key={key}>
-            本机代理 · 密钥由本机保管，请求发往{" "}
-            {localProvider(settingsValue[slot].baseUrl)}
-          </span>
-        );
-      if (visual && settingsValue.shared && key !== "model") return null;
+      if ((key === "apiKey") !== secret) return null;
+      const masked = secret && savedKey(slot);
+      const check = visual ? visionCheck : textCheck;
+      const name = visual ? "视觉" : "文字";
       return (
-        <label key={key}>
-          {visual
-            ? ["视觉接口地址", "视觉模型", "视觉密钥"][i]
+        <div className={secret ? "oe-secret" : undefined} key={key}>
+        <label>
+          {!compact && (visual
+            ? ["视觉接口地址", "视觉模型", "视觉 API Key"][i]
             : [
                 "接口地址",
-                settingsValue.shared ? "多模态模型" : "文本模型",
-                settingsValue.shared ? "多模态 API Key" : "文本 API Key",
-              ][i]}
+                "文本模型",
+                "文本 API Key",
+              ][i])}
           <input
             type={i === 2 ? "password" : "text"}
             autoComplete="off"
-            value={settingsValue[slot][key]}
-            placeholder={secret ? "仅本页使用，刷新后清除" : undefined}
+            title={secret ? "自动试连只发送测试文字或纯色图片，可能产生少量费用" : undefined}
+            value={masked ? "" : settingsValue[slot][key]}
+            className={masked && editingKey !== slot ? "oe-key-saved" : undefined}
+            onFocus={secret ? () => setEditingKey(slot) : undefined}
+            onBlur={secret ? () => setEditingKey(undefined) : undefined}
+            aria-label={compact ? (visual ? "视觉 API Key" : "文本 API Key") : undefined}
+            placeholder={masked ? editingKey === slot ? "粘贴新 Key 以更换" : "********" : secret ? "粘贴 API Key" : undefined}
             onChange={(e) =>
               changeSettings({
                 ...settingsValue,
                 [slot]: {
                   ...settingsValue[slot],
-                  [key]: e.target.value,
+                  [key]: secret ? e.target.value.trim() : e.target.value,
                   ...(key === "baseUrl" ? { apiKey: "" } : {}),
                 },
               })
             }
           />
         </label>
+        {secret && <span className="oe-check-state" role="status">
+          {check.ok ? <Check size={16} aria-label={name+"连接成功"}/> : check.pending ? <LoaderCircle size={15} aria-label={"正在检查"+name+"服务"}/> : check.error ?
+            <button type="button" title={check.error+"，点击重试"} aria-label={"重试"+name+"连接"} onClick={check.retry}><RotateCw size={15}/></button> : null}
+        </span>}
+        </div>
       );
     });
   }
-  async function test() {
-    const controller = new AbortController();
-    abort.current = controller;
-    const timer = setTimeout(
-      () => controller.abort(),
-      usesThinking(config) ? 190000 : 20000,
-    );
-    setTesting(true);
-    setConnection("正在测试，不发送简历…");
-    try {
-      if (!(await probe(config, false, controller.signal))) throw Error();
-      if (visual && !(await probe(vision, true, controller.signal))) {
-        setConnection("文本已连接，视觉模型未通过图片检查");
-        return;
-      }
-      remember(settingsValue);
-      setConnection(visual ? "文本与图片测试通过" : "文本测试通过");
-    } catch (e) {
-      setConnection(describeFailure(e));
-    } finally {
-      clearTimeout(timer);
-      setTesting(false);
-    }
+  function keyField(slot: "text" | "vision", purpose: string) {
+    const model = settingsValue[slot];
+    let host = "";
+    try { host = new URL(model.baseUrl).host; } catch { /* Prompt for a service in settings. */ }
+    const known = model.baseUrl === defaults.text.baseUrl
+      ? ["DeepSeek", "https://platform.deepseek.com/api_keys"]
+      : model.baseUrl === defaults.vision.baseUrl
+        ? ["MiniMax", "https://platform.minimax.cn/console/keys"]
+        : undefined;
+    return <div className="oe-key">
+      <div><strong>{purpose}</strong><button type="button" aria-label={slot === "text" ? "管理模型服务" : "管理视觉服务"} onClick={() => {
+          setAdvanced(true);
+          dialog.current?.querySelector(".oe-body")?.scrollTo(0, 0);
+        }}>{known?.[0] || host || "请设置接口"}<ChevronDown size={12}/></button>
+        {known && !savedKey(slot) && <a href={known[1]} target="_blank" rel="noopener noreferrer" aria-label={"获取 " + known[0] + " API Key"}>获取 Key ↗</a>}
+      </div>
+      {modelFields(slot, true, true)}
+    </div>;
   }
   useEffect(() => {
     const el = dialog.current!;
@@ -263,6 +304,7 @@ export function ReviewPanel({
   }, [hidden]);
   useEffect(()=>()=>abort.current?.abort(),[]);
   function update(p: Partial<Target>) {
+    if (prefsId && (p.stage || p.tone || p.roles?.length)) saveResumePrefs(prefsId,p);
     setTarget({ ...target, ...p });
     reset();
   }
@@ -273,311 +315,158 @@ export function ReviewPanel({
         : [...target.roles, role],
     });
   }
-  function evaluated(rows: Decision[]) {
-    const pageFills = sheets?.map((s) =>
-      Math.max(0, ...s.regions.map((b) => b.y + b.h)),
-    );
-    const r = pipeline.evaluate(
-      { ...facts, pageFills },
-      target,
-      ai && deep ? rows.find((c) => c.matches)?.matches : undefined,
-    );
-
-    if (ai && deep)
-      r.checks.push(
-        ...reconcile(
-          r.checks,
-          rows.filter((row) => row.id !== "M3" || row.state !== "unknown"),
-          r.kinds,
-        ),
-      );
-    return { r, pageFills };
-  }
-  function launch() {
+  const context={facts,target,sheets,planning};
+  // Keep the comparison baseline stable even after publishing the new report.
+  useLayoutEffect(() => {
+    if (!result) { prepared.current = null; return; }
+    if (prefsId && !prepared.current && (!previous || (!result.assessment.scorePending &&
+      !result.tasks.some(t => t.state === "失败" || t.state === "部分完成")))) {
+      launch(true);
+    }
+  }, [result]);
+  function launch(saveOnly = false) {
     if (role.trim()) {
       setError("请先添加已填写的方向，或清空输入框。");
       return;
     }
-    const { r, pageFills } = evaluated(reviews);
-    const scorePending = ai && deep && incomplete;
-    const score = scoreReport(r, { ...facts, pageFills }, scorePending);
-    const last = snapshot(facts, r);
-    if (ai && deep)
-      last.key += JSON.stringify([
-        config.model,
-        config.baseUrl,
-        vision.model,
-        vision.baseUrl,
-        privateMode,
-        jd,
-        goals,
-        "deep",
-      ]);
-    const extra = r.checks
-      .filter(
-        (c) =>
-          ["partial", "fail"].includes(c.state) && !["A2", "L1"].includes(c.id),
-      )
-      .map((c) => ({
-        location: c.entry === undefined ? c.area : facts.entries[c.entry].title,
-        message: c.title + " · " + c.note,
-      }));
-    let notes = annotate(
-      sheets ?? [],
-      r,
-      ai && comments ? comments : [],
-      data.findings,
-      facts.entries,
-      deep ? [...(synthesis?.pointFindings ?? []), ...(synthesis?.findings ?? [])] : undefined,
-      input.originals,
-      facts.skills,
-    );
-
-    if (deep)
-      synthesis?.edits?.forEach(({ entry, point, action, draft }, order) => {
-        const source = facts.entries[entry];
-        const original = source?.points[point],
-          id = source?.pointIds?.[point];
-        if (
-          !id ||
-          !original ||
-          original !== packet.entries[entry]?.points[point]
-        )
-          return;
-        const candidates = notes.filter(
-          (n) =>
-            !n.edit && !["proof","wording","case","dates","change"].includes(n.rule??"") &&
-            n.type !== "亮点" &&
-            n.severity !== "优先" &&
-            (n.lineId === id || n.targets?.some((t) => t.id === id)),
-        );
-        const note=candidates.length===1?candidates[0]:undefined;
-        const edit = { original, action, draft, order };
-        if (note) note.edit = edit;
-        else if (!notes.some((n) => n.lineId === id && n.severity === "优先")) {
-          const ref = resolveAnchor(
-            (sheets ?? []).flatMap((s) => s.regions),
-            { id, exact: original },
-          );
-          notes.push({
-            entry,
-            edit,
-            lineId: id,
-            targets: [ref],
-            title: "调整经历表述",
-            dimension: "表达质量",
-            type: "AI",
-            severity: "建议",
-            body: action,
-          });
-        }
-      });
-    notes = prepareProof(notes, facts.entries, input.originals, target.tone);
-    sourceOrder(notes);
-    if (!deep) last.key += ai ? "comment" : "local";
-    const diff = compare(previous?.last, last);
-    if (diff && previous?.notes)
-      recheckNotes(previous.notes, notes, sheets ?? []);
-    const report: Session["report"] = {
-          ...data,
-          sheets: sheets ?? [],
-          score,
-          run: {
-            mode: ai && deep ? "deep" : ai ? "comment" : "local",
-            previous: diff ? previous?.score : null,
-          },
-          notes,
-          findings: [...data.findings, ...extra],
-          evaluation: {
-            ...r,
-            localLayout:
-              deep &&
-              (!visual ||
-                tasks.some(
-                  (t) =>
-                    t.id === "M3" && ["失败", "部分完成"].includes(t.state),
-                )),
-            readings: deep ? synthesis?.dimensions : undefined,
-            narrative: deep ? synthesis?.value : undefined,
-            diff,
-            comments: ai && comments ? comments : [],
-            source: ai && comments ? config.model : "",
-            deep: ai && deep,
-          },
-        };
-    if (!openReview(report,
-        onLocate,
-        ()=>changedLines(input.originals),
-      )
-    ) {
+    const assessment=result?.assessment??beginEvaluation(context).assess();
+    const {r,pageFills,scorePending,score}=assessment;
+    const current = prepared.current ?? (() => {
+      const {report,notes,last}=assembleReport({assessment,input,models:{text:config,vision},mode,jd,goals,comments,previous,synthesis,privateMode,tasks,sheets,packet});
+      const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode]);
+      return { planning, progress, report, originals:input.originals, mode, synthesis,
+        target, jd, last, notes, score: score.total, scorePending, cache: cache.current };
+    })();
+    const { report, notes, progress } = current;
+    if (saveOnly) {
+      prepared.current = current;
+      previous?.progress.retire();
+      const complete = !scorePending && score.total != null &&
+        !tasks.some(t => t.state === "失败" || t.state === "部分完成");
+      done(current, complete ? {score:score.total!, medals:score.extra?.lines ?? []} : undefined);
+      return;
+    }
+    if (!openReview(report, onLocate, progress)) {
       setError("未能打开报告，请允许弹出窗口。");
       return;
     }
     if (observing) void record({
       elapsedMs: elapsedMs.current,
+      timings: result?.timings,
       input: {
-        mode: ai ? (deep ? "deep" : "comment") : "local",
+        mode: "deep",
         facts: { ...facts, pageFills }, target, jd,
-        rows: ai && deep ? reviews : [], pending: scorePending,
+        rows: reviews, pending: scorePending,
       },
       scoring: score,
       report: {
         checks: r.checks, blockers: r.blockers, coverage: r.coverage,
-        notes, comments: ai ? comments : null,
-        narrative: ai && deep ? synthesis?.value : undefined,
-        readings: ai && deep ? synthesis?.dimensions : undefined,
-        edits: ai && deep ? synthesis?.edits : undefined,
+        notes: notes ?? [], comments,
+        narrative: synthesis?.value,
+        readings: synthesis?.dimensions,
+        edits: synthesis?.edits,
       },
       tasks,
     }, mask);
-    done({
-      report, originals:input.originals, mode,
-      synthesis,
-      target,
-      jd,
-      last,
-      notes,
-      score: score.total,
-      cache: cache.current,
-    });
+    if (!prepared.current) {
+      previous?.progress.retire();
+      done(current);
+    }
     close();
   }
   async function ask() {
+    if (!configured || loadingProfile || saving) return;
     if (role.trim()) {
       setError("请先添加已填写的方向，或清空输入框。");
       return;
     }
     if (
-      JSON.stringify(deep ? bundle.visual : packet).length >
+      JSON.stringify(bundle.visual).length >
         pipeline.maxCharacters * 2 ||
       JSON.stringify(packet).length > pipeline.maxCharacters
     ) {
-      setError("发送内容过长，已停止。请先使用本地评测。");
+      setError("发送内容过长，已停止。请缩短简历或岗位描述。");
       return;
     }
     const before = tasks;
     const controller = new AbortController();
     abort.current = controller;
-    const timer = deep
-      ? undefined
-      : setTimeout(
-          () => controller.abort(),
-          usesThinking(config)
-            ? 190000
-            : config.model === "MiniMax-M4"
-              ? 95000
-              : pipeline.timeoutMs,
-        );
     setBusy(true);
     const started = performance.now();
     setError("");
     try {
-      remember(settingsValue);
-      if (deep) {
-        const result = await runReview({
+      remember(settingsValue,mode);
+        skipSummary.current=new AbortController();
+        const response = await reviewDocument(context,{
           models: { text: config, vision },
-          visual,
+          visual: true,
           data: bundle,
           sheets: outbound ?? [],
           jd,
           cache: cache.current,
+          retryTransient,
           signal: controller.signal,
-          timeout:
-            config.model === "MiniMax-M4" || vision.model === "MiniMax-M4"
-              ? 95000
-              : pipeline.timeoutMs,
+          timeout: pipeline.timeoutMs,
           progress: setTasks,
-        });
+        },synthesis ?? previous?.synthesis,skipSummary.current.signal);
         controller.signal.throwIfAborted();
-        let nextSummary:Synthesis|undefined;
-        if (
-          packet.entries.length &&
-          result.tasks.every(
-            (t) => t.id === "M3" || t.id.startsWith("P:") || t.state === "完成" || t.state === "复用",
-          )
-        ) {
-          const task: Task = {
-            id: "synthesis",
-            title: "综合解读",
-            state: "执行中",
-            ms: 0,
-            reuse: 0,
-          };
-          setTasks([...result.tasks, { ...task }]);
-          const { r: finalReview, pageFills } = evaluated(result.rows);
-          const summary = await synthesize(
-            config,
-            packet,
-            finalReview,
-            result.goals,
-            controller.signal,
-            task,
-            synthesis ?? previous?.synthesis,
-            scoreReport(finalReview, { ...facts, pageFills }),
-            result.findings,
-          );
-          controller.signal.throwIfAborted();
-          nextSummary = summary;
-          result.tasks.push(task);
-        }
-        setSynthesis(result.findings.length ? {...(nextSummary ?? {key:"",dimensions:[]}), pointFindings:result.findings} : nextSummary);
+        prepared.current = null;
+        setResult(response);
         setTasks(
-          result.tasks.map((t) => {
+          response.tasks.map((t) => {
             const prev = before.find((p) => p.id === t.id);
             return {
               ...t,
-              attempts: (prev?.attempts ?? 0) + Number(!!t.requested),
+              attempts: (prev?.attempts ?? 0) + (t.attempts ?? Number(!!t.requested)),
               elapsedMs: (prev?.elapsedMs ?? 0) + t.ms,
               tokens:
                 prev?.tokens == null ? t.tokens : prev.tokens + (t.tokens ?? 0),
             };
           }),
         );
-        setGoals(result.goals);
-        setReviews(result.rows);
         setComments([]);
-        return;
-      }
-      const response = await pipeline.judge.run(
-        config,
-        packet,
-        controller.signal,
-      );
-      controller.signal.throwIfAborted();
-      setComments(response);
     } catch {
       setTasks(before);
       setError(
         controller.signal.aborted
-          ? "请求已停止或超时，可切换为本地评测。"
-          : "无法取得评语，请检查模型、地址、密钥和跨域权限。可在评测设置中选择本地检查。",
+          ? "这次评测已停止。准备好后，可以再试一次。"
+          : "无法取得评语，请检查模型、地址、密钥和跨域权限。",
       );
     } finally {
-      clearTimeout(timer);
       setBusy(false);
       elapsedMs.current = (elapsedMs.current ?? 0) + Math.round(performance.now() - started);
     }
   }
-  const proxy = localProvider(config.baseUrl);
-  const visionProxy = localProvider(vision.baseUrl);
-  const changedVision =
-    visual &&
-    (vision.baseUrl !== config.baseUrl || vision.model !== config.model);
-  const services = [
-    { label: visual && !changedVision ? "图文" : "文字", model: config, provider: proxy },
-    ...(changedVision ? [{ label: "视觉", model: vision, provider: visionProxy }] : []),
-  ];
+  const configured = textCheck.ok && visionCheck.ok;
+  const keyHint = checkLabel(textCheck,visionCheck);
+  const savedCurrent = stored?.mode === mode && stored.settings.shared === settingsValue.shared &&
+    savedKey("text") && stored.settings.text.model === config.model &&
+    savedKey("vision") && stored.settings.vision.model === vision.model;
+  const shouldSave = keepKeys && configured && !savedCurrent;
+  useEffect(() => {
+    if (shouldSave && !saving) void updateProfile(false);
+  }, [shouldSave, saving]);
+  const rememberControl = <label className="oe-remember" title="只建议在私人设备上勾选。取消勾选会清除保存的 Key，本页仍可继续使用。">
+    <input type="checkbox" checked={keepKeys} disabled={saving} onChange={e=>{
+      setKeepKeys(e.target.checked);
+      if (!e.target.checked && stored) void updateProfile(true);
+    }}/>
+    记住我的 Key，下次还要测评呢
+  </label>;
+  const comparison = !busy && !stale && previous && result && !previous.scorePending && !result.assessment.scorePending
+    ? compare(previous.last, reviewSnapshot(facts,result.assessment.r,{text:config,vision},privateMode,jd,goals))
+    : null;
+  const passed = comparison?.reviews.filter(item=>item.status==="已通过").length;
   const progress = busy || comments !== null;
-  const total = deep ? plannedRequests : 1;
-  const completed = tasks.filter(t=>t.state==="完成"||t.state==="复用").length;
-  const status = busy ? (deep ? "评测中 "+completed+"/"+total : "评测中") :
+  const total = plannedRequests;
+  const status = busy ? "评测中 "+Math.min(99,reviewPercent(tasks,total))+"%" :
     tasks.some(t=>t.state==="失败"||t.state==="部分完成") ? "重试评测" :
     comments !== null ? "查看报告" : error ? "重试评测" : "";
   useEffect(()=>onStatus(status),[status,onStatus]);
   return createPortal(
     <dialog
       ref={dialog}
-      className="oe-dialog"
+      className={progress ? "oe-dialog" : "oe-dialog oe-setup"}
       aria-labelledby="oe-heading"
       onCancel={e=>{e.preventDefault();if(busy)minimize();else close()}}
       onKeyDown={(e) => e.stopPropagation()}
@@ -585,144 +474,136 @@ export function ReviewPanel({
       {observing && <small>Omni-Eval Loop 已开启。生成报告时会在本机保存简历文本、提示词与回复，可能含个人信息。</small>}
       {progress ? (
         <ReviewProgress
+          kinds={packet.entries.map(e=>e.kind)}
+          again={!!previous}
+          tone={target.tone ?? "经典"}
           tasks={tasks}
           busy={busy}
           total={total}
           stale={stale}
           onMinimize={minimize}
-          summary={
-            deep
-              ? "已核对 " +
-                reviews.filter((x) => x.state !== "unknown").length +
-                " / " +
-                reviews.length +
-                " 项"
-              : "已回查 " +
-                (comments ?? []).filter((c) => c.state !== "unknown").length +
-                " / " +
-                comments?.length +
-                " 条评语"
-          }
+          onSkipSummary={()=>skipSummary.current?.abort()}
+          summary={["已核对 " + reviews.filter(x=>x.state !== "unknown").length + " 项",
+            comparison ? scoreChange(previous?.score,result?.assessment.score.total) : "",
+            passed ? "上次没通过的检查，这次有 " + passed + " 项通过了" : ""
+          ].filter(Boolean).join(" · ")}
           error={error}
           onStop={() => abort.current?.abort()}
           onRetry={ask}
-          onOpen={launch}
+          onOpen={()=>launch()}
           onBack={reset}
         />
       ) : (
         <>
           <div className="oe-head">
-            <ClipboardCheck size={21} />
+            <ReviewEmblem kind="scan"/>
             <div>
               <h2 id="oe-heading">{advanced ? "审阅服务" : "简历评测"}</h2>
-              <p>
-                {data.name} · {data.pages} 页
-              </p>
             </div>
             <button aria-label="关闭评测" onClick={close}>
               <X size={19} />
             </button>
           </div>
           <div className="oe-body">
-            <fieldset disabled={busy || testing}>
+            <fieldset disabled={busy || saving || loadingProfile}>
               {advanced && (
                 <div className="oe-provider">
-                  <label>
-                    评测方式
-                    <select
-                      value={mode}
-                      onChange={(e) => {
-                        setMode(e.target.value);
-                        reset();
-                      }}
-                    >
-                      <option value="full">完整审阅 · 图文</option>
-                      <option value="analysis">
-                        完整文字分析 · 本地检查排版
-                      </option>
-                      <option value="local">仅本地检查</option>
-                      <option value="text">仅文字审阅</option>
-                    </select>
-                  </label>
-                  {ai && (
-                    <>
+                  <small>可使用兼容 OpenAI Chat Completions 的接口。图文审阅需要视觉模型支持图片输入。</small>
+                  <>
+                      <label>
+                        <input type="checkbox" checked={retryTransient} onChange={e=>setRetryTransient(e.target.checked)}/>
+                        服务暂时不可用时，每项审阅自动重试一次（可能额外计费）
+                      </label>
                       {modelFields("text")}
-                      {!proxy && modelFields("text", true)}
-                      {visual && (
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={!settingsValue.shared}
-                            onChange={(e) =>
-                              changeSettings({
-                                ...settingsValue,
-                                shared: !e.target.checked,
-                                vision: { baseUrl: "", model: "", apiKey: "" },
-                              })
-                            }
-                          />{" "}
-                          单独配置视觉模型
-                        </label>
-                      )}
-                      {visual && !settingsValue.shared && modelFields("vision")}
-                      <div className="oe-inline">
-                        <button type="button" onClick={test}>
-                          测试连接
-                        </button>
-                        <span>{connection || "仅发送测试样本，可能计费"}</span>
-                      </div>
+                      {modelFields("text", true)}
+                      {modelFields("vision")}
+                      {modelFields("vision", true)}
+                      {rememberControl}
+                      <details className="oe-privacy">
+                        <summary>核对将发送的内容 <ChevronDown size={14} /></summary>
+
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={privateMode}
+                                onChange={(e) => {
+                                  setPrivateMode(e.target.checked);
+                                  reset();
+                                }}
+                              />{" "}
+                              {data.sourceKind === "pdf" ? "尝试遮盖页首与联系方式，照片等信息可能保留，请核对发送预览" : "遮盖页首、常见联系方式与图片"}
+                            </label>
+                            <p>
+                              首次最多 {requestLimit}{" "}
+                              次请求，含逐段审阅和综合解读，可能计费。文本包含经历标题、岗位和正文，请核对待发送的截图与文本。
+                            </p>
+                            {outbound?.map((s, i) => (
+                              <details key={i}>
+                                <summary>待发送截图 · 第 {i + 1} 页</summary>
+                                <img
+                                  style={{ width: "100%" }}
+                                  src={s.image}
+                                  alt="发送预览"
+                                />
+                              </details>
+                            ))}
+                            {!outbound && (
+                              <p>
+                                {outbound === null
+                                  ? "截图不可用，请改用文字审阅。"
+                                  : "正在准备发送预览…"}
+                              </p>
+                            )}
+
+                        <details>
+                          <summary>待发送数据 · {send.length} 字符</summary>
+                          <pre>{send}</pre>
+                        </details>
+                      </details>
+                      {keyHint && <small role="status">{keyHint}</small>}
                     </>
-                  )}
                 </div>
               )}
               {!advanced && (
                 <>
                   {" "}
+                  <div className="oe-stages">
+                    <h3>
+                      <label htmlFor="oe-stage">求职阶段</label>
+                      {target.stage.endsWith("实习") && <small>无实习经历时按项目评估</small>}
+                    </h3>
+                    <select
+                      id="oe-stage"
+                      value={target.stage === "实习" ? "日常实习" : target.stage}
+                      onChange={(e) => update({ stage: e.target.value })}
+                    >
+                      {Object.keys(stages)
+                        .filter((stage) => stage !== "实习" && stage !== "首次实习")
+                        .map((stage) => <option key={stage}>{stage}</option>)}
+                    </select>
+                  </div>
                   <div className="oe-tone">
-                    <h3 id="tone-title">审阅风格</h3>
+                    <h3 id="tone-title">审阅风格 <small>{toneChoices[target.tone ?? "经典"].hint}</small></h3>
                     <div role="group" aria-labelledby="tone-title">
-                      {tones.map((tone) => (
+                      {tones.map((tone) => {
+                        const { Icon } = toneChoices[tone];
+                        return (
                         <button
                           type="button"
                           key={tone}
                           aria-pressed={(target.tone ?? "经典") === tone}
                           onClick={() => update({ tone })}
                         >
-                          {tone}
+                          <Icon size={16} aria-hidden="true"/>{tone}
                         </button>
-                      ))}
+                        );
+                      })}
                     </div>
-                  </div>
-                  <h3>求职阶段 {target.stage.endsWith("实习") && <small>无实习经历时按项目评估</small>}</h3>
-                  <div className="oe-tags oe-stages">
-                    {Object.keys(stages)
-                      .filter((stage) => stage !== "实习" && stage !== "首次实习")
-                      .map((stage) => (
-                        <button
-                          key={stage}
-                          aria-pressed={
-                            stage ===
-                            (target.stage === "实习"
-                              ? "日常实习"
-                              : target.stage)
-                          }
-                          onClick={() => update({ stage })}
-                        >
-                          {stage}
-                        </button>
-                      ))}
                   </div>
                   <div className="oe-role-heading">
                     <h3>
                       求职方向 <small>可多选，★ 为主方向</small>
                     </h3>{" "}
-                    <button
-                      type="button"
-                      aria-expanded={allRoles}
-                      onClick={() => setAllRoles(!allRoles)}
-                    >
-                      {allRoles ? "收起" : "全部方向"}
-                    </button>
                     <button
                       className="oe-other"
                       aria-expanded={adding}
@@ -737,12 +618,8 @@ export function ReviewPanel({
                   </div>
                   <div className="oe-tags oe-roles">
                     {Array.from(
-                      new Set([...Object.keys(profiles), ...target.roles]),
-                    )
-                      .filter(
-                        (v, i) => allRoles || i < 6 || target.roles.includes(v),
-                      )
-                      .map((v) => {
+                      new Set([...roleLabels.keys(), ...target.roles]),
+                    ).map((v) => {
                         const selected = target.roles.includes(v),
                           primary = target.roles[0] === v;
                         return (
@@ -751,12 +628,14 @@ export function ReviewPanel({
                               aria-pressed={selected}
                               onClick={() => toggle(v)}
                             >
-                              {selected && <Check size={14} aria-hidden />}
-                              {v}
+                              <span className="oe-check" aria-hidden="true">
+                                {selected && <Check size={12} />}
+                              </span>
+                              {roleLabels.get(v) ?? v}
                             </button>
                             {selected && (
                               <button
-                                aria-label={v + "设为主方向"}
+                                aria-label={(roleLabels.get(v) ?? v) + "设为主方向"}
                                 title={primary ? "主方向" : "设为主方向"}
                                 aria-pressed={primary}
                                 onClick={() => {
@@ -848,112 +727,24 @@ export function ReviewPanel({
                       </div>
                     )}
                   </div>
-                  <div className="oe-model">
-                    <strong>
-                      {visual ? "图文审阅" : ai ? "文字审阅" : "本地检查"}
-                    </strong>
-                    <button
-                      type="button"
-                      aria-label="评测设置"
-                      title="更换审阅服务"
-                      onClick={() => {
-                        setAdvanced(true);
-                        dialog.current
-                          ?.querySelector(".oe-body")
-                          ?.scrollTo(0, 0);
-                      }}
-                    >
-                      <Pencil size={13} />
-                      评测设置
-                    </button>
-                  </div>
-                  {ai && (
-                    <div className="oe-ai">
-                      <dl className="oe-services">
-                        {services.map(({ label, model, provider }) => (
-                          <div key={label}>
-                            <dt>{label}</dt>
-                            <dd>
-                              {model.model || "未配置模型"}
-                              {usesThinking(model) && <span>思考</span>}
-                            </dd>
-                            <dd className="oe-route">
-                              {provider ? "经本机代理发往 " + provider :
-                                model.baseUrl ? "发往 " + model.baseUrl : "未配置接口"}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {!proxy && modelFields("text", true)}
-                      <details className="oe-privacy">
-                        <summary>
-                          <ShieldCheck size={16} />
-                          {visual
-                            ? privateMode ? "发送文字和遮盖后的截图" : "发送文字和未遮盖的原图"
-                            : "仅发送文字，排版在本机检查"}
-                          <span>发送预览 <ChevronDown size={14} /></span>
-                        </summary>
-                        {visual ? (
-                          <>
-                            <label>
-                              <input
-                                type="checkbox"
-                                checked={privateMode}
-                                onChange={(e) => {
-                                  setPrivateMode(e.target.checked);
-                                  reset();
-                                }}
-                              />{" "}
-                              遮盖页首、常见联系方式与图片
-                            </label>
-                            <p>
-                              首次预计 {plannedRequests}{" "}
-                              次请求，含逐段审阅和综合解读，可能计费。文本包含经历标题、岗位和正文，请核对待发送的截图与文本。
-                            </p>
-                            {outbound?.map((s, i) => (
-                              <details key={i}>
-                                <summary>待发送截图 · 第 {i + 1} 页</summary>
-                                <img
-                                  style={{ width: "100%" }}
-                                  src={s.image}
-                                  alt="发送预览"
-                                />
-                              </details>
-                            ))}
-                            {!outbound && (
-                              <p>
-                                {outbound === null
-                                  ? "截图不可用，请改用文字审阅。"
-                                  : "正在准备发送预览…"}
-                              </p>
-                            )}
-                          </>
-                        ) : (
-                          <p>
-                            {deep
-                              ? "只发送文字，排版在本机检查。含逐段审阅和综合解读，预计最多 " +
-                                plannedRequests +
-                                " 次请求。"
-                              : "仅发送下方文本一次，评语独立于本地评分。"}
-                            文本包含经历标题、岗位和正文，发送前请检查敏感信息。
-                          </p>
-                        )}
-                        <details>
-                          <summary>待发送数据 · {send.length} 字符</summary>
-                          <pre>{send}</pre>
-                        </details>
-                      </details>
+                  <div className="oe-ai">
+                    {!loadingProfile && <>
+                      <div className="oe-keys">
+                        {keyField("text", "简历内容")}
+                        {keyField("vision", "视觉排版")}
+                      </div>
+                      {rememberControl}
+                    </>}
                       {!facts.entries.length && (
-                        <p>没有可发送的经历，点击「评测设置」可改用本地检查。</p>
+                        <p>没有可发送的经历，请补充或检查简历内容。</p>
                       )}
                     </div>
-                  )}
                 </>
               )}{" "}
             </fieldset>
-            {!advanced && deep && outbound === null && (
+            {!advanced && outbound === null && (
               <p role="alert">
-                截图不可用，点击「评测设置」可改用本地检查或文字审阅。
+                截图不可用，请重新打开评测。
               </p>
             )}
             {error && <p role="alert">{error}</p>}
@@ -963,7 +754,7 @@ export function ReviewPanel({
               <button
                 type="button"
                 className="oe-main"
-                disabled={testing}
+                disabled={saving}
                 onClick={() => {
                   setAdvanced(false);
                   dialog.current?.querySelector(".oe-body")?.scrollTo(0, 0);
@@ -973,42 +764,21 @@ export function ReviewPanel({
               </button>
             </div>
           ) : (
-            <div className="oe-foot">
-              <small>
-                {ai
-                  ? deep
-                    ? plannedRequests + " 组审阅 · 可能计费"
-                    : "文字审阅 · 可能计费"
-                  : "仅在本机运行"}
-              </small>
-              {ai ? (
+            <div className="oe-foot oe-consent">
+              {configured && (
+                <p className="oe-disclosure">
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  {prefsId ? "历次报告含原稿截图，保存在此浏览器，可随简历删除。" : "我会守护您的隐私安全，请放心测评"}
+                </p>
+              )}
                 <button
                   className="oe-main"
-                  disabled={
-                    !facts.entries.length ||
-                    testing ||
-                    !config.model.trim() ||
-                    !config.baseUrl.trim() ||
-                    (!config.apiKey.trim() &&
-                      config.baseUrl === "https://api.openai.com/v1") ||
-                    (visual &&
-                      (!outbound ||
-                        !vision.model.trim() ||
-                        !vision.baseUrl.trim()))
-                  }
+                  disabled={!facts.entries.length || saving || loadingProfile || shouldSave || !configured || !outbound}
                   onClick={ask}
                 >
-                  {deep && !outbound ? "准备原稿…" : "确认发送并评测"}
+                  {loadingProfile ? "读取配置中…" : keyHint || (outbound===null ? "请重新打开评测" : !outbound ? "准备原稿…" : "开始测评吧")}
                 </button>
-              ) : (
-                <button
-                  disabled={sheets === undefined || testing}
-                  className="oe-main"
-                  onClick={launch}
-                >
-                  {sheets === undefined ? "准备原稿…" : "生成评测报告"}
-                </button>
-              )}
+
             </div>
           )}
         </>

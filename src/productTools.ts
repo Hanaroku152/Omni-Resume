@@ -91,7 +91,7 @@ export function checkContent(
   if (placeholders.length)
     issues.push({
       placeholderLines: placeholders.length,
-      message: `${placeholders.length} 行含示例信息或填写提示，请在投递前替换。`,
+      message: `${placeholders.length} 行含示例信息或填写提示。${placeholders.some(l=>/@example\.(com|org|net)\b/i.test(l.text)) ? "记得换成能收到面试通知的邮箱。" : "投递前记得替换。"}`,
       lineId: placeholders[0].id,
     });
   for (const p of doc.pictures) {

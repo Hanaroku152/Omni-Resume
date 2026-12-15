@@ -3,6 +3,7 @@ import { pipeline } from "../src/eval/registry";
 import { reconcile } from "../src/eval/reconcile";
 import { scoreReport } from "../src/eval/competition";
 import { audit, reviewDiff } from "./loop-quality";
+import { replayModules } from "./module-replay";
 import { suite } from "./loop-suite";
 
 const root = "eval-reports/";
@@ -77,9 +78,15 @@ function main() {
   }
   if (command === "list")
     return print(ids.map((id) => read("runs/" + id + "/manifest")));
+  if (!ids.length && command==="modules") throw Error("No archived runs");
   if (!ids.length)
     return print({ runs: 0, next: "npm run dev:loop → 生成评测报告" });
   const run = load(a);
+  if (command === "modules") {
+    const results = replayModules(run.prompts,read("runs/"+run.meta.id+"/responses"),run.input.facts,b);
+    if (!results.length || results.some(r=>"error" in r)) process.exitCode=1;
+    return print({offline:true,id:run.meta.id,results});
+  }
   if (command === "audit") return print({ id: run.meta.id, ...audit(run) });
   const before = snapshot(run.score, run.report);
   if (command === "latest")
@@ -101,7 +108,7 @@ function main() {
     });
   }
   if (command !== "replay")
-    throw Error("latest | list | audit | compare | replay | suite");
+    throw Error("latest | list | audit | compare | replay | modules | suite");
   const { facts, target, rows, pending, mode } = run.input;
   const r = pipeline.evaluate(
     facts,

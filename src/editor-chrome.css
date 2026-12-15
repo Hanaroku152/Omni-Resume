@@ -1,11 +1,11 @@
 /* Shared editor chrome: mode changes keep the same toolbar and paper origin. */
 .studio {
-  --scroll-thumb: #c7c0b8;
-  --scroll-hover: #a49a8f;
+  --scroll-thumb: #d5d5d1;
+  --scroll-hover: #b1b1ac;
 }
 .studio.is-dark {
-  --scroll-thumb: #625f58;
-  --scroll-hover: #817a6e;
+  --scroll-thumb: #49494b;
+  --scroll-hover: #636367;
 }
 .studio,
 .studio *,
@@ -128,23 +128,15 @@
   min-height: 42px;
   margin: 0;
   padding: 11px 12px;
-  border: 1px solid #e4e0d9;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--fine);
+  border-radius: var(--button);
+  background: transparent;
   font-size: 12px;
   font-weight: 500;
 }
 .studio .module-group .custom-section:hover {
-  border-color: #ba9b83;
-  background: #f5efe9;
-}
-.studio.is-dark .module-group .custom-section {
-  background: #302f2b;
-  border-color: #4c4942;
-}
-.studio.is-dark .module-group .custom-section:hover {
-  background: #41392f;
-  border-color: #9b7960;
+  border-color: var(--selection-edge);
+  background: var(--hover);
 }
 @media (max-width: 700px) {
   .studio .preview-toolbar {
@@ -221,8 +213,8 @@
   text-align: var(--body-align, start);
 }
 .studio.is-dark .source-toolbar button[aria-pressed="true"] {
-  --control-bg: #484842;
-  background: #484842;
+  --control-bg: var(--selected);
+  background: var(--selected);
 }
 .selection-tools .color-control {
   gap: 4px;

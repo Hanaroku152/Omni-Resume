@@ -1,12 +1,12 @@
 @media screen {
   .studio .markdown-pane {
-    --md-title: var(--accent-text);
+    --md-title: var(--omni-ink);
     --md-code: #146b5a;
     --md-link: #235ea3;
     --md-em: #72448f;
   }
   .studio.is-dark .markdown-pane {
-    --md-title: var(--butter);
+    --md-title: #dfe5ee;
     --md-code: #8edac1;
     --md-link: #8ec6ff;
     --md-em: #d7aff4;

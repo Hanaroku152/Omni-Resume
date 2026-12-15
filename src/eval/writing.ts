@@ -1,5 +1,5 @@
 import { taskGroups, projectScope, contributionAction } from "./structure";
-import { longPoint, hasConcreteNeed, type Evaluation, type Facts } from "./engine";
+import { hasConcreteNeed, type Evaluation, type Facts } from "./engine";
 import { hasOutcome, observableDelivery } from "./claims";
 
 // Assess the whole entry. A single bullet need not restate the context of its siblings.
@@ -7,25 +7,25 @@ export function writing(r: Evaluation, f: Facts) {
   const rules = [
     [
       "STAR 叙事",
-      25,
+      20,
       "场景、职责、行动和结果都有交代。",
       "先写要解决的问题，再区分个人任务、具体做法和实际结果。",
     ],
     [
       "具体性",
-      20,
+      10,
       "动作和对象可辨认。",
       "用一个具体动作和受影响的对象替换抽象词，删掉不影响理解的术语。",
     ],
     [
       "职责与措辞",
-      20,
+      15,
       "未发现明显的措辞与职责落差。",
       "按实际分工写清你决定了什么、团队完成了什么，删除没有依据的范围描述。",
     ],
     [
       "成果与归因",
-      15,
+      20,
       "成果与行动有对应依据。",
       "说明哪项操作带来了什么变化。已有百分比时写清比较对象，没有数据时可写验收结果。",
     ],
@@ -37,7 +37,7 @@ export function writing(r: Evaluation, f: Facts) {
     ],
     [
       "精炼与可读性",
-      10,
+      25,
       "未见明显重复或过长的段落。",
       "合并重复内容，拆开不同任务，每条优先交代一个结果。",
     ],
@@ -128,7 +128,9 @@ export function writing(r: Evaluation, f: Facts) {
       else if (attribution) unverified++;
     }
     const logic = weak("M4");
-    const dense = e.points.find((_, i) => longPoint(e, i));
+    const loads = points.map(readingLoad).sort((a,b)=>b.cost-a.cost);
+    const dense = loads[0];
+    const cost = .4*dense.cost + .6*loads.reduce((n,l)=>n+l.cost,0)/loads.length;
     function check(value: number, reason = "", quote = points[0]) {
       return { value, reason, quote, entry };
     }
@@ -190,13 +192,11 @@ export function writing(r: Evaluation, f: Facts) {
             logic.quote,
           )
         : check(1),
-      dense || weak("W2")
+      dense.cost || weak("W2")
         ? check(
-            0.5,
-            dense
-              ? "单条描述较长，扫读时容易错过关键动作和结果。"
-              : "这段经历存在重复描述。",
-            dense || weak("W2")?.quote,
+            1 - Math.max(cost, weak("W2") ? .5 : 0),
+            dense.cost ? dense.reason : "这段经历存在重复描述。",
+            dense.cost ? dense.text : weak("W2")?.quote,
           )
         : check(1),
     ];
@@ -214,6 +214,8 @@ export function writing(r: Evaluation, f: Facts) {
         name,
         max,
         earned,
+        // Only the quoted task is addressed by this suggestion.
+        repairShare: (1 - worst.value) / items.length,
         reason: worst.reason || good,
         advice:
           name === "STAR 叙事" && worst.reason
@@ -281,4 +283,20 @@ export function writing(r: Evaluation, f: Facts) {
   return lines.map((l) =>
     l === star ? { ...l, summary, overallStar: complete } : l,
   );
+}
+
+// Content only. Reflowing text cannot change the writing grade.
+export function readingLoad(text: string) {
+  const width = text.replace(/[\x00-\x7f]{2}/g,"x").length;
+  const clauses = text.split(/[，；,。]/).filter(s => s.trim().length >= 4);
+  const terms = new Set(text.match(/[A-Za-z][A-Za-z0-9.+#-]{2,}/g)).size;
+  const outcome = text.search(/(?:降低|降至|提高|提升|缩短|成功率|准确率|延迟|耗时|吞吐|转化率|CTR|P95)[^，。；]{0,14}\d/i);
+  const buried = width > 100 && outcome > text.length * .7;
+  const complex = width > 100 && clauses.length >= 5;
+  const jargon = width > 85 && terms >= 6 && clauses.length >= 3;
+  const cost = Math.min(.8, (width > 160 ? .25 : width > 120 ? .12 : 0) +
+    (complex ? .25 : 0) + (jargon ? .15 : 0) + (buried ? .2 : 0));
+  return {text, cost, reason: buried ? "关键结果靠后，先写变化，再交代做法。" :
+    complex ? "一条里有多步操作，建议按任务拆开，保留关键取舍。" :
+    jargon ? "技术名称集中，优先保留能解释方案的术语。" : "单条描述较长，建议删去重复背景。"};
 }

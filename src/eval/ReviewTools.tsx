@@ -1,10 +1,13 @@
-import { useImperativeHandle, useMemo, useState, useEffect, useLayoutEffect, type RefObject } from "react";
+import {CommentIcon, ReviewIcon} from "../design/MotionIcons";
+import { ReviewEmblem } from "../ReviewEmblem";
+import { createPortal } from "react-dom";
+import { useRef, useSyncExternalStore, useImperativeHandle, useMemo, useState, useEffect, useLayoutEffect, type RefObject } from "react";
 import {
-  ClipboardCheck,
+
   RotateCw,
-  FileText,
   X,
-  MessageSquareText,
+  Check, Undo2, ChevronLeft, ChevronRight, LocateFixed, PencilLine,
+  ScanSearch, WandSparkles, Star, CircleCheck, CircleMinus, FilePenLine,
 } from "lucide-react";
 import type { Resume } from "../flow";
 import type { Session } from "./ReviewPanel";
@@ -69,10 +72,10 @@ export function ReviewTrigger({
       setBubble(false);
     };
   }, [doc, eligible, token]);
-  const view = !!session && !changed && !status;
+  const view = !!session && !status;
   const label = preparing
     ? "准备评测…"
-    : status || (view ? "查看报告" : session ? "重新评测" : "简历评测");
+    : status || (view ? (changed ? "上次报告" : "查看报告") : "简历评测");
   return (
     <div className="review-dock">
       <button
@@ -91,7 +94,7 @@ export function ReviewTrigger({
           view ? reopen() : start();
         }}
       >
-        <ClipboardCheck size={17} />
+        <ReviewIcon/>
         <span>{label}</span>
         {status === "查看报告" && <i className="review-sparkles" aria-hidden="true" />}
         {bubble && <i aria-hidden>✦</i>}
@@ -100,12 +103,12 @@ export function ReviewTrigger({
         <button
           className="review-repeat"
           disabled={blocked}
-          aria-label={view ? "简历评测 · 重新评测" : "回到报告"}
-          title={view ? "重新评测" : "回到报告（修改前）"}
-          onClick={view ? start : reopen}
+          aria-label="简历评测 · 重新评测"
+          title="重新评测"
+          onClick={start}
         >
-          {view ? <RotateCw size={18} /> : <FileText size={19} />}
-          <span>{view ? "重新评测" : "回到报告"}</span>
+          <RotateCw size={18} />
+          <span>重新评测</span>
         </button>
       )}
       {bubble && (
@@ -113,7 +116,7 @@ export function ReviewTrigger({
           <button onClick={start}>
             {session
               ? "简历有更新，看看这次改得怎么样？"
-              : "完成得差不多了？让我来评审一下你的简历吧~"}
+              : "写得差不多了？一起看看哪里还能改"}
           </button>
           <button aria-label="关闭评测提示" onClick={() => setBubble(false)}>
             <X size={14} />
@@ -125,7 +128,14 @@ export function ReviewTrigger({
 }
 
 const announced = new WeakSet<Session>();
+
+const noteIcons = {
+  核对: ScanSearch, 修改: PencilLine, 优化: WandSparkles, 亮点: Star,
+  已核对: CircleCheck, 已忽略: CircleMinus, 已修改: FilePenLine,
+};
+
 export function ReviewMarks({
+  reassess,
   marksRef,
   onEdit,
   session,
@@ -134,8 +144,9 @@ export function ReviewMarks({
   locate,
   pages,
 }: {
+  reassess: () => void;
   marksRef: RefObject<import("../review").LocateReview | null>;
-  onEdit: (id: string, note: NonNullable<Session["notes"]>[number], original: string) => boolean;
+  onEdit: (id: string, note: NonNullable<Session["notes"]>[number], original: string, afterApply: () => void) => boolean;
   session: Session;
   doc: Resume;
   workspace: RefObject<HTMLDivElement | null>;
@@ -147,7 +158,48 @@ export function ReviewMarks({
   useEffect(() => { announced.add(session); }, [session]);
   const notes = useMemo(() => liveNotes(session, doc), [session, doc]);
   const [selection, selectNote] = useState<{note: typeof notes[number]["note"]; id: string; target?: number}>();
-  const current = notes.find(n => n.note === selection?.note) ?? notes[0];
+  const { progress } = session;
+  const decisions = useSyncExternalStore(progress.subscribe, progress.snapshot);
+  type Item = typeof notes[number];
+  const group = (item: Item) => item.note.type === "亮点" ? 2 :
+    item.changed || decisions[item.index] !== "pending" ? 1 : 0;
+  const lists = [0,1,2].map(i => notes.filter(n => group(n) === i));
+  const pending = lists[0].length;
+  const handled = lists[1].length;
+  const previous = useRef({progress, pending, handled, open});
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = {progress, pending, handled, open};
+    if (open && last.open && last.progress === progress && last.pending > 0 &&
+        pending === 0 && handled > last.handled) {
+      setCelebrate(true);
+      const timer = window.setTimeout(() => setCelebrate(false), 1800);
+      return () => window.clearTimeout(timer);
+    }
+    setCelebrate(false);
+  }, [progress, pending, handled, open]);
+  const current = notes.find(n => n.note === selection?.note) ?? lists[0][0] ?? notes[0];
+  const tab = current ? group(current) : 0;
+  const visible = lists[tab];
+  const listRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const container = listRef.current;
+    const row = container?.querySelector<HTMLElement>("[data-active]");
+    if (!container || !row) return;
+    const reveal = () => {
+      const bounds = row.getBoundingClientRect();
+      const viewport = container.getBoundingClientRect();
+      // In the compact drawer, start with the selected card instead of a clipped row.
+      if (viewport.height < bounds.height + 80 || bounds.top < viewport.top || bounds.bottom > viewport.bottom)
+        container.scrollTop += bounds.top - viewport.top - 6;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [open, current?.note, tab]);
   const id = current?.ids.find(i => i === selection?.id) ?? current?.id;
   const anchor = current?.note.targets?.[selection?.target ?? -1] ?? current?.note.targets?.find(t => t.id === id);
   useImperativeHandle(marksRef, () => (line, note, target) => {
@@ -163,9 +215,9 @@ export function ReviewMarks({
     if (!open || !root || !notes.length) return;
     const marked: HTMLElement[] = [];
     root.querySelectorAll<HTMLElement>("[data-line]").forEach((el) => {
-      const first = notes.findIndex((n) => n.ids.includes(el.dataset.line!));
+      const first = visible.findIndex((n) => n.ids.includes(el.dataset.line!));
       if (first < 0) return;
-      el.dataset.reviewMark = notes[first].note.type;
+      el.dataset.reviewMark = visible[first].note.type;
       if (el.dataset.line === id) {
         el.dataset.reviewCurrent = "";
         el.dataset.reviewMark = current.note.type;
@@ -177,12 +229,12 @@ export function ReviewMarks({
       if (range) CSS.highlights.set("review-quote", new Highlight(range));
     }
     const select = (event: MouseEvent) => {
-      const id = (event.target as HTMLElement).closest<HTMLElement>(
+      const clicked = (event.target as HTMLElement).closest<HTMLElement>(
         "[data-review-mark]",
       )?.dataset.line;
-      if (!id) return;
-      const next = notes.find(n => n.ids.includes(id));
-      if (next) selectNote({note: next.note, id});
+      if (!clicked || clicked === id) return;
+      const next = visible.find(n => n.ids.includes(clicked));
+      if (next) selectNote({note: next.note, id: clicked});
     };
     root.addEventListener("click", select, true);
     return () => {
@@ -190,55 +242,120 @@ export function ReviewMarks({
       root.removeEventListener("click", select, true);
       marked.forEach(el => { delete el.dataset.reviewMark; delete el.dataset.reviewCurrent; });
     };
-  }, [notes, current, id, anchor, open, pages, workspace]);
+  }, [notes, decisions, current, id, anchor, open, pages, workspace, tab]);
+  // Advance only after an explicit confirmation, never during typing.
+  const applied = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const index = applied.current;
+    if (index == null) return;
+    applied.current = null;
+    const edited = notes.find(n => n.index === index);
+    const next = edited?.changed ? lists[0].find(n => n.index > index) ?? lists[0][0] : undefined;
+    if (next) {
+      selectNote({note: next.note, id: next.id});
+      locate(next.id);
+    } else if (id) locate(id);
+  }, [doc]);
   if (!current) return null;
-  const move = (offset: number) => {
-    const next =
-      (notes.indexOf(current) + offset + notes.length) % notes.length;
-    selectNote(notes[next]);
-    locate(notes[next].id);
+  const currentText = doc.lines.find(line => line.id === id)?.text ?? "";
+  const pick = (item: Item) => {
+    selectNote({note: item.note, id: item.id});
+    locate(item.id);
   };
+  const position = visible.indexOf(current);
+  const decide = (value: "verified" | "ignored" | "pending") => {
+    progress.decide(current.index, value);
+    if (value !== "pending" && visible.length > 1) pick(visible[(position + 1) % visible.length]);
+  };
+  const host = workspace.current?.parentElement;
+  const canPreview = current.note.edit?.draft && current.note.edit.original === currentText;
+  const label = (item: Item): keyof typeof noteIcons => item.changed ? "已修改" :
+    decisions[item.index] === "verified" ? "已核对" : decisions[item.index] === "ignored" ? "已忽略" :
+    item.note.type === "亮点" ? "亮点" : item.note.severity === "优先" ? "核对" :
+    item.note.severity === "优化" ? "优化" : "修改";
   return (
     <div className="review-marks">
       <button
         aria-pressed={open}
         className={animate ? "review-hop" : undefined}
         title={open ? "隐藏批注" : "显示评测批注"}
-        aria-label={"批注 " + notes.length}
+        aria-label={"批注，" + pending + " 项待处理"}
         onClick={() => { if (!open) locate(id); setOpen(!open); }}
       >
-        <MessageSquareText size={15} />
-        <span>批注</span><b>{notes.length}</b>
+        <CommentIcon done={!pending && lists[1].length>0}/>
+        <span>批注</span>{pending > 0 && <b>{pending}</b>}
       </button>
-      {open && (
-        <aside
-          className="review-card"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setOpen(false);
-          }}
-        >
+      {open && host && createPortal(
+        <aside className="review-card" aria-label="简历批注" onKeyDown={e => {
+          if (e.key === "Escape") setOpen(false);
+        }}>
           <header>
-            <strong>{current.note.title}</strong>
-            <button aria-label="关闭批注" onClick={() => setOpen(false)}>
-              <X size={15} />
-            </button>
+            <ReviewEmblem key={tab} kind={tab === 0 ? "edit" : tab === 1 ? "done" : "star"}/>
+            <strong>简历批注</strong>
+            {!pending && lists[1].length > 0 && <small role="status">{lists[1].some(n=>n.changed)
+              ? <button onClick={()=>{setOpen(false);reassess();}}>改好了，重新评测</button>
+              : lists[1].every(n=>decisions[n.index]==="ignored") ? "没有待处理的批注了" : "都处理好啦"}</small>}
+            <button aria-label="关闭批注" onClick={() => setOpen(false)}><X size={17}/></button>
           </header>
-          {current.changed && <strong className="changed-note">原文已修改，批注仅供参考</strong>}
-          {anchor?.exact && <blockquote>{anchor.exact}</blockquote>}
-          <p>{current.note.body}</p>
-          {current.note.alternatives?.map(option=><p key={option}>{option}</p>)}
-          {current.note.fill && <p>{current.note.fill}</p>}
-          {!current.changed && <button onClick={() => onEdit(id, current.note, session.originals.get(id) ?? "")}>
-            {current.note.edit?.draft && current.note.edit.original === session.originals.get(id) ? "预览改写并确认" : "编辑原文"}
-          </button>}
+          <div className="review-filters" role="group" aria-label="筛选批注">
+            {["待处理","已处理","亮点"].map((name,i) => (
+              <button key={name} disabled={!lists[i].length} aria-pressed={tab === i}
+                onClick={() => pick(lists[i][0])}>{name} <b key={lists[i].length}>
+                  {lists[i].length}
+                  {i === 0 && celebrate && <svg className="review-clear" aria-hidden="true" viewBox="0 0 20 20">
+                    <circle cx="10" cy="10" r="10" fill="#ffdc83"/>
+                    <path d="M5 10l3.4 3.4L15 6.8" pathLength="1" fill="none" stroke="#1d304c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    <g fill="var(--gold)">
+                      <path d="M22 -6Q22 -1 27 -1Q22 -1 22 4Q22 -1 17 -1Q22 -1 22 -6"/>
+                      <path d="M-2 13Q-2 17 2 17Q-2 17 -2 21Q-2 17 -6 17Q-2 17 -2 13"/>
+                    </g>
+                  </svg>}
+                </b></button>
+            ))}
+          </div>
+          <div className="review-queue" ref={listRef}>
+            {visible.map(item => {
+              const {note, index} = item;
+              const active = current === item;
+              const kind = label(item);
+              const Icon = noteIcons[kind];
+              return <article key={index} data-active={active ? "" : undefined} data-kind={kind}>
+                <button className="review-row" aria-expanded={active} onClick={() => pick(item)}>
+                  <span className="review-symbol" title={kind}><Icon size={19} aria-hidden="true"/></span>
+                  <span className="review-kind">{kind}</span>
+                  <strong>{note.title}</strong>
+                  {!active && <ChevronRight size={15} aria-hidden="true"/>}
+                </button>
+                {active && <div className="review-reason">
+                  {current.changed && <strong className="changed-note">这段你改过了，批注对应的是原稿</strong>}
+                  {anchor?.exact && <blockquote><span>{anchor.exact}</span></blockquote>}
+                  <p>{note.body}</p>
+                  {note.alternatives?.map(option=><p key={option}>{option}</p>)}
+                  {note.fill && <p>{note.fill}</p>}
+                  {!!note.details?.length && <details>
+                    <summary>补充意见 · {note.details.length}</summary>
+                    {note.details.map((detail,i)=><p key={i}>{detail.body}</p>)}
+                  </details>}
+                  {!current.changed && tab !== 2 && <div className="review-actions">
+                    <button className="review-revise" onClick={() => onEdit(id, note, currentText, () => { applied.current = index; })}>
+                      <PencilLine size={14}/>{canPreview ? "预览改写" : "编辑原文"}
+                    </button>
+                    {tab === 0 ? <>
+                      <button onClick={() => decide("verified")}><Check size={15}/>标为已核对</button>
+                      <button onClick={() => decide("ignored")}>忽略</button>
+                    </> : <button onClick={() => decide("pending")}><Undo2 size={14}/>恢复待处理</button>}
+                  </div>}
+                </div>}
+              </article>;
+            })}
+          </div>
           <footer>
-            <button onClick={() => move(-1)}>上一条</button>
-            {notes.indexOf(current) + 1}/{notes.length}
-            <button onClick={() => move(1)}>下一条</button>
-            <button onClick={() => locate(id)}>定位原文</button>
+            <button disabled={!position} aria-label="上一条" onClick={() => pick(visible[position-1])}><ChevronLeft size={17}/></button>
+            <span aria-live="polite">{position + 1} / {visible.length}</span>
+            <button disabled={position === visible.length-1} aria-label="下一条" onClick={() => pick(visible[position+1])}><ChevronRight size={17}/></button>
+            <button onClick={() => locate(id)}><LocateFixed size={15}/>定位原文</button>
           </footer>
-        </aside>
-      )}
+        </aside>, host)}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { consolidate, omitPromise } from "./proofAdvice";
+import { issueGroups, omitPromise } from "./proofAdvice";
 import type { Note } from "./manuscript";
 import type { Entry } from "./engine";
 import type { Tone } from "./tone";
@@ -132,10 +132,12 @@ export function prepareProof(
     if (list) list.push(n);
     else grouped.set(id, [n]);
   }
-  for (const [id, items] of grouped) {
+  const cards = [...grouped].flatMap(([id, group]) =>
+    issueGroups(group, points.get(id)!).map(items => ({id, items})),
+  );
+  for (const {id, items} of cards) {
     items.sort((a, b) => rank(a) - rank(b));
-    const actions = consolidate(items);
-    const first = actions[0];
+    const first = items[0];
     const n = { ...first };
     const source = originals.get(id);
     const compact = items.some(isBlock);
@@ -148,17 +150,17 @@ export function prepareProof(
     if (items.length > 1) {
       n.dimensions = [
         ...new Set(
-          actions.flatMap((x) => x.dimensions || [x.dimension || "表达质量"]),
+          items.flatMap((x) => x.dimensions || [x.dimension || "表达质量"]),
         ),
       ];
       n.targets = [
         ...new Map(
-          actions
+          items
             .flatMap((x) => x.targets || [])
             .map((t) => [JSON.stringify(t), t]),
         ).values(),
       ];
-      n.details = actions
+      n.details = items
         .slice(1)
         .filter((x) => x.body !== n.body)
         .map((x) => ({ dimension: x.dimension, body: x.body }));

@@ -33,7 +33,7 @@
       grid-area: 1 / 2;
       gap: 5px;
       padding-right: 8px;
-      background: var(--field-fill);
+      background: transparent;
       border-radius: 0 12px 12px 0;
     }
     .studio .source-toolbar + .zoom-control .zoom-tools .zoom-track {
@@ -49,8 +49,8 @@
     }
   }
   .studio .preview-toolbar .source-toolbar .step-field:has(input:focus) {
-    background: var(--surface);
-    color: var(--ring);
+    background: var(--selected);
+    color: var(--text);
   }
   .studio .preview-toolbar .source-toolbar .step-field:has(input:focus) .number-label {
     color: inherit;
@@ -86,7 +86,7 @@
     .studio .editor-panel .editor-heading .mode-tabs {
       min-height: var(--format-height, 36px);
       align-items: center;
-      background: var(--field-fill);
+      background: transparent;
       box-shadow: none;
     }
     .studio .free-left .editor-heading,
@@ -126,12 +126,19 @@
   @media (max-width: 900px) {
     .studio .editor-drawer[aria-expanded="true"] { display: none; }
   }
+  .studio .preview-toolbar .format-toolbar i {
+    background: var(--field-edge);
+    height: 15px;
+  }
+  .studio .preview-toolbar .zoom-control button:not(.zoom-value, :hover, [aria-pressed="true"]) {
+    color: var(--icon-ink);
+  }
   .studio .preview-toolbar .quick-actions {
     gap: 2px;
   }
   .studio .preview-toolbar .quick-actions > button {
     border-radius: 8px;
-    font-weight: 500;
+    font-weight: 400;
   }
   .studio .preview-toolbar .quick-actions > button svg {
     color: var(--muted-ink);
@@ -147,7 +154,7 @@
     width: 68px;
     gap: 5px;
     border-radius: 8px;
-    background: var(--subtle);
+    background: transparent;
     color: var(--text);
     font-variant-numeric: tabular-nums;
   }
@@ -165,8 +172,8 @@
     height: 3px;
     background: linear-gradient(
       to right,
-      var(--gold) var(--zoom-fill),
-      var(--group) var(--zoom-fill)
+      var(--muted-ink) var(--zoom-fill),
+      var(--field-edge) var(--zoom-fill)
     );
   }
   .studio
@@ -184,8 +191,8 @@
   .studio
     :is(.paper-workspace .page-frame, .free-canvas-scroll .free-page-frame) {
     box-shadow:
-      0 2px 4px #1d304c0a,
-      0 9px 26px #1d304c12;
+      0 0 0 1px #18181508,
+      0 3px 14px #1818150d;
   }
   .studio.is-dark
     :is(.paper-workspace .page-frame, .free-canvas-scroll .free-page-frame) {
@@ -237,6 +244,9 @@
   }
 }
 @media screen {
+  @container (min-width: 740px) {
+    .studio .preview-toolbar .quick-actions > button { font-size: 13px; }
+  }
   @container (min-width: 900px) {
     .studio .preview-toolbar .source-toolbar {
       padding: 3px 8px;

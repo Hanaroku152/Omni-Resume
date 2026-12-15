@@ -14,7 +14,7 @@ No account required · Local drafts · Your choice of AI provider · Four editin
 
 ## Four editing modes with live A4 preview
 
-Click the page to locate a paragraph. Preview a one-page layout before applying it. Local version history and cross-tab conflict warnings help protect your work. [Dark mode](docs/dark.png)
+Click the page to locate a paragraph. Local version history and cross-tab conflict warnings help protect your work. [Dark mode](docs/dark.png)
 
 ![Structured fields, live A4 preview, comment toggle and PDF export](docs/showcase/editor.png)
 
@@ -60,7 +60,7 @@ npm ci
 npm run dev
 ```
 
-The interface is in Chinese. Open the built-in sample and choose **简历评测 → 评测设置 → 仅本地检查** for a review without a key. Allow the report tab to open. Choose **导出 PDF** to preview and save a PDF.
+The interface is in Chinese. Open **简历评测** and enter text and vision API keys. Both keys must pass an automatic connection check. Entering or restoring keys sends test text or a solid-color image, which may incur API charges. Click a provider name to change its endpoint. Allow the report tab to open. Choose **导出 PDF** to preview and save a PDF.
 
 ## Privacy
 

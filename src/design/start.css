@@ -34,7 +34,7 @@
     color: var(--accent-text);
     background: var(--selected);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
   }
   .studio .starter-hint button:first-child:not(:only-child):not(:hover) {
     background: transparent;
@@ -43,11 +43,14 @@
   .studio .doc-menu .start-from-template {
     width: 100%;
     margin-top: 8px;
+    --control-bg: var(--field-fill);
+    background: var(--control-bg);
   }
   .studio .starter-hint button:hover,
   .studio .doc-menu .start-from-template:hover {
-    color: #fff;
-    background: var(--brand-fill);
+    color: var(--text);
+    --control-bg: var(--selected);
+    background: var(--selected);
   }
   .start-resume {
     margin: auto;
@@ -61,7 +64,7 @@
     max-height: 92dvh;
   }
   .start-resume::backdrop {
-    background: #17141160;
+    background: var(--scrim);
   }
   .start-resume form {
     padding: 20px;

@@ -27,6 +27,50 @@ const long = note("L2", "可以另起一条");
 const typo = note("case", "统一拼写", "Mysql");
 const source =
   "**批量更新：**在该项目中，使用 Mysql 存储记录。只在压测中耗时降低 63%。";
+it("同一个指标的基线问题合并，其他指标和一致性承诺独立处理", () => {
+  const claim = "保证缓存与数据库最终一致";
+  const text = "耗时降低 63%，成本降低 30%，" + claim + "。";
+  const cards = run([
+    note("C2", "需要对照", "降低 63%"),
+    { ...note("proof", "缺少对照基线", "耗时降低 63%"), dimension: "成果说服力", severity: "建议" },
+    note("C2", "需要对照", "降低 30%"),
+    note("cachePromise", "没有提供验证依据", claim),
+  ], text);
+  expect(cards).toHaveLength(3);
+  const first = cards.find(n => n.quote === "降低 63%")!;
+  expect(first.dimensions).toEqual(["视觉与排版", "成果说服力"]);
+  expect(first.severity).toBe("建议");
+  expect(first.fill).toContain("耗时降低 63%");
+  expect(cards.find(n => n.quote === "降低 30%")?.fill).toContain("成本降低 30%");
+  expect(cards.find(n => n.rule === "cachePromise")?.edit?.draft).toBe("耗时降低 63%，成本降低 30%。");
+});
+it("前后数据足以反驳缺少量化结果，但不能证明测试条件", () => {
+  const text = "响应耗时从 100ms 降至 30ms";
+  const ai = (body: string) => ({...note("proof", body, text), type: "AI" as const});
+  const cards = run([ai("缺少量化结果。"), ai("缺少测试环境"), ai("需要说明计时起点")], text);
+  expect(cards.map(n => n.body)).toEqual(["缺少测试环境", "需要说明计时起点"]);
+  expect(run([ai("缺少量化结果。")], text)).toHaveLength(0);
+});
+it("同一行不同证据不能互相借用，亮点不吞掉修改意见", () => {
+  const metric = "响应耗时从 100ms 降至 30ms";
+  const claim = "降低了存储成本";
+  const cards = run([
+    {...note("proof", "缺少量化结果", claim), type: "AI"},
+    {...note("C1", "值得保留", metric), type: "亮点"},
+  ], metric + "。" + claim);
+  expect(cards).toHaveLength(2);
+});
+it("整句含多个指标时不把宽泛建议绑定到第一个指标", () => {
+  const text = "耗时降低 63%，成本降低 30%。";
+  const cards = run([
+    note("C2", "需要对照", "降低 63%"),
+    note("proof", "成本缺少对照基线", text),
+    note("proof", "补充样本量", text),
+    note("proof", "补充采样时长", text),
+  ], text);
+  expect(cards).toHaveLength(4);
+  expect(cards.filter(n => n.fill)).toHaveLength(1);
+});
 function run(
   items: Note[],
   text = source,

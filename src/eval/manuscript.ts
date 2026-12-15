@@ -1,3 +1,5 @@
+import { resultMark } from "./editorial";
+import { entryEvidence } from "./practice";
 import { proofIssues, sourceOrder, type Finding } from "./proofIssues";
 import { placeholderMatches } from "../placeholders";
 import { ambiguousLatency, cachePromise } from "./proofAdvice";
@@ -5,14 +7,12 @@ import { asserted, comparisonEvidence } from "./claims";
 import { effectPhrase, longPoint } from "./engine";
 import { dimensionFor } from "./rubric";
 import {
-  measure,
   metrics,
   resolveAnchor,
   type EvidenceMark,
   type Anchor,
   type Box,
 } from "./anchors";
-import type { Resume } from "../flow";
 import type { Evaluation } from "./engine";
 import type { Comment } from "./judge";
 
@@ -53,110 +53,6 @@ export type Note = {
   quote?: string;
   type: "建议" | "核对" | "AI" | "亮点";
 };
-
-export async function captureManuscript(
-  root: HTMLElement,
-  doc: Resume,
-): Promise<Sheet[]> {
-  const papers = Array.from(
-    root.querySelectorAll<HTMLElement>(".resume-paper"),
-  );
-  if (!papers.length) throw Error("未发现简历预览");
-  const host = document.createElement("div");
-  host.setAttribute("aria-hidden", "true");
-  host.inert = true;
-  host.style.cssText =
-    "position:fixed;left:-50000px;top:0;pointer-events:none;width:max-content";
-  const copies = papers.map((node) => {
-    const copy = node.cloneNode(true) as HTMLElement;
-    copy.style.transform = "none";
-    copy.style.boxShadow = "none";
-    copy
-      .querySelectorAll(".selected,.armed,.flash-row")
-      .forEach((el) => el.classList.remove("selected", "armed", "flash-row"));
-    copy
-      .querySelectorAll(
-        ".picture-delete,.picture-resize,.moveable-control-box,.picture-page",
-      )
-      .forEach((el) => el.remove());
-    copy
-      .querySelectorAll<HTMLElement>(".paper-row,.floating-picture")
-      .forEach((el) => {
-        el.style.setProperty("outline", "none", "important");
-        el.style.setProperty("box-shadow", "none", "important");
-      });
-    host.append(copy);
-    return copy;
-  });
-  const kinds = new Map(doc.lines.map((l) => [l.id, l.kind]));
-  (root.closest(".studio") ?? document.body).append(host);
-  try {
-    const { exportPaper } = await import("../domExport");
-    await document.fonts.ready;
-    const out: Sheet[] = [];
-    for (const [page, copy] of copies.entries()) {
-      await Promise.all(
-        Array.from(copy.querySelectorAll("img")).map((img) =>
-          img.decode().catch(() => {}),
-        ),
-      );
-      const bounds = copy.getBoundingClientRect();
-      const { left, top, width, height } = bounds;
-      if (!width || !height) throw Error("页面尺寸不可用");
-      const regions = Array.from(
-        copy.querySelectorAll<HTMLElement>("[data-edit]"),
-      )
-        .map((el) => {
-          const r = el.getBoundingClientRect(),
-            id = el.dataset.edit!;
-          const region = {
-            id,
-            page,
-            kind: kinds.get(id) ?? "text",
-            text: el.innerText.trim(),
-            x: (r.left - left) / width,
-            y: (r.top - top) / height,
-            w: r.width / width,
-            h: r.height / height,
-          };
-          measure(region, el, bounds);
-          return region;
-        })
-        .filter((r) => r.text);
-      // html-to-image rounds fractional font sizes down while cloning.
-      // Restore the measured values in the raster copy to preserve line breaks.
-      const sizes = new Map<string, number>();
-      for (const el of [copy, ...copy.querySelectorAll("*")]) {
-        const px = getComputedStyle(el).fontSize;
-        if (!sizes.has(px)) sizes.set(px, sizes.size);
-        el.setAttribute("data-proof-font", String(sizes.get(px)));
-      }
-      const css = Array.from(
-        sizes,
-        ([px, id]) =>
-          '[data-proof-font="' + id + '"]{font-size:' + px + "!important}",
-      ).join("\n");
-      const image = await exportPaper(copy, "png", css);
-      if (!image.startsWith("data:image/png")) throw Error("页面图像为空");
-      const privateBoxes = Array.from(
-        copy.querySelectorAll(".floating-picture,img"),
-      ).map((el) => {
-        const b = el.getBoundingClientRect();
-        return {
-          page,
-          x: (b.x - left) / width,
-          y: (b.y - top) / height,
-          w: b.width / width,
-          h: b.height / height,
-        };
-      });
-      out.push({ width, height, image, regions, privateBoxes });
-    }
-    return out;
-  } finally {
-    host.remove();
-  }
-}
 
 export function annotate(
   sheets: Sheet[],
@@ -398,12 +294,12 @@ export function annotate(
               : c.id === "W2"
                 ? "同一段经历重复写了这句话"
                 : c.id === "C3"
-                  ? "压测数字缺少测试条件"
+                  ? c.note.includes("测试负载和运行环境") ? "补充压测环境和负载" : c.note.includes("运行环境") ? "这组数据在哪个环境下测得？" : "这组数据对应多大负载？"
                   : ((
                       {
                         B1: "这段经历中你具体做了什么？",
                         B2: "这项工作解决了什么问题？",
-                        B3: "为什么选择这个方案？",
+                        B3: "关键步骤是怎么实现的？",
                         B4: "遇到异常时怎样恢复？",
                       } as Record<string, string>
                     )[c.id] ?? c.title),
@@ -461,6 +357,19 @@ export function annotate(
       });
     }
     const e = entries[i];
+    const task = entryEvidence(e,r.target?.roles?.[0]).best;
+    if(task?.leakage) {
+      const quote=e.points[task.index];
+      attach({rule:"dataLeakage",entry:i,lineId:e.pointIds?.[task.index]??locate(i,quote),quote,type:"核对",dimension:"成果说服力",
+        title:"核对评测数据的独立性",body:"文中提到数据重叠风险。说明怎样隔离训练与评测样本，确认前先限定结论的适用范围。"});
+    }
+    if (task?.track && !task.leakage && !task.verified && task.trade && !/预计|尚未|计划/.test(task.text)) {
+      const quote = e.points[task.index];
+      const lineId = e.pointIds?.[task.index] ?? locate(i,quote);
+      if(lineId && !notes.some(n=>n.lineId===lineId && n.type!=="亮点"))
+        attach({rule:"technicalProof",entry:i,lineId,quote,type:"建议",dimension:"成果说服力",
+          title:"说明怎样验证这项改动",body:task.track.question+" "+task.track.trial});
+    }
     e.points.forEach((text,j)=>{
       const lineId = e.pointIds?.[j] ?? locate(i,text);
       if (!lineId) return;
@@ -484,11 +393,14 @@ export function annotate(
   }
   for (const a of r.abilities) {
     if (a.level >= 0.75 || !a.sources.includes("JD 要求")) continue;
+    // Unanchored JD gaps already appear in the direction analysis.
+    const lineId = locate(a.entry, a.quote);
+    if (!lineId || !a.quote) continue;
     attach({
       rule: "coverage",
       title: a.name + " · 岗位要求",
       type: "建议",
-      lineId: locate(a.entry, a.quote),
+      lineId,
       quote: a.quote,
       body:
         a.label === "正文提及"
@@ -553,10 +465,27 @@ export function annotate(
     attach({rule:"emphasis",dimension:"视觉与排版",title:"加粗太多，反而没有重点",type:"建议",severity:"优化",
       body:"这段有 "+spans.length+" 处加粗，重点过多。建议只保留任务名和关键结果的加粗。"},[{id,exact}]);
   });
+  for(const [entry,e] of entries.entries()){
+    if(e.pointIds?.some(id=>notes.some(n=>n.lineId===id && n.type==="亮点"))) continue;
+    for(const [i,p] of e.points.entries()){
+      const lineId=e.pointIds?.[i];
+      const mark=resultMark(p);
+      if(!lineId || !mark || !lines.some(l=>l.id===lineId)) continue;
+      if(!resolveAnchor(lines,{id:lineId,exact:mark.quote}).boxes.length) continue;
+      if(notes.some(n=>n.lineId===lineId && (n.type==="核对" || n.severity==="优先" || n.rule==="change" ||
+        (n.quote && (n.quote.includes(mark.quote)||mark.quote.includes(n.quote)) && !/已有|有前后对照|有对照|条件清楚/.test(n.body))))) continue;
+      attach({...mark,lineId,entry,type:"亮点",dimension:"成果说服力",rule:"C1"});
+      break;
+    }
+  }
   // Keep independent issues on different lines separate, even when the text matches.
   const distinct = new Map<string, Note>();
   for (const n of notes) {
-    if(n.type==="亮点" && n.rule==="proof" && notes.some(other=>other!==n && (other.lineId===n.lineId || other.targets?.some(t=>t.id===n.lineId))))continue;
+    if (n.type === "亮点" && n.rule === "proof" && n.lineId && notes.some(other =>
+      other !== n && other.lineId === n.lineId &&
+      (other.type === "核对" || (other.type === "亮点" && other.rule !== "proof" &&
+        other.quote && n.quote && (other.quote.includes(n.quote) || n.quote.includes(other.quote))))
+    )) continue;
     if (
       n.type === "亮点" &&
       n.lineId &&
@@ -572,11 +501,7 @@ export function annotate(
           other.rule !== "proof" &&
           other.type !== "亮点" &&
           other.lineId === n.lineId &&
-          ((other.quote === n.quote && other.dimension === n.dimension) ||
-            (other.rule === "change" && n.dimension === "前后一致性") ||
-            (other.rule === "C2" &&
-              /基线|对照|比较对象/.test(n.title + n.body) &&
-              n.quote?.includes(other.quote || ""))),
+          other.rule === "change" && n.dimension === "前后一致性",
       )
     )
       continue;

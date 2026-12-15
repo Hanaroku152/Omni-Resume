@@ -1,8 +1,18 @@
 # Omni-Resume · 数据与隐私
 
+## PDF 原稿评测
+
+浏览器在本机解析 PDF，扫描件识别所需的中英文资源从本站加载。文件和识别内容不写入编辑器草稿。确认发送后，才向配置的模型服务发送预览所示的内容。照片、侧栏和扫描件中的隐私信息可能未被遮盖，请仔细核对。下载的 HTML 报告包含原始页面图像，请妥善保管。
+
 ## 默认编辑
 
 简历正文、已插入的图片、草稿记录和界面偏好保存在当前浏览器的本地存储中。不同浏览器、域名或端口使用各自的存储空间。无痕窗口关闭、网站数据清理或存储空间不足都可能导致改动丢失。重要版本请从「文件」下载 JSON 备份。
+
+首次升级会将旧版简历复制到当前浏览器的 IndexedDB。原来的本地数据仍保留，之后的修改和删除仅作用于新库。请关闭旧版标签页，避免继续编辑旧副本。迁移副本与新库都在同一个浏览器内，清除网站数据会同时删除两者。
+
+「文件 → 下载全量备份」生成未加密的 JSON，包含当前简历库、照片、历史版本、助手对话与摘要、评分与评测处理记录、自定义模板、模板草稿及本地偏好。备份不包含模型连接配置、保存的 API 密钥、磁盘文件关联或旧版迁移留存数据。对话和正文中自行输入的敏感信息也会随文件保存。请妥善保管，只恢复可信文件。
+
+恢复会新建简历和模板副本，历史版本及相关记录归入对应副本。已有的主题、视图、最近使用的图标和模板草稿优先保留。恢复不会修改原磁盘文件。
 
 图标检索在本机进行。网站按需请求本站托管的字体、索引和图像。站点运营者可能看到资源请求记录。打开外部链接会访问对应网站。
 
@@ -16,7 +26,7 @@
 
 常规排版无需配置 API。启用 AI 并提交请求时，正文、标题、排版参数、提示词和相关对话上下文可能发送至你选择的接口。提供方按其自身规则处理数据。测试连接也会访问接口。
 
-评测和助手的 API 密钥默认只放在当前页面的内存中，刷新后需要重新输入。助手首次读取旧配置时会尝试移除本地存储中的旧密钥。浏览器内存中的凭据仍可被同源脚本访问。仅在可信的页面使用个人密钥，不向客户端分发共享服务商密钥。
+评测和助手的 API 密钥默认只放在当前页面的内存中，刷新后需要重新输入。选择记住 Key 后，浏览器在此站点的 IndexedDB 中保存加密的评测配置和不可导出的解密密钥。同源脚本和使用同一浏览器配置的人仍能使用这些凭据。仅在私人设备启用。取消勾选会删除保存的配置，已打开的页面刷新后才会清除内存中的 Key。评测窗口会在输入或恢复 Key 后自动试连，仅发送测试文字或纯色图片，不包含简历，服务商可能计费。助手首次读取旧配置时会尝试移除本地存储中的旧密钥。浏览器内存中的凭据仍可被同源脚本访问。仅在可信的页面使用个人密钥，不向客户端分发共享服务商密钥。
 
 ## 简历评测
 
@@ -30,4 +40,4 @@ The editor stores drafts, images, history and settings in this browser. A differ
 
 The development and preview servers can access the configured local folder. Keep them on localhost. The static release excludes those services and documents. Site hosts may log requests for fonts and icons.
 
-Optional AI requests can send résumé text, headings, formatting, prompts and conversation context to the configured provider. Provider credentials are kept in page memory and remain accessible to same-origin scripts. Deep review can transmit job descriptions, text and page images to separately configured services. Redaction is best effort. Downloaded reports include original, unmasked content. Avoid shared computers, remove credentials when finished and back up drafts before clearing site data.
+Optional AI requests can send résumé text, headings, formatting, prompts and conversation context to the configured provider. By default, credentials stay in page memory. If you choose to remember review keys, encrypted settings and a non-exportable key are stored in IndexedDB. Same-origin scripts and other users of this browser profile can still use them. Click the provider row to forget them and reload any other open tabs. Deep review can transmit job descriptions, text and page images to separately configured services. Redaction is best effort. Downloaded reports include original, unmasked content. Avoid shared computers, remove credentials when finished and back up drafts before clearing site data.

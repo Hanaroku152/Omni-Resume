@@ -1,4 +1,5 @@
 .oe-progress {
+  --meter-blue: light-dark(#1d304c, #a6c7f0);
   --progress-ink: light-dark(#1d304c, #ffda83);
   --light: light-dark(#edb53e, #ffcf62);
   overflow: auto;
@@ -16,7 +17,7 @@
   color: var(--progress-ink);
 }
 .oe-sheet .oe-page {
-  fill: light-dark(#fffefa, #19283c);
+  fill: var(--panel);
 }
 .oe-progress h2 {
   font-size: 21px;
@@ -30,22 +31,33 @@
   margin: 20px auto 0;
 }
 .oe-rail {
-  position: relative;
-  height: 8px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--progress-ink) 12%, transparent);
-  border-radius: 10px;
+  height:8px;
+  overflow:hidden;
+  border-radius:8px;
+  background:color-mix(in srgb,var(--progress-ink) 12%,transparent);
 }
-.oe-rail div {
-  position: relative;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--light);
-  overflow: hidden;
+.oe-fill {
+  position:relative;
+  height:100%;
+  border-radius:inherit;
+  overflow:hidden;
+  background:var(--meter-blue);
 }
-.oe-rail:not([aria-valuenow]) div {
-  background: transparent;
+.oe-gold {
+  position:absolute;
+  inset:0 auto 0 0;
+  width:125%;
+  background:linear-gradient(90deg,transparent,#e5ac39 19%,#ffde8a 74%,#efba48);
 }
+.oe-count {
+  display:block;
+  margin-top:10px;
+  color:var(--progress-ink);
+  font-size:15px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.oe-dialog .oe-progress .oe-detail {margin-top:6px}
 .oe-progress-actions {
   display: flex;
   justify-content: center;
@@ -62,7 +74,7 @@
 }
 .oe-progress[data-phase="working"] button {
   background: none;
-  color: light-dark(#586b84, #b2c1d2);
+  color: var(--muted-ink);
   border-color: #8884;
   min-width: 104px;
 }
@@ -77,37 +89,35 @@
   .oe-seal {
     animation: oe-arrive 0.33s ease-out;
   }
-  .oe-rail div {
-    transition:
-      width 0.8s cubic-bezier(0.22, 0.64, 0.3, 1),
-      background-color 0.28s;
+  .oe-ink-line {transition:opacity .38s ease}
+  .oe-progress[data-phase="ready"]:not(:has(.oe-fill[data-complete="true"])) .oe-seal {
+    display:none;
   }
-  .oe-rail:not([aria-valuenow]) div {
-    background: transparent;
+  .oe-progress[data-phase="working"] .oe-fill:after,
+  .oe-fill[data-complete="true"]:after {
+    content:"";display:block;height:100%;
+    background:linear-gradient(110deg,transparent 15%,#ffffff99,transparent 85%);
+    animation:oe-lustre 2.2s ease-in-out infinite;
   }
-  .oe-progress[data-phase="working"] .oe-rail div:after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      105deg,
-      transparent 20%,
-      #ffffff66 50%,
-      transparent 80%
-    );
-    animation: oe-lustre 2s ease-in-out infinite;
+  .oe-fill[data-complete="true"]:after {
+    animation:oe-finish .8s ease-in-out both;
   }
-  .oe-progress[data-phase="working"] .oe-rail:not([aria-valuenow])::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    animation: oe-lustre 1.65s ease-in-out infinite;
-    background: linear-gradient(
-      100deg,
-      transparent 20%,
-      #eab03c99,
-      transparent 80%
-    );
+  @keyframes oe-finish {
+    from {transform:translateX(-100%)}
+    to {transform:translateX(100%)}
+  }
+  .oe-underline {stroke-dasharray:36;animation:oe-mark 3.6s ease-in-out infinite}
+  .oe-pencil-tip {animation:oe-write 3.6s ease-in-out infinite}
+  @keyframes oe-mark {
+    0%,12% {stroke-dashoffset:36}
+    54%,88% {stroke-dashoffset:0;opacity:1}
+    100% {stroke-dashoffset:0;opacity:0}
+  }
+  @keyframes oe-write {
+    0%,100% {transform:translate(52px,52px)}
+    12% {transform:translate(52px,56px)}
+    54% {transform:translate(85px,56px)}
+    68%,84% {transform:translate(89px,51px)}
   }
   .oe-scan {
     animation: oe-scan 2.4s ease-in-out infinite alternate;
@@ -162,6 +172,19 @@
   background: var(--progress-ink);
   color: light-dark(white, #19283c);
 }
-.oe-progress[data-phase="ready"] .oe-rail div {
-  background: var(--progress-ink);
+
+
+.oe-progress[data-phase="ready"] .oe-seal circle { fill: #b67b09; }
+.oe-progress[data-phase="working"] p { line-height: 1.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .oe-lens { animation: oe-read 3s ease-in-out infinite alternate; }
+  .oe-guides { animation: oe-align 2s ease-in-out infinite alternate; }
+
+  .oe-sheet[data-step="summary"] .oe-stack rect[transform] { animation: oe-collect 1.8s ease-in-out infinite alternate; transform-origin: 72px 56px; }
+  .oe-sheet[data-step="read"] .oe-stack path:last-child,
+  .oe-seal path, .oe-check-state .lucide-check path { animation: oe-ink .55s ease-out both; }
+  @keyframes oe-read { 0% {transform:translate(-18px,-22px)} 50% {transform:translate(3px,-8px)} 100% {transform:translate(-10px,12px)} }
+  @keyframes oe-align { from {transform:translateX(-4px);opacity:.18} }
+  @keyframes oe-collect { from {rotate:-6deg;translate:-5px -3px} to {rotate:5deg;translate:4px 0} }
+  @keyframes oe-ink { from {stroke-dasharray:0 220} to {stroke-dasharray:220 220} }
 }

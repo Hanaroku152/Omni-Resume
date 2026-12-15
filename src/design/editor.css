@@ -33,7 +33,7 @@
   }
   .studio .simple-editor .field-section .simple-input {
     font-size: 16px;
-    font-weight: 650;
+    font-weight: 600;
     color: var(--text);
     letter-spacing: 0.01em;
   }
@@ -91,7 +91,7 @@
   .studio
     .simple-editor
     .edit-field:is(.active, :focus-within):not(.drop-target) {
-    --row-highlight: color-mix(in srgb, var(--selected) 52%, var(--panel));
+    --row-highlight: color-mix(in srgb, var(--selected) 72%, var(--sidebar));
     background: var(--row-highlight);
     box-shadow: 0 0 0 4px var(--row-highlight);
     border-radius: 6px;

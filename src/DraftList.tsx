@@ -159,7 +159,7 @@ export function DraftList({
           </button>
         ))}
       </div>
-      {!matches.length && <p role="status">没有匹配的简历，试试其他名称</p>}
+      {!matches.length && <p role="status">没找到这份简历，试试只搜几个字</p>}
     </div>
   );
 }

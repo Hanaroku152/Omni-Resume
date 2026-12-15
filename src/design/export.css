@@ -14,11 +14,12 @@
     padding: 0;
   }
   .pdf-review::backdrop {
-    background: #17141160;
+    background: var(--scrim);
   }
   .pdf-shell {
     height: 100%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     font-size: 13px;
   }
@@ -36,27 +37,31 @@
     border-bottom: 1px solid var(--fine);
   }
   .pdf-shell h2 {
-    font-size: 17px;
+    font-size: 18px;
+    font-weight: 600;
     margin: 0;
     white-space: nowrap;
   }
   .pdf-shell header span {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--muted-ink);
   }
   .pdf-shell header button {
+    flex: none;
     margin-left: auto;
   }
   .pdf-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 296px;
+    grid-template-columns: minmax(0, 1fr) 320px;
     min-height: 0;
   }
   .pdf-view {
     min-height: 0;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
     background: var(--canvas);
     border-right: 1px solid var(--fine);
@@ -99,9 +104,9 @@
     font-variant-numeric: tabular-nums;
   }
   .pdf-shell :is(header, nav, footer, aside) button {
-    background: var(--surface);
-    border: 1px solid var(--fine);
-    border-radius: 9px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--button);
     padding: 8px;
     color: var(--text);
     cursor: pointer;
@@ -127,11 +132,22 @@
     font-size: 14px;
     margin: 0 0 6px;
   }
-  .pdf-shell h3:not(:first-child) {
-    padding-top: 18px;
-    margin-top: 18px;
-    border-top: 1px solid var(--fine);
+  .pdf-summary, .pdf-shell aside li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
+  .pdf-summary { padding: 2px 0 16px; }
+  .pdf-summary h3 { font-size: 16px; margin: 0; }
+  .pdf-shell .pdf-summary p { margin: 2px 0 0; }
+  .pdf-summary svg, .pdf-shell aside li > svg { flex: none; }
+  .pdf-review .pdf-shell .pdf-page [data-pdf-focus] {
+    background: #ffde825e !important;
+    box-shadow: -4px 0 #e0a823 !important;
+  }
+  .pdf-settings { margin-top: 16px; border-top: 1px solid var(--fine); padding-top: 14px; }
+  .pdf-settings summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+  .pdf-settings summary::marker { color: var(--muted-ink); }
   .pdf-shell aside p,
   .pdf-shell aside small {
     color: var(--muted-ink);
@@ -148,17 +164,18 @@
     margin: 0;
   }
   .pdf-shell aside li {
-    padding: 10px 0;
+    align-items: flex-start;
+    border-top: 1px solid var(--fine);
+    padding: 14px 0;
   }
+  .pdf-shell aside li > svg { margin-top: 2px; color: var(--gold-ink); }
+  .pdf-shell aside li p { margin-top: 0; color: var(--text); overflow-wrap: anywhere; }
   .pdf-shell aside li button {
-    margin-top: 6px;
-    padding: 5px 10px;
-  }
-  .pdf-warn {
-    color: var(--accent-text);
-  }
-  .pdf-ok svg {
-    color: #41836a;
+    padding: 6px 10px;
+    background: var(--group);
+    color: var(--text);
+    font-weight: 500;
+    border: 0;
   }
   .pdf-shell footer {
     justify-content: flex-end;
@@ -170,13 +187,21 @@
   }
   .pdf-review .pdf-shell footer button.primary {
     background: var(--brand-action);
-    box-shadow: inset 0 1px #fff3, var(--brand-shadow);
+    box-shadow: none;
     color: white;
   }
-  .pdf-review .pdf-shell footer button.primary:hover {
+  .pdf-review .pdf-shell footer button.primary:hover:enabled:not([aria-disabled="true"]) {
+    background: var(--brand-action);
     filter: brightness(1.045);
     color: white;
   }
+  .pdf-shell footer .primary svg { color: inherit; }
+  .is-dark .pdf-review .pdf-shell footer button.primary,
+  .is-dark .pdf-review .pdf-shell footer button.primary:hover:enabled:not([aria-disabled="true"]) {
+    color: var(--brand-deep);
+    background: var(--butter);
+  }
+  .is-dark .pdf-shell footer .primary svg { color: inherit; }
   @media (max-width: 720px) {
     .pdf-review {
       width: 96vw;
@@ -193,10 +218,9 @@
     .pdf-shell aside {
       padding: 12px 16px;
     }
-    .pdf-shell h3:not(:first-child) {
-      margin-top: 8px;
-      padding-top: 8px;
-    }
+    .pdf-summary { padding-bottom: 8px; }
+    .pdf-summary h3 { font-size: 15px; }
+    .pdf-shell aside li { padding-block: 8px; }
     .pdf-shell footer button {
       padding: 9px;
       font-size: 12px;

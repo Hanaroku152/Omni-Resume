@@ -1,8 +1,10 @@
+import { entryEvidence } from "./practice";
 import { pointRole } from "./structure";
 import type { Entry, Evaluation } from "./engine";
 import { asserted, substantiated } from "./claims";
-import { platforms, jobScope } from "./competitionPolicy";
-import { profiles, vocabulary, blend } from "./profiles";
+import { jobScope } from "./competitionPolicy";
+import { classifyEmployer } from "./employer";
+import { profiles, specialties, vocabulary, blend } from "./profiles";
 import { placement } from "./research";
 
 const titles: Record<string, RegExp> = {
@@ -12,18 +14,20 @@ const titles: Record<string, RegExp> = {
   前端开发: /前端|web开发|front.end/i,
   推荐算法: /推荐|搜广推|排序/,
   搜索广告: /搜索|广告算法|搜广推/,
-  "AI Infra": /infra|推理引擎|训练平台/i,
+  "AI Infra": /infra|推理引擎|推理系统|训练平台|模型服务|高性能计算/i,
   客户端开发: /客户端|移动开发|Android|iOS/i,
-  大模型算法: /大模型算法|预训练|模型训练/,
+  测试开发: /测试开发|测开|质量工程|SDET/i,
+  大模型算法: /大模型算法|预训练|模型训练|LLM算法/i,
 };
 const compact = (s: string) => s.replace(/\s/g, "");
 const action =
-  /承担|主导|负责|实现|设计|开发|提供|改为|采用|复现|定位|联调|改用|重构|搭建|构建|优化|解决|编写|部署|上线|维护|训练|修复|验证|提出|独立/;
-export function assessWork(e: Entry, r: Evaluation) {
+  /参与|协助|配合|引入|承担|主导|负责|实现|设计|开发|提供|改为|采用|复现|定位|联调|改用|重构|搭建|构建|优化|解决|编写|部署|上线|维护|训练|修复|验证|提出|独立/;
+export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.target.roles[0])) {
   const header = e.heading || e.title;
   const title = header.split(/[|｜]/)[0].trim();
   const roleText = compact(header.split(/[|｜]/).slice(1).join(" ") || header);
-  const bullets = e.points.filter(t=>pointRole(t)==='正文')
+  const bullets = e.points
+    .filter((t) => pointRole(t) === "正文")
     .map(asserted)
     .filter(
       (t) =>
@@ -32,26 +36,28 @@ export function assessWork(e: Entry, r: Evaluation) {
         !/^熟悉|^掌握|^了解|^技术栈/.test(t),
     );
   const text = bullets.join("。");
-  const platform = platforms.find(([re]) => re.test(header.trim()));
-  const scope = jobScope.find(([re]) => re.test(header + " " + text));
+  const employer = classifyEmployer(header,e.group,r.target.roles[0] ?? "",text);
+  const scope = jobScope.find(([re]) => re.test(header.split(/[|｜]/).slice(1).join(" ") + " " + text));
   const type =
     placement({ ...e, title: header }) ||
     (/实习|intern/i.test(e.group + header) ? "实习" : "工作");
   const main = r.target.roles[0] || "";
   const needs = blend({ ...r.target, roles: [] }).filter((a) => a.weight > 0);
   const jdHits = needs.filter((n) => bullets.some((t) => n.test(t))).length;
-  const fits = r.target.roles
-    .map((role, i) => {
+  const fits = r.target.roles.slice(0,1)
+    .map((role) => {
       const exact =
         !!role &&
         (Object.hasOwn(titles, role)
-          ? titles[role].test(roleText)
+          ? titles[role].test(roleText) ||
+            (role === "AI Infra" && titles[role].test(title))
           : roleText.toLowerCase().includes(compact(role).toLowerCase()));
-      const skills = Object.hasOwn(profiles, role) ? profiles[role] : [];
+      const skills = Object.hasOwn(profiles, role) ? [...profiles[role], ...(specialties[role] ?? [])] : [];
       const matches = skills.filter((name) =>
         bullets.some((t) => vocabulary[name].test(t)),
       );
       const direct =
+        (matches.length >= 2 && matches.some(n=>specialties[role]?.includes(n))) ||
         matches.some(
           (n) => !["可靠性", "工程质量", "性能优化", "效果评测"].includes(n),
         ) || bullets.some((t) => t.includes(role));
@@ -70,7 +76,7 @@ export function assessWork(e: Entry, r: Evaluation) {
         role,
         exact,
         matches,
-        points: Math.max(0, fit - (i ? 3 : 0)),
+        points: fit,
         direct,
       };
     })
@@ -86,13 +92,17 @@ export function assessWork(e: Entry, r: Evaluation) {
             ((main ? 5 : 25) * jdHits) / needs.length,
         )
       : best?.points || 0;
-  const owned = /主导|独立|负责|牵头|自主设计/.test(text);
+  const owned =
+    /主导|独立(?:负责|实现|开发|完成|设计|承担)|负责(?!人)|牵头|自主设计/.test(
+      text,
+    );
   const live =
     /上线(?!前|准备|计划)|投产|日活|日均|团队使用|生产环境|落地|交付|部署/.test(
       text,
     );
-  const verified = bullets.some(substantiated);
-  const measured = bullets.some(
+  const detail = evidence.best;
+  const verified = detail?.verified || bullets.some(substantiated);
+  const measured = evidence.verified.some(task => task.measured) || bullets.some(
     (t) =>
       substantiated(t) &&
       /\d/.test(t) &&
@@ -100,30 +110,29 @@ export function assessWork(e: Entry, r: Evaluation) {
         t,
       ),
   );
-  const complexity = [
-    /并发|分布式|多仓|跨端|多实例|负载|高峰|多模型/,
-    /一致性|幂等|冲突|补偿|重试|恢复|容错|异常|隔离|回滚/,
-    /调度|编排|异步|分片|队列|索引|协议|解耦|架构/,
-    /压测|评测|实验|训练|消融|召回|推理|蒸馏|微调|排障/,
-  ].filter((re) => re.test(text)).length;
-  const trade = /改为|改用|对照|相比|瓶颈|权衡|替代|取舍|故障注入/.test(text);
   const core =
     scope?.[1] === "核心系统" ||
-    /核心研发|核心团队|AI\s*Lab|研究院/i.test(header);
-  const elite = platform?.[1] === "S" && core && complexity >= 2;
-  const specialist = platform?.[1] === "基础模型" || platform?.[1] === "研究机构";
-  // A specialist employer only carries its full signal for aligned work.
-  const prestige = elite ? 20 : !platform ? 11 :
-    specialist && (!relevant || !/模型|算法|研究|训练|推理|评测|实验|论文|科研|Agent/i.test(roleText + text))
-      ? 18 : platform[2];
+    /核心研发|核心团队/i.test(header);
+  // Keep the same baseline for all employers. Prestige is awarded only by medals.
+  const baseline = 11;
   const team = core ? 10 : scope ? scope[2] / 2 : 6;
-  const ownership = owned ? 15 : bullets.length ? 10 : 0;
-  const depth = Math.min(15, complexity * 5 + (trade ? 4 : 0));
+  const ownership = owned
+    ? 15
+    : !bullets.length
+      ? 0
+      : bullets.every(t => /(?:^|[：:，。])\s*(?:我|本人)?(?:协助|配合)(?:导师|团队|同事|他人|负责人|工程师|完成|开发|实现|测试|维护|排查|处理|设计|搭建|推进)/.test(t))
+        ? 6
+        : 10;
+  const depth = evidence.depth;
   const output = (live ? 7 : 0) + (verified ? 4 : 0) + (measured ? 4 : 0);
   const quality = ownership + depth + output;
   const placementLift =
     relevant && owned && quality >= 20 && /暑期|转正导向/.test(type) ? 3 : 0;
-  const raw = prestige + team + match + quality + placementLift;
+  // Verified deliveries can still reach 100 regardless of employer.
+  const delivery = verified && owned && live && measured
+    ? detail?.observational ? 4 : 9
+    : 0;
+  const raw = baseline + delivery + team + match + quality + placementLift;
   const cap = !bullets.length
     ? 0
     : !relevant
@@ -160,14 +169,21 @@ export function assessWork(e: Entry, r: Evaluation) {
     quality,
     measured,
     owned,
+    ownership,
+    skills: best?.matches ?? [],
     live,
     depth,
-    platform: elite ? "S+" : platform?.[1],
+    platform: employer?.platform,
+    promotion: employer?.promotion,
+    hasWorkEvidence: bullets.length > 0,
     team: scope?.[1],
     relevant,
   };
 }
-export type WorkRecord = ReturnType<typeof assessWork> & { entry: number };
+export type WorkRecord = Omit<
+  ReturnType<typeof assessWork>,
+  "ownership" | "skills"
+> & { entry: number; ownership?: number; skills?: string[] };
 export function workScore(records: WorkRecord[], stage: string) {
   const [best, ...rest] = records;
   if (!best?.merit) return 0;
@@ -176,19 +192,22 @@ export function workScore(records: WorkRecord[], stage: string) {
   const excellent = (w: WorkRecord) =>
     strong(w) && w.measured && w.owned && w.depth >= 10 && w.live;
   const allInterns = records.every((w) => w.type !== "工作");
-  const penalty =
-    stage === "暑期实习"
-      ? 5
-      : stage === "应届校招"
-        ? 10
-        : stage === "社招" && allInterns
-          ? 20
-          : 0;
+  // Later hiring stages call for more independent delivery. The same proof
+  // should reduce the gap, even when the applicant has only one placement.
+  const proven = records.filter(w => w.relevant && w.owned && w.depth > 0 && (w.measured || w.live)).length;
+  const penalty = stage === "社招" && allInterns ? 20 :
+    Math.max(0, (stage === "暑期实习" ? 5 : stage === "应届校招" ? 10 : 0) - 3 * proven);
+  const covered = new Set(best.skills);
   const additional = rest.reduce((sum, w, i) => {
     if (!w.relevant) return sum;
     // Avoid a cliff just below the strong-work threshold.
     const evidence = Math.min(1, w.match / 14, w.quality / 30, w.merit / 75);
-    const factor = 0.38 + 0.62 * evidence ** 2;
+    const repeated = w.skills?.length && w.skills.every((s) => covered.has(s));
+    w.skills?.forEach((s) => covered.add(s));
+    // Preserve credit for a distinct verified delivery even when the skill overlaps.
+    const factor =
+      (0.38 + 0.62 * evidence ** 2) *
+      (repeated && !w.depth && !w.measured && !w.live ? 0.5 : 1);
     return sum + Math.round((i ? 15 : 21) * (w.merit / 100) * factor);
   }, 0);
   const peak =
@@ -196,7 +215,8 @@ export function workScore(records: WorkRecord[], stage: string) {
     (excellent(best) && best.merit === 100 && /暑期|转正导向/.test(best.type)
       ? 2
       : 0);
-  const sustained = records.length === 3 && records.every(excellent) ? 5 : 0;
+  const sustained = records.length === 3 && records.every(excellent) ? 5 :
+    Math.max(0, records.filter(w => w.relevant && w.owned && w.depth >= 9 && w.match >= 14 && (w.measured || w.live)).length - 1) * 2;
   return Math.max(
     0,
     Math.min(150, best.merit + peak + additional + sustained - penalty),

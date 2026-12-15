@@ -1,3 +1,4 @@
+import {unsafeAdvice, unsupportedInference} from "./claims";
 import { asksForMoreProjects, contradictsBaseline, unsupportedDivision } from "./structure";
 import { placeholder, isAssessment } from "./tone";
 import { uniqueSpan } from "./anchors";
@@ -156,6 +157,7 @@ export function validateGroup(
           .map((ref) => sources[ref.source ?? index]?.[ref.point ?? -1])
           .join(" ");
         return (
+          unsafeAdvice(c.note,text) ||
           (asksForMoreProjects(c.note) && data.text.entries.some(e=>e.kind==="项目")) ||
           (sourceEntry.kind === "项目" && unsupportedDivision(c.note, [sourceEntry])) ||
           contradictsBaseline(c.note, text) ||
@@ -201,6 +203,7 @@ export function validateGroup(
         ok &&
         row.state !== "na" &&
         isAssessment(row.assessment) &&
+        (visual || !unsupportedInference(row.assessment,sources[index].join("。"))) &&
         !/\d|[\w.+-]+@/.test(row.assessment)
           ? row.assessment
           : undefined,

@@ -1,3 +1,4 @@
+import {issueCode} from "./proofAdvice";
 import { contribution, type Decision } from "./engine";
 
 // A verified quote establishes provenance, not whether the criticism fits the rule.
@@ -120,7 +121,8 @@ export function reconcile(
         (c.id === "W2" && /重复/.test(row.note))
       );
     });
-    const key = JSON.stringify([
+    const cause=issueCode({title:row.title,body:row.note});
+    const key = cause==="evidence.generalization"||cause==="implementation.list"||cause==="delivery.plan" ? JSON.stringify([row.entry,cause,row.comments?.[0]?.refs[0]?.point??row.quote]) : JSON.stringify([
       row.entry,
       row.lineId,
       row.quote,

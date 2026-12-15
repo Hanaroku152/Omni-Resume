@@ -174,3 +174,9 @@ it("rejects personal project division advice and demands for extra projects", ()
     ).toEqual([]);
   }
 });
+
+it("短期多项主导只询问个人范围，不凭时长扣分",()=>{
+ const points=["主导设计订单接口","独立负责缓存同步"];
+ expect(notes([job("a","2025.01 - 2025.03",points)]).filter(n=>n.rule==="scope")).toHaveLength(1);
+ expect(notes([job("b","2025.01 - 2025.09",points)]).some(n=>n.rule==="scope")).toBe(false);
+});

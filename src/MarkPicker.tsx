@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, Upload, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Upload, X } from "lucide-react";
 import { inline } from "./render";
 import {
   builtins,
@@ -188,14 +188,15 @@ export function MarkPicker({
       <div>
         <header>
           <strong>图标库</strong>
+          <span className="mark-count" role="status">{busy ? "正在插入…" : results.length.toLocaleString("zh-CN") + " 个图标"}</span>
           <button aria-label="关闭图标库" onClick={close}>
             <X />
           </button>
         </header>
         <p>
           {row
-            ? "将添加到当前行，文字和链接保持不变。"
-            : "选好图标后，点击简历中要添加的行。"}
+            ? "选择图标添加到当前行，保留原有文字和链接。"
+            : "选好图标后，点击简历中的目标行。"}
         </p>
         <div className="mark-search">
           <Search aria-hidden />
@@ -217,7 +218,7 @@ export function MarkPicker({
                 void select(results[0]);
               }
             }}
-            placeholder="搜索高校、品牌或技术，如 天大、MiniMax"
+            placeholder="搜索高校、品牌或技术名称"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -268,7 +269,7 @@ export function MarkPicker({
             <button
               type="button"
               key={m.id}
-              title={m.title}
+              title={m.title.length > 8 ? m.title : undefined}
               aria-label={m.title}
               disabled={busy}
               onClick={() => void select(m)}
@@ -322,11 +323,11 @@ export function MarkPicker({
             }}
           />
           <button onClick={() => upload.current?.click()}>
-            <Upload />
+            <Upload size={16} aria-hidden />
             上传
           </button>
           <button aria-pressed={mono} onClick={() => setMono(!mono)}>
-            灰度
+            <i className="mark-switch" aria-hidden />灰度
           </button>
           {removable && (
             <button
@@ -336,27 +337,25 @@ export function MarkPicker({
               移除<span>行首图标</span>
             </button>
           )}
-          <span role="status" aria-live="polite">
-            {busy ? "正在插入…" : results.length + " 项"}
-          </span>
+
           {results.length > count && (
-            <>
+            <div className="mark-pages">
               <button
                 disabled={!page}
                 onClick={() => setPage(page - 1)}
                 aria-label="上一页"
               >
-                ‹
+                <ChevronLeft size={15} />
               </button>
-              {page + 1}/{Math.ceil(results.length / count)}
+              <span aria-live="polite">{page + 1} / {Math.ceil(results.length / count)}</span>
               <button
                 disabled={(page + 1) * count >= results.length}
                 onClick={() => setPage(page + 1)}
                 aria-label="下一页"
               >
-                ›
+                <ChevronRight size={15} />
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>

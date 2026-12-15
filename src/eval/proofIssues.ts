@@ -1,3 +1,5 @@
+import {unsafeAdvice} from "./claims";
+import {asserted} from "./claims";
 import {
   asksForMoreProjects,
   unsupportedDivision,
@@ -48,7 +50,7 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
         !Number.isInteger(r?.entry) ||
         !Number.isInteger(r.point) ||
         typeof r.quote !== "string" ||
-        r.quote.trim().length < 2
+        r.quote.includes("[隐藏]") || r.quote.trim().length < 2
       )
         break;
       const source = packet.entries[r.entry]?.points[r.point];
@@ -86,6 +88,7 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
       .map((r) => packet.entries[r.entry])
       .filter((e) => e.kind === "项目");
     if (
+      unsafeAdvice(message,refs.map(r=>packet.entries[r.entry].points[r.point]).join("。")) ||
       asksForMoreProjects(message) ||
       (projects.length && unsupportedDivision(message, projects)) ||
       refs.some((r) =>
@@ -168,6 +171,11 @@ export function proofIssues(
           );
         }
         periods.push({ ...ref, start, end, title: e.title || "" });
+        // Ask for scope only when multiple leadership claims need context.
+        const leads = e.points.flatMap((p,i)=>/主导|牵头|独立负责/.test(asserted(p)) && e.pointIds?.[i] ? [{id:e.pointIds[i],exact:p}] : []);
+        if (end-start<=3 && leads.length>=2 && !e.points.some(p=>/分工|我负责.{1,32}(?:同事|团队)|协作方/.test(p)))
+          attach({title:"说明短期实习中的个人职责",dimension:"成果说服力",type:"建议",rule:"scope",
+            body:"这段实习里有多项由你主导的工作。选一项讲清你独立决定了什么、谁配合落地，以及如何验收。"},leads.slice(0,2));
       }
     }
     e.points.forEach((text, i) => {

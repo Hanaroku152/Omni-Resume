@@ -3,12 +3,12 @@
     width: min(348px, 94vw);
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: minmax(0, 1fr) auto auto auto;
     column-gap: 6px;
     max-height: min(590px, 100dvh - 76px);
     overflow: clip;
     padding: 10px;
-    border-radius: 17px;
+    border-radius: var(--sheet);
     border: 1px solid var(--fine);
     background: var(--panel);
     box-shadow: var(--popover-shadow);
@@ -37,7 +37,7 @@
     color: var(--text);
   }
   .draft-picker small {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--muted-ink);
     font-weight: 400;
   }
@@ -74,7 +74,7 @@
   .studio .draft-picker .doc-list button {
     padding: 8px 10px;
     gap: 12px;
-    border-radius: 11px;
+    border-radius: var(--button);
     color: var(--text);
     min-height: 62px;
     flex-shrink: 0;
@@ -99,14 +99,25 @@
   .draft-picker .doc-list span {
     flex: 1;
     display: grid;
-    gap: 5px;
+    gap: 3px;
     min-width: 0;
   }
   .draft-picker b {
-    font-weight: 550;
+    font-weight: 400;
     font-size: 13px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .studio .doc-switch .draft-picker .doc-list button.active {
+    --control-bg: var(--selected);
+    font-weight: 500;
+  }
+  .studio .draft-picker .doc-list button.active > svg {
+    color: var(--text);
+  }
+  .studio .draft-picker .doc-list button:enabled:hover {
+    --control-bg: var(--hover);
+    background: var(--hover);
   }
   .draft-picker p {
     text-align: center;
@@ -125,6 +136,21 @@
     min-height: 33px;
     font-size: 12px;
     white-space: nowrap;
+  }
+  .studio .doc-menu .doc-actions button:not(.confirm) {
+    background: transparent;
+    border: 0;
+    color: var(--text);
+  }
+  .studio .doc-menu .doc-actions button.danger:not(.confirm) {
+    color: light-dark(#a4402f, #ffaca0);
+  }
+  .studio .doc-menu .doc-actions button.confirm {
+    --control-bg: #b8452f;
+    color: white;
+  }
+  .studio .doc-menu .doc-actions button:not(.confirm):enabled:hover {
+    background: var(--hover);
   }
   @media (max-height: 390px) {
     .studio .draft-picker .doc-menu-head { display: none; }

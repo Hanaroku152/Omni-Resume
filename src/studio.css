@@ -3044,10 +3044,10 @@ a {
   width: 284px;
   max-width: calc(100vw - 16px);
   padding: 16px;
-  background: #fbfaf6;
-  border-radius: 20px;
-  box-shadow: 0 14px 42px #30251d30;
-  color: #1d304c;
+  background: var(--panel);
+  border-radius: var(--sheet);
+  box-shadow: var(--popover-shadow);
+  color: var(--text);
   transition: opacity 0.18s ease;
 }
 .color-popover.is-picking {
@@ -3129,7 +3129,7 @@ a {
   min-width: 0;
   font-size: 14px;
   padding: 8px 10px;
-  background: #f0ede8;
+  background: var(--field-fill);
   border: 0;
   border-radius: 8px;
 }
@@ -3151,7 +3151,7 @@ a {
   transform: scale(1.1);
 }
 .color-popover .theme-swatches button[aria-pressed="true"] {
-  outline: 1px solid #586b84;
+  outline: 1px solid var(--muted-ink);
   outline-offset: 3px;
 }
 .color-popover footer {
@@ -3161,16 +3161,16 @@ a {
   margin-top: 14px;
 }
 .color-popover footer button {
-  color: #28466c;
+  color: var(--text);
   font-size: 12px;
 }
 .color-popover small {
   display: block;
   margin-top: 6px;
-  color: #934735;
+  color: light-dark(#a03931, #ffaca0);
 }
 .color-popover :focus-visible {
-  outline: 2px solid #34587f;
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 .color-picking .paper-workspace,
@@ -3182,14 +3182,14 @@ a {
   max-height: calc(100dvh - 32px);
   padding: 24px;
   border: 0;
-  border-radius: 16px;
-  background: #fbfaf6;
-  color: #1d304c;
-  box-shadow: 0 20px 70px #28201838;
+  border-radius: var(--sheet);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--popover-shadow);
   overflow-y: auto;
 }
 .image-upload-dialog::backdrop {
-  background: #101e335c;
+  background: var(--scrim);
 }
 .image-upload-dialog header {
   display: flex;
@@ -3199,7 +3199,7 @@ a {
 }
 .image-upload-dialog h2 {
   margin: 0;
-  font-size: 21px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -3208,9 +3208,9 @@ a {
   height: 29px;
   padding: 5px;
   border: 0;
-  background: #ebeff2;
+  background: var(--field-fill);
   border-radius: 50%;
-  color: #586b84;
+  color: var(--muted-ink);
 }
 .image-upload-dialog .crest-drop {
   display: flex;
@@ -3221,15 +3221,15 @@ a {
   width: 100%;
   min-height: 224px;
   padding: 22px;
-  border: 1px dashed #9baec2;
-  border-radius: 18px;
-  background: #edf0f3;
-  color: #425d7e;
+  border: 1px dashed var(--selection-edge);
+  border-radius: var(--sheet);
+  background: var(--field-fill);
+  color: var(--text);
 }
 .image-upload-dialog .crest-drop:hover,
 .image-upload-dialog .crest-drop.dragging {
-  background: #fff5d9;
-  border-color: #bf881a;
+  background: var(--selected);
+  border-color: var(--ring);
 }
 .crest-drop img {
   width: 82px;
@@ -3248,11 +3248,11 @@ a {
   overflow-wrap: anywhere;
 }
 .crest-drop span {
-  color: #586b84;
+  color: var(--muted-ink);
   font-size: 11px;
 }
 .image-upload-dialog .crest-error {
-  color: #a03931;
+  color: light-dark(#a03931, #ffaca0);
   font-size: 12px;
 }
 .image-upload-dialog footer {
@@ -3268,9 +3268,16 @@ a {
   flex: 1;
   gap: 8px;
 }
+.image-upload-dialog footer button:not(.primary) {
+  background: transparent;
+  border-color: transparent;
+}
+.image-upload-dialog footer button:not(.primary):hover {
+  background: var(--hover);
+}
 .image-upload-dialog footer button {
   padding: 8px 14px;
-  border-radius: 12px;
+  border-radius: var(--button);
   font-size: 13px;
 }
 .crest-library-link {
@@ -3278,12 +3285,12 @@ a {
   align-items: center;
   gap: 3px;
   font-size: 12px;
-  color: #28466c;
+  color: var(--text);
   text-decoration: none;
 }
 .image-upload-dialog button:focus-visible,
 .image-upload-dialog a:focus-visible {
-  outline: 2px solid #bf881a;
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 .free-loading-state {
@@ -3299,7 +3306,7 @@ a {
   inset: 0;
   z-index: 15;
   min-height: 0;
-  background: #fbfaf6ee;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
 }
 .free-loading-state > div {
   display: flex;

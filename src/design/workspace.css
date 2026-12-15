@@ -5,7 +5,7 @@
   .studio .app-header .brand > span {
     font: var(--omni-wordmark);
     letter-spacing: var(--omni-tracking);
-    color: var(--text);
+    color: light-dark(var(--omni-ink), var(--text));
   }
   .studio .app-header .brand {
     gap: 8px;
@@ -27,27 +27,27 @@
     .studio .app-header .brand > span {font-size:15px}
     .studio .app-header .brand-mark {padding:3px;border-radius:6px}
   }
-  .studio .app-header .header-actions button.review-trigger:enabled {
+  .studio :is(.app-header .header-actions,.preview-toolbar .review-cluster) button.review-trigger:enabled {
     --control-bg: transparent;
     --control-border: transparent;
     background: var(--control-bg);
     border-color: var(--control-border);
     color: var(--text);
-    font-weight: 600;
+    font-weight: 500;
   }
-  .studio .app-header .header-actions button.review-trigger:enabled:hover {
-    background: var(--selected);
-    color: var(--gold-ink);
+  .studio :is(.app-header .header-actions,.preview-toolbar .review-cluster) button.review-trigger:enabled:hover {
+    background: var(--hover);
+    color: var(--text);
   }
-  .studio .app-header .header-actions button.review-trigger[aria-busy="true"] {
-    background: var(--selected);
+  .studio :is(.app-header .header-actions,.preview-toolbar .review-cluster) button.review-trigger[aria-busy="true"] {
+    background: var(--attention);
     color: var(--gold-ink);
     font-variant-numeric: tabular-nums;
   }
-  .studio .app-header .header-actions button.review-trigger[aria-busy="true"]:hover {
-    background: color-mix(in srgb, var(--gold) 16%, var(--selected));
+  .studio :is(.app-header .header-actions,.preview-toolbar .review-cluster) button.review-trigger[aria-busy="true"]:hover {
+    background: color-mix(in srgb, var(--gold) 16%, var(--attention));
   }
-  .studio .app-header .header-actions button.review-trigger[aria-busy="true"] svg {
+  .studio :is(.app-header .header-actions,.preview-toolbar .review-cluster) button.review-trigger[aria-busy="true"] svg {
     color: light-dark(#b67505, var(--butter));
     transform-origin: 50% 90%;
   }
@@ -56,16 +56,6 @@
   }
   .studio :is(.editor-heading .mode-tabs, .library-panel .library-tabs) button[aria-selected="true"] {
     background-image: none;
-  }
-  .studio .library-heading-row h2::before {
-    content: "";
-    display: inline-block;
-    width: 4px;
-    height: 0.95em;
-    margin-right: 8px;
-    vertical-align: -0.08em;
-    border-radius: 2px;
-    background: var(--gold);
   }
   .studio .app-header .header-actions button.primary {
     background: var(--brand-action);
@@ -133,9 +123,10 @@
   .studio .app-header .doc-toggle[aria-expanded="true"] > svg {
     transform: rotate(180deg);
   }
+  .studio .app-header .save-state.error { color: light-dark(#a4402f, #ffaca0); }
   .studio .editor-panel .editor-footer {
     color: var(--muted-ink);
-    background: var(--panel);
+    background: var(--sidebar);
     border-color: var(--fine);
     padding-inline: 30px;
   }
@@ -172,7 +163,7 @@
   .studio .mobile-nav button.active {
     color: var(--accent-text);
     background: var(--selected);
-    font-weight: 600;
+    font-weight: 500;
   }
   @media (prefers-reduced-motion: no-preference) {
     .studio .doc-toggle > svg {
@@ -249,5 +240,14 @@
       display: block;
       width: clamp(86px, calc(100vw - 525px), 160px);
     }
+  }
+}
+
+@media screen {
+  @container (550px < width < 900px) {
+    .studio .preview-toolbar .quick-actions {margin-inline-start:-2px}
+  }
+  @container (min-width:900px) {
+    .studio .preview-toolbar .quick-actions {padding-inline-start:6px}
   }
 }

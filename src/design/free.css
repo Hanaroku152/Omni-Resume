@@ -3,9 +3,9 @@
     margin: 0 14px 2px;
     padding: 3px;
     gap: 3px;
-    border-radius: 11px;
-    border: 1px solid var(--fine);
-    background: var(--group);
+    border-radius: var(--button);
+    border: 0;
+    background: transparent;
   }
   .studio .free-studio .free-library-tabs button {
     padding: 7px 4px;
@@ -24,14 +24,15 @@
     .free-studio
     :is(.free-library-tabs, .free-mobile-nav)
     button[aria-pressed="true"] {
-    background: var(--surface);
-    color: var(--accent-text);
-    box-shadow: var(--shadow);
-    font-weight: 600;
+    --control-bg: var(--selected);
+    background: var(--selected);
+    color: var(--text);
+    box-shadow: none;
+    font-weight: 500;
   }
   .studio .free-side-scroll .free-inserts button {
-    min-height: 44px;
-    border-radius: 11px;
+    min-height: 40px;
+    border-radius: var(--button);
     font-size: 13px;
     padding: 9px 12px;
     gap: 10px;
@@ -65,11 +66,9 @@
     color: var(--accent-text);
   }
   .studio .free-export-list button > svg {
-    width: 28px;
-    height: 28px;
-    background: var(--subtle);
-    padding: 6px;
-    border-radius: 8px;
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.7;
   }
   .studio .free-export-list button {
     padding: 8px 6px;
@@ -119,8 +118,7 @@
   .studio .free-object-list .layer-symbol {
     display: grid;
     place-items: center;
-    background: var(--surface);
-    box-shadow: var(--shadow);
+    background: transparent;
     border-radius: 7px;
     width: 25px;
     height: 25px;

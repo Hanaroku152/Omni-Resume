@@ -1,3 +1,4 @@
+import { readLibrary } from "./library";
 import { seedExtended } from "./extended";
 import { test, expect } from "@playwright/test";
 
@@ -30,10 +31,8 @@ const geometry = async (page: import("@playwright/test").Page) =>
   );
 const saved = async (page: import("@playwright/test").Page) => {
   await expect(page.getByRole("status").first()).toContainText("已保存");
-  return page.evaluate(() => {
-    const lib = JSON.parse(localStorage.getItem("diyjobresume.docs.v1")!);
-    return lib.items.find((item: any) => item.id === lib.activeId).doc;
-  });
+  const lib = await readLibrary(page);
+  return lib.items.find((item: any) => item.id === lib.activeId).doc;
 };
 
 test("the legacy example keeps its extended paper and six elements through all six templates and modes", async ({

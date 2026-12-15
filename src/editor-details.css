@@ -45,12 +45,13 @@
   .studio .app-header .header-actions .icon-button {
     width: 34px;
     padding: 0;
-    color: var(--muted-ink);
+    color: var(--icon-ink);
     border: 0;
   }
   .studio .app-header .header-actions .icon-button svg {
-    width: 18px;
-    height: 18px;
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.7;
   }
   .studio .app-header .header-actions .icon-button:hover,
   .studio .app-header .doc-toggle:hover,
@@ -84,7 +85,7 @@
   .studio .library-panel .library-tabs {
     padding: 3px;
     border-radius: var(--button);
-    box-shadow: inset 0 0 0 0.5px var(--fine);
+    box-shadow: none;
     gap: 2px;
   }
   .studio .editor-heading .mode-tabs button,
@@ -372,11 +373,19 @@
   }
 }
 @media screen {
-  .studio .app-header,
+  .studio .app-header {
+    background: var(--panel);
+    border-color: var(--fine);
+  }
   .studio .editor-panel,
   .studio .library-panel:not(.agent-side) {
-    background: var(--panel);
-    border-color: transparent;
+    background: var(--sidebar);
+    border-color: var(--fine);
+  }
+  .studio .editor-panel .editor-heading,
+  .studio .library-panel .library-heading,
+  .studio .free-studio :is(.free-left, .free-right, .free-properties-heading, .editor-heading) {
+    background: var(--sidebar);
   }
   .studio .app-header .save-state svg {
     vertical-align: -2px;
@@ -392,9 +401,9 @@
   }
   .studio .editor-heading .mode-tabs,
   .studio .library-panel .library-tabs {
-    background: var(--group);
+    background: transparent;
     border: 0;
-    gap: 1px;
+    gap: 2px;
   }
   .studio
     :is(.editor-heading .mode-tabs, .library-panel .library-tabs)
@@ -407,8 +416,11 @@
   .studio
     :is(.editor-heading .mode-tabs, .library-panel .library-tabs)
     button[aria-selected="true"] {
-    color: var(--accent-text);
-    font-weight: 600;
+    --control-bg: var(--selected);
+    color: var(--text);
+    background: var(--control-bg);
+    box-shadow: none;
+    font-weight: 500;
   }
   .studio .editor-panel {
     container-type: inline-size;
@@ -493,7 +505,8 @@
     height: 15px;
   }
   .studio .preview-toolbar .source-toolbar {
-    background: var(--field-fill);
+    background: transparent;
+    color: var(--icon-ink);
     border-radius: var(--button);
     gap: 5px;
   }
@@ -527,7 +540,7 @@
     overflow: hidden;
   }
   .studio .source-toolbar :is(.step-field, .select-shell select):is(:hover, :focus-within) {
-    background: var(--surface);
+    background: var(--hover);
   }
   .studio .source-toolbar .step-field .number-label {
     gap: 0;
@@ -718,9 +731,8 @@
   .studio .notice button {
     color: inherit;
   }
-  .studio.is-dark
-    :is(.app-header, .editor-panel, .library-panel:not(.agent-side)) {
-    background: var(--panel);
+  .studio.is-dark :is(.editor-panel, .library-panel:not(.agent-side)) {
+    background: var(--sidebar);
   }
   .studio.is-dark .preview-toolbar {
     background: var(--bar);

@@ -1,23 +1,20 @@
 // Select one education record so that grades and school stay with the degree.
 const levels = [
-  { label: "博士", pattern: /博士(?!后)|\bPh\.?D\b/i, points: 20 },
+  { label: "博士", pattern: /博士(?!后)|\bPh\.?D\b/i },
   {
     label: "硕士",
     pattern:
       /硕士|专硕|学硕|硕研|研[一二三]|\b(?:Master(?:'s)?|M\.?Sc|MEng|MBA)\b/i,
-    points: 12,
   },
   {
     label: "研究生（层次未注明）",
     pattern: /研究生(?!会|考试|招生)/,
-    points: 6,
   },
   {
     label: "本科",
     pattern: /本科|学士|\b(?:Bachelor(?:'s)?|B\.?Sc|BEng)\b/i,
-    points: 0,
   },
-  { label: "专科", pattern: /专科|大专|高职/, points: -12 },
+  { label: "专科", pattern: /专科|大专|高职/ },
 ];
 export function educationRecord(text: string) {
   const records: { text: string; index: number }[] = [];
@@ -60,9 +57,6 @@ export function educationRecord(text: string) {
   return {
     source,
     degree: level ? level.label + (studying ? "在读" : "") : "",
-    points: level
-      ? Math.round(level.points * (studying && level.points > 0 ? 0.65 : 1))
-      : -15,
   };
 }
 
@@ -72,40 +66,65 @@ export function educationTake(
   band: string,
   role: string,
 ) {
-  const header = source.split(
-    /课程|主修课|辅修|获奖|竞赛|成绩|排名|绩点|GPA/i,
-  )[0];
-  const majorLabel = header.match(
-    /计算机(?:科学与技术|科学|技术)?|软件工程|人工智能|信息安全|数据科学(?:与大数据技术)?|电子信息(?:工程)?|网络工程|通信工程|自动化|数学与应用数学|统计学|汉语言文学|历史学|(?<![方算])法学|会计学|金融学|工商管理|市场营销|土木工程|机械工程|临床医学|英语专业/,
-  )?.[0];
+  // Do not lose a major placed after the GPA, or read a course as the major.
+  const header = source
+    .replace(
+      /(?:GPA|绩点|(?:专业|年级)排名)\s*[:：]?\s*(?:前\s*)?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?[%％]?/gi,
+      " ",
+    )
+    .split(/课程|主修课|辅修|获奖|竞赛|成绩|排名|绩点|GPA/i)[0];
+  const majorLabel = header
+    .replace(/[^ |｜，,]*?(?:大学|学院)(?!生)/g, " ")
+    .match(
+      /计算机(?:科学与技术|科学|技术)?|软件工程|人工智能|智能科学与技术|计算机应用技术|网络空间安全|信息安全|数据科学(?:与大数据技术)?|电子信息(?:工程)?|网络工程|通信工程|自动化|数学与应用数学|应用数学|统计学|微电子(?:科学与工程)?|集成电路(?:设计与集成系统)?|数字媒体技术|物联网工程|信息与计算科学|机器人工程|物理学|测控技术与仪器|环境工程|汉语言文学|历史学|(?<![方算])法学|会计学|金融学|工商管理|市场营销|土木工程|机械工程|临床医学|英语专业|Computer Science|Software Engineering|Data Science|Artificial Intelligence|Statistics|Mathematics/i,
+    )?.[0];
+  const major = majorLabel || "";
+  const core = /计算机|软件工程|Computer Science|Software Engineering/i;
+  const related =
+    /网络空间安全|智能科学与技术|网络工程|信息安全|电子信息|通信工程|自动化|人工智能|数据科学|数学|统计|微电子|集成电路|数字媒体技术|物联网|信息与计算|机器人|物理|测控|Data Science|Artificial Intelligence|Statistics|Mathematics/i;
+  const specialties: Record<string, RegExp> = {
+    "Agent 开发":
+      /智能科学与技术|人工智能|数据科学|Artificial Intelligence|Data Science/i,
+    后端开发: /网络空间安全|网络工程|信息安全|物联网/,
+    前端开发: /数字媒体技术/,
+    "AI Infra": /微电子|集成电路|电子信息|通信工程|网络工程|自动化/,
+    推荐算法:
+      /数学|统计|智能科学与技术|人工智能|数据科学|信息与计算|Statistics|Mathematics|Artificial Intelligence|Data Science/i,
+    测试开发: /网络空间安全|测控|自动化|信息安全|网络工程/,
+    大模型算法:
+      /数学|统计|智能科学与技术|人工智能|数据科学|信息与计算|Statistics|Mathematics|Artificial Intelligence|Data Science/i,
+    嵌入式开发: /电子信息|通信工程|自动化|微电子|物联网/,
+  };
+  const direct = core.test(major) || specialties[role]?.test(major);
+  const rated = !!role && role !== "科研岗位";
   const school =
-    band === "985"
-      ? /清华大学|北京大学/.test(header)
-        ? "院校背景顶尖"
-        : "院校背景很强"
-      : band === "211" || band === "双一流"
-        ? "院校背景有优势"
-        : "";
+    band === "C9" || band === "QS 前 50"
+      ? "院校背景顶尖"
+      : band === "985"
+        ? /清华大学|北京大学/.test(header)
+          ? "院校背景顶尖"
+          : "院校背景很强"
+        : band === "重点院校" ||
+            band === "QS 前 200" ||
+            band === "211" ||
+            band === "双一流"
+          ? "院校背景有优势"
+          : "";
   const opening = school || (/硕士|博士/.test(degree) ? "学历背景有优势" : "");
   let fit = "";
   if (!majorLabel) fit = "专业信息有限，暂时难判断是否对口";
   else if (!role || role === "科研岗位") fit = "专业是否对口还要看具体岗位要求";
   else {
-    const computing = /计算机|软件工程|网络工程|信息安全/.test(majorLabel);
-    const hardware = /电子信息|通信工程|自动化/.test(majorLabel);
-    const data = /人工智能|数据科学|数学|统计/.test(majorLabel);
-    const direct =
-      computing ||
-      (hardware && role === "嵌入式开发") ||
-      (data && /算法|数据|搜索|自然语言|视觉|大模型|Agent/.test(role));
     fit = direct
       ? "所学专业与" + role + "很对口"
-      : hardware || data
+      : related.test(major)
         ? "所学专业与" + role + "有一定关联"
         : "所学专业与" + role + "的直接关联较弱";
   }
   return {
     majorLabel,
+    rated,
+    points: !major ? 17 : direct ? 35 : related.test(major) ? 27 : 17,
     summary: opening
       ? opening + (fit.endsWith("较弱") ? "，但" : "，") + fit
       : fit,

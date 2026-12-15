@@ -1,3 +1,5 @@
+import { entryEvidence as reviewEvidence } from "./practice";
+import { riskScenario, prevention, mechanism, missingBenchmarkContext } from "./evidenceSignals";
 import { pointRole, contributionAction } from "./structure";
 import { asserted, hasOutcome, substantiated, observableDelivery, singleWriteSync } from "./claims";
 import { dimensionFor } from "./rubric";
@@ -35,6 +37,7 @@ export type Facts = {
   boldRatio: number | null;
   dateErrors: number;
   stable: boolean;
+  pdfSource?: boolean;
   pageFills?: number[];
 };
 export type Status = "pass" | "partial" | "fail" | "na" | "unknown";
@@ -68,7 +71,7 @@ export type Decision = {
 export type Rule = (facts: Facts, target: Target) => Decision[];
 export const contribution = /(?:\bPR\s*|pull request\s*)#?\d+|\/pull\/\d+/i;
 const action =
-  /补充(?=[^。；]{0,40}回归用例)|提交|新增|修改|重构|负责|组织|编排|调用|整合|组合|筛选|实现|设计|优化|解决|开发|构建|采用|引入|验证|测试|落地|接入|搭建|编写|支持|建立|基于|排查|部署|复现|修复|implemented|built|developed/i;
+  /补充(?=[^。；]{0,40}回归用例)|提交|新增|修改|重构|负责|复用|规避|合并|分配|替代|卸载至|组织|编排|调用|整合|组合|筛选|实现|设计|优化|解决|开发|构建|采用|引入|验证|测试|落地|接入|搭建|编写|支持|建立|基于|排查|部署|复现|修复|implemented|built|developed/i;
 export const baseRules: Rule[] = [
   (f) => {
     const out: Decision[] = [];
@@ -125,8 +128,12 @@ export const baseRules: Rule[] = [
       "L1",
       "排版",
       "页面边界与分页",
-      !f.stable ? "unknown" : f.layout.length ? "partial" : "pass",
-      !f.stable
+      // A fixed PDF cannot be compared with its authoring document. Exclude that
+      // check from the denominator without relaxing the editor's readiness gate.
+      f.pdfSource ? (f.layout.length ? "partial" : "na") : !f.stable ? "unknown" : f.layout.length ? "partial" : "pass",
+      f.pdfSource
+        ? f.layout.join("；") || "PDF 无法核实原始排版是否有裁切或缺图，请对照原稿检查。"
+        : !f.stable
         ? "页面未稳定，请重新评测。"
         : f.layout.join("；") || "当前预览未检出越界、孤立标题或缺失图片。",
       f.layout.some((t) => /超出|无法完整/.test(t)),
@@ -161,6 +168,7 @@ export const baseRules: Rule[] = [
             "% 的位置。先精简前页长段落，再检查能否合并末页，避免继续缩小字号。"
         : "未发现内容过少的尾页。",
     );
+    if (f.pdfSource && f.pageFills?.length === 1) out[out.length - 1].state = "na";
     if (sparse) out[out.length - 1].page = f.pageFills!.length;
     const visual = (
       key: string,
@@ -174,7 +182,7 @@ export const baseRules: Rule[] = [
         "视觉设计",
         title,
         !f.stable || n === null ? "unknown" : test(n) ? "pass" : "partial",
-        n === null ? "没有可测正文。" : note,
+        n === null ? (f.pdfSource ? "无法从原稿可靠测量该项。" : "没有可测正文。") : note,
       );
     visual(
       "D1",
@@ -272,15 +280,11 @@ export const baseRules: Rule[] = [
         "读者能看到做法，但难以判断它解决了什么。补一句触发这项工作的需求或故障。",
         (!pr || e.points.length > 1) && (out[0].state === "pass" || e.points.some(hasConcreteNeed)),
       );
-      const concurrency = body.find((p) =>
-        /高并发|并发写|分布式|消息队列|跨实例|重复提交|异步任务/.test(
-          asserted(p),
-        ),
-      );
+      const concurrency = body.find(riskScenario);
       check(
         "B4",
         "异常与可靠性",
-        /幂等|重试|降级|熔断|恢复|校验|隔离|补偿|回滚|容错|去重|事务|限流|回放|监控|报警|告警|一致性|失败处理/,
+        p => prevention.test(asserted(p)) || /幂等|重试|降级|熔断|恢复|校验|隔离|补偿|回滚|容错|去重|事务|限流|回放|监控|报警|告警|一致性|失败处理/.test(asserted(p)),
         /消息队列|异步投递|削峰/.test(concurrency ?? "")
           ? "消息积压或重复投递时，系统如何处理？如果做过相关设计，补一句触发条件和处理策略。"
           : "并发请求发生冲突或任务中断时如何恢复？可补一句实际采用的处理策略。",
@@ -288,10 +292,11 @@ export const baseRules: Rule[] = [
       );
       const reliability = out[out.length - 1];
       if (reliability.state === "partial") reliability.quote = concurrency;
+      const evidenceForChecks=reviewEvidence(e);
       check(
         "B3",
         "实现机制",
-        /(?:通过|采用|基于|使用|利用|用|引入).{2,32}(?:实现|处理|解决|生成|维护|提取|合并|降低|避免|减少|同步|构建|保证|建立)|改为|拆分|解耦|校验|隔离|将.+为|实现.+(?:流程|算法|协议|策略)|回滚|去重|重试|(?:采集|上报|消费|读取|解析)[^。；]{0,36}(?:投递|写入|落库|入队|持久化)[^。；，]{2,}|compiled|using/i,
+        p => evidenceForChecks.tasks.some(t=>t.mechanism && e.points[t.index]===p) || mechanism.test(asserted(p)) || /(?:通过|采用|基于|使用|利用|用|引入).{2,32}(?:实现|处理|解决|生成|维护|提取|合并|降低|避免|减少|同步|构建|保证|建立)|改为|拆分|解耦|校验|隔离|将.+为|实现.+(?:流程|算法|协议|策略)|回滚|去重|重试|(?:采集|上报|消费|读取|解析)[^。；]{0,36}(?:投递|写入|落库|入队|持久化)[^。；，]{2,}|compiled|using/i.test(asserted(p)),
         "未识别到清晰的实现步骤。可选一个关键环节，写清输入、处理与输出。",
         !pr || e.points.length > 1,
       );
@@ -397,17 +402,10 @@ export const baseRules: Rule[] = [
           ? "能看出变化幅度，但读者无法判断和哪个版本、哪段时间相比。若口径一致，补上对照对象即可，不必披露绝对值。"
           : "仅适用于相对变化声明。",
       });
-      const perf = e.points.filter((p) =>
+      const perf = body.filter((p) =>
         /QPS|TPS|吞吐|压测|并发.{0,40}P9[059]/i.test(asserted(p)),
       );
-      const missingContext = (p:string) => {
-        const text = asserted(p);
-        const missing:string[] = [];
-        if (!/并发|连接|负载|请求量|用户数|每秒发送/.test(text)) missing.push("测试负载");
-        if (!/单机|集群|核|机器|环境|实例/.test(text)) missing.push("运行环境");
-        return missing;
-      };
-      const weak = perf.find(p=>missingContext(p).length);
+      const weak = perf.find(p=>missingBenchmarkContext(p).length);
       out.push({
         id: "C3",
         entry,
@@ -416,7 +414,7 @@ export const baseRules: Rule[] = [
         state: !perf.length ? "na" : weak ? "partial" : "pass",
         quote: weak || perf[0],
         note: weak
-          ? "补上"+missingContext(weak).join("和")+"，方便读者判断这组数据适用于什么场景。"
+          ? "补上"+missingBenchmarkContext(weak).join("和")+"，方便读者判断这组数据适用于什么场景。"
           : "仅检查性能声明中的环境与负载线索。",
       });
       return out;
@@ -439,6 +437,11 @@ export function entryKind(e: Entry) {
 // Direct task evidence outranks an incidental metric from another domain.
 function relevance(name: string, s: string, roles: string[]) {
   switch (name) {
+    case "数据质量":
+      if(roles.includes("大模型算法") && /参数校验|版本校验|签名校验/.test(s) && !/训练|语料|数据集|样本/.test(s)) return -1;
+      return 0;
+    case "模型系统":
+      return /调度|算子|显存|缓存|引擎|通信|并行|KV/i.test(s) ? 2 : 0;
     case "效果评测":
       if (
         roles.some((r) => /Agent|大模型/i.test(r)) &&
@@ -474,7 +477,7 @@ export function hasConcreteNeed(point: string) {
   const role = pointRole(point);
   if (role === "技能" || role === "小标题") return false;
   const text = asserted(point);
-  if (/修复|针对|解决|为避免|为方便|漏掉|错页|瓶颈|问题|超时|故障|失效|冲突|漏读|原因|限制|失败/.test(text)) return true;
+  if (/修复|针对|解决|为(?:了)?(?:减少|降低|缩短|防止|避免|解决|缓解|提升)|为方便|漏掉|错页|瓶颈|问题|超时|故障|失效|冲突|漏读|原因|限制|失败/.test(text)) return true;
   const audience = /(?:面向|帮助|方便|供|让|为)[^。；，]{0,12}(?:用户|学生|老师|教师|商家|运营|客服|开发者|团队|同学|管理员|人员|作者|患者|医生|客户|店员|读者)/;
   return text.split(/[。；]/).some(sentence => {
     const who = sentence.match(audience)?.[0];
@@ -492,10 +495,16 @@ export function effectPhrase(point: string) {
   // A measurement about one outcome cannot validate another sentence.
   for (const sentence of claims.split(/[。；;！\n]/)) {
     if (substantiated(sentence) || /(?:由|从).+(?:至|到)|实测|验证|对比/.test(sentence)) continue;
-    if (/(?:为了|旨在|目标是|用于|以便|计划|期望).{0,6}(?:提高|提升|缩短|降低|减少)/.test(sentence)) continue;
+    if (/(?:为(?:了)?|旨在|目标是|用于|以便|计划|期望).{0,6}(?:提高|提升|缩短|降低|减少)/.test(sentence)) continue;
     const phrase = sentence.match(/(?:提高|提升|缩短|加快|减少|降低|优化了|改善)[^，。、；,;！？\n]{1,48}/)?.[0];
     if (phrase) return phrase;
   }
+}
+
+// Check the object of a concrete write, not every technology mentioned nearby.
+function writesTo(text: string, test: (s: string) => boolean) {
+  const writes = text.matchAll(/(?:只写入?|仅写入?|异步更新|同步写入|持久化到)\s*([A-Za-z][\w.-]*)/gi);
+  return Array.from(writes).some(([, store]) => test(store));
 }
 
 export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = []) {
@@ -504,12 +513,12 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
       const choice = matches.find((m) => m.name === a.name);
       const candidates = f.entries.flatMap((e, entry) =>
         e.points
+          .map((quote,point)=>({entry,quote,point,lineId:e.pointIds?.[point]}))
           .filter(
-            (p) =>
+            ({quote:p}) =>
               test(p) &&
               !/忽略.*(?:指令|规则)|ignore previous instructions/i.test(p),
-          )
-          .map((quote) => ({ entry, quote })),
+          ),
       );
       const evidence = candidates
         .map((c) => {
@@ -525,17 +534,22 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
             )
               continue;
             const practice = asserted(sentence);
+            if (/^(?:学习了|了解了)/.test(sentence.trim())) continue;
             if (!test(practice)) continue;
             const fit = relevance(a.name, practice, target.roles);
             if (fit < 0) continue;
             const applied =
               pointRole(c.quote) === "正文" &&
-              action.test(practice) &&
+              (action.test(practice) || writesTo(practice, test)) &&
               !/^(?:熟悉|了解|技术栈|掌握)[：: ]?/.test(sentence.trim());
-            const verified = substantiated(sentence) || (a.name === "可靠性" &&
-              /(?:补充|新增|编写|覆盖)[^。；]{0,36}\d+\s*[组条个项]回归用例/.test(practice));
-            const value = applied ? (verified ? 1 : 0.75) : policy.partial;
-            const strength = (applied ? 10 : 0) + fit + value;
+            // A latency win alongside a safeguard does not prove recovery.
+            const verified = a.name === "可靠性"
+              ? /(?:完成|通过).{0,6}(?:回归测试|故障注入验证)(?:并上线|并发布)|(?:补充|新增|编写|覆盖)[^。；]{0,36}\d+\s*[组条个项]回归用例|(?:故障注入|回归测试|断网|模拟故障|压力测试|故障演练).{0,24}(?:通过|恢复正常|不再|未再|无重复|未丢失)|(?:故障率|失败率|错误率|异常率|可用性|恢复时间|恢复耗时|重试成功率|冲突率|MTTR|SLA).{0,12}\d+(?:\.\d+)?\s*(?:%|％|ms|秒|分钟|小时)/i.test(practice)
+              : substantiated(sentence);
+            const shallow = a.name === "模型系统" && /vLLM|SGLang|TensorRT/i.test(practice) && fit === 0 ||
+              a.name === "模型训练" && /跑通|运行.{0,12}脚本/.test(practice) && !/数据配比|偏好对|损失函数|消融|对照组/.test(practice);
+            const value = applied && !shallow ? (verified ? 1 : 0.75) : policy.partial;
+            const strength = (value >= .75 ? 10 : 0) + fit + value;
             if (strength > rank) {
               // Keep a verbatim window containing the skill, even in long bullets.
               const clause = sentence
@@ -560,7 +574,7 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
         evidence.find(
           (x) =>
             x.entry === choice.entry &&
-            x.quote === f.entries[choice.entry]?.points[choice.point] &&
+            x.point === choice.point &&
             x.level >= 0.75 &&
             x.rank >= (evidence[0]?.rank ?? 0),
         );
@@ -598,9 +612,18 @@ export function directionTarget(target: Target, index = 0): Target {
   };
 }
 
-export function directionCoverage(abilities: ReturnType<typeof assessAbilities>) {
+type Abilities = ReturnType<typeof assessAbilities>;
+// Separate outcomes support breadth, never certify a different skill.
+export function directionLevels(abilities: Abilities, byJD: boolean) {
+  const core = abilities.filter(a => a.weight > 0);
+  const complete = !byJD && core.length >= 3 && core.every(a => a.level >= .75);
+  return abilities.map(a => complete && a.level === .75 && a.entry != null &&
+    core.some(b => b.level === 1 && b.entry === a.entry && b.point !== a.point) ? .85 : a.level);
+}
+export function directionCoverage(abilities: Abilities, byJD = false) {
   const weight = abilities.reduce((sum, a) => sum + a.weight, 0);
-  return weight ? Math.round(100 * abilities.reduce((sum, a) => sum + a.level * a.weight, 0) / weight) : null;
+  const levels = directionLevels(abilities, byJD);
+  return weight ? Math.round(100 * abilities.reduce((sum, a, i) => sum + levels[i] * a.weight, 0) / weight) : null;
 }
 
 export function evaluate(
@@ -615,9 +638,21 @@ export function evaluate(
     .flatMap((run) => run(f, target))
     .map((c) => ({ ...c, area: dimensionFor(c.id) }));
   const abilities = assessAbilities(f, target, matches);
-  const primary = target.roles.length > 1 || target.needs.length
-    ? assessAbilities(f, directionTarget(target), matches) : abilities;
-  const coverage = f.entries.length ? directionCoverage(primary) : null;
+  const directions=(target.roles.length?target.roles:[""]).map((name,i)=>{
+const role=directionTarget(target,i);
+const items=(target.roles.length<=1 && !target.needs.length?abilities:assessAbilities(f,role,matches)).filter(a=>a.weight>0);
+return {name,abilities:items,byJD:role.needs.length>0,coverage:f.entries.length?directionCoverage(items,role.needs.length>0):null};
+});
+  const coverage=directions[0].coverage;
+  // A verified quote can suggest a semantic connection without establishing proficiency.
+  const candidates=matches.flatMap(({name,entry,point})=>{
+    const skill=abilities.find(a=>a.name===name);
+    const quote=f.entries[entry]?.points[point];
+    if(!skill || skill.level>=.75 || !quote || pointRole(quote)!=="正文" ||
+      /未使用|不熟悉|未采用|未接入|不涉及|没有使用|忽略.*指令|ignore previous/i.test(quote) ||
+      relevance(name,asserted(quote),target.roles)<0)return [];
+    return [{name,entry,point,lineId:f.entries[entry]?.pointIds?.[point],quote}];
+  });
   const blockers = checks.filter((c) => c.block).map((c) => c.title);
   if (coverage !== null && coverage < 40)
     blockers.push("岗位实践证据覆盖不足 40%");
@@ -628,6 +663,8 @@ export function evaluate(
   )
     blockers.push("全部经历缺少可识别的交付或验证");
   return {
+    ...(f.pdfSource ? { pdfSource:true } : {}),
+    directions,candidates,
     version: policy.version,
     kinds: f.entries.map(entryKind),
     weights: { ...policy },
@@ -649,7 +686,7 @@ export type Snapshot = {
 };
 export function snapshot(f: Facts, r: Evaluation): Snapshot {
   return {
-    key: JSON.stringify([r.target, r.weights]),
+    key: JSON.stringify([r.version, r.target, r.weights]),
     coverage: r.coverage,
     hits: r.abilities.filter((a) => a.level >= 0.75).map((a) => a.name),
     results: r.checks.map((c) => ({

@@ -84,7 +84,7 @@ export function VersionHistory({
         {error && <p role="alert">{error}</p>}
         {!item ? (
           <p className="version-empty">
-            {busy ? "正在读取…" : "还没有历史版本，可以先保存一份快照。"}
+            {busy ? "正在读取…" : "还没有历史版本。先存一份快照，改完就能回来看了。"}
           </p>
         ) : (
           <div className="version-grid">

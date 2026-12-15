@@ -1,0 +1,67 @@
+.sh-space {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  color: light-dark(#284664,#b6cee9);
+}
+.studio .sh-trigger {
+  display:flex; gap:9px; align-items:center; padding:0 6px;
+  height:36px; border:0; background:none; color:inherit; font-size:14px;
+}
+.sh-trigger > .lucide { display:none }
+.studio .sh-trigger > .sh-icon {display:block;flex:none}
+.sh-hint {margin:0 0 10px;line-height:1.6;color:var(--muted-ink);white-space:normal}
+.sh-root b { font-weight:600 }
+.sh-up,.sh-flat { font-size:12px; color:var(--muted-ink) }
+.sh-up { color:light-dark(#22745d,#85cfb3) }
+.studio .sh-pop {
+  position:fixed; z-index:115; top:44px; width:min(320px,100vw - 16px);
+  max-height:calc(100dvh - 58px); overflow:auto; overscroll-behavior:contain;
+  display:flex; flex-direction:column; padding:16px 18px 10px;
+  background:var(--panel); border:1px solid var(--fine); border-radius:15px;
+  box-shadow:0 10px 34px #101c3217; color:var(--text); font-size:13px;
+}
+.sh-pop > * { flex:none }
+.review-cluster .review-invite.sh-invite {
+  position:fixed;right:auto;transform:translateX(-50%);z-index:114;
+}
+.review-cluster .sh-invite:before {display:block;right:calc(50% - 5px)}
+.review-cluster:has(.review-menu-toggle[aria-expanded=true]) .sh-invite {display:none}
+.review-cluster:has(.sh-invite) .review-dock .review-invite {display:none}
+.sh-pop :is(header,li,footer,.sh-focus) { display:flex;align-items:center;justify-content:space-between;gap:6px }
+.sh-pop header {margin-bottom:12px}
+.sh-pop :is(header span,time,footer) {color:var(--muted-ink);font-size:12px}
+.sh-pop > svg { width:100%; color:light-dark(#284664,#b6cee9); margin:6px 0 12px; cursor:crosshair }
+.sh-pop ol {flex:0 1 auto;min-height:40px;max-height:200px;overflow:auto;margin:0;padding:0;border-block:1px solid var(--fine)}
+.sh-pop li {height:39px}
+.sh-pop li:hover {background:var(--hover)}
+.studio .sh-pop button.sh-entry {display:flex;width:100%;height:100%;align-items:center;gap:5px;padding:0 2px;cursor:pointer;font-variant-numeric:tabular-nums}
+.studio .sh-pop .sh-entry:disabled {cursor:default;opacity:1;text-decoration:none}
+.sh-entry small {color:var(--muted-ink)}
+.sh-entry svg {margin-inline:8px}
+.studio .sh-pop > svg {cursor:pointer}
+.sh-pop ol + .sh-hint {margin:8px 0 0}
+.sh-pop li b {margin-left:auto}
+.sh-pop li span {width:42px;text-align:right}
+.sh-pop footer {padding-top:7px}
+.studio .sh-pop button {font-size:12px;color:inherit;background:none;border:0;padding:5px}
+.sh-pop footer button:first-of-type {margin-left:auto}
+.sh-pop button:hover {color:var(--text);text-decoration:underline}
+@media (prefers-reduced-motion:no-preference) {
+  .sh-trigger svg:not(.lucide),.sh-trigger b,.sh-pop { animation:sh-in .28s ease-out }
+  .sh-root[data-busy=true] :is(.sh-tip,.lucide) { animation:sh-pulse 1.5s ease-in-out infinite alternate }
+  @keyframes sh-in {from {opacity:0; transform:translateY(2px)}}
+  @keyframes sh-pulse {to {opacity:.35}}
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .sh-reveal {transform-box:fill-box;transform-origin:left;animation:sh-grow .41s ease-out both}
+  .sh-travel {animation:sh-move .41s ease-out both}
+  .sh-root[data-rise=true] .sh-trigger .sh-tip {animation:sh-gold .26s .24s ease-out}
+  @keyframes sh-grow {from {transform:scaleX(0)}}
+  @keyframes sh-move {from {transform:translate(var(--sh-x),var(--sh-y))}}
+  @keyframes sh-gold {50% {stroke:#f3b43155;stroke-width:3}}
+}

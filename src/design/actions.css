@@ -67,7 +67,7 @@
     text-align: left;
   }
   .icon-picker::backdrop {
-    background: #101e335c;
+    background: var(--scrim);
   }
   .icon-picker > div {
     padding: 18px;
@@ -122,10 +122,10 @@
     flex-direction: column;
     gap: 7px;
     font-size: 11px;
-    border: 1px solid var(--fine);
-    background: var(--surface);
-    --control-bg: var(--surface);
-    --control-border: var(--fine);
+    border: 1px solid transparent;
+    background: transparent;
+    --control-bg: transparent;
+    --control-border: transparent;
   }
   .icon-grid button > span {
     font-size: 21px;

@@ -3,11 +3,11 @@
   color-scheme: dark;
 }
 :root[data-theme="dark"] body {
-  background: #101b2b;
+  background: #161617;
 }
 .studio.is-dark {
   color: var(--text);
-  background: #101b2b;
+  background: var(--canvas);
 }
 .studio.is-dark
   :is(
@@ -209,10 +209,6 @@
 .studio.is-dark .free-side-scroll section {
   border-color: var(--fine);
 }
-.studio.is-dark .free-upload-primary {
-  background: var(--selected) !important;
-  border-color: var(--gold) !important;
-}
 .studio.is-dark .mini-paper {
   background: white;
   color: #171717;
@@ -222,11 +218,11 @@
   color: #171717;
 }
 .studio.is-dark .free-loading-state {
-  background: #19283c;
+  background: var(--panel);
   color: var(--accent-text);
 }
 .studio.is-dark .free-loading-state.is-overlay {
-  background: #19283cee;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
 }
 .studio.is-dark .loading-caption {
   color: var(--muted-ink);
@@ -234,33 +230,6 @@
 .studio.is-dark .header-actions .agent-mode[aria-pressed="true"],
 .studio.is-dark .theme-toggle[aria-pressed="true"] {
   color: var(--accent-text);
-}
-html[data-theme="dark"] :is(.color-popover, .image-upload-dialog) {
-  background: #19283c;
-  color: #f6f7fa;
-}
-html[data-theme="dark"] :is(.color-popover, .image-upload-dialog) input {
-  background: #2b405a;
-  color: #f6f7fa;
-  border-color: #536782;
-}
-html[data-theme="dark"] .color-popover footer button {
-  color: #ffcf62;
-}
-html[data-theme="dark"] .image-upload-dialog header button {
-  background: #2b405a;
-  color: #f6f7fa;
-}
-html[data-theme="dark"] .image-upload-dialog .crest-drop {
-  background: #20324b;
-  border-color: #586b84;
-  color: #ffda83;
-}
-html[data-theme="dark"] .image-upload-dialog .crest-drop span {
-  color: #b2c1d2;
-}
-html[data-theme="dark"] .crest-library-link {
-  color: #ffda83;
 }
 :is(.resume-paper, .free-print-page) {
   color-scheme: light;
@@ -291,7 +260,7 @@ html[data-theme="dark"] .crest-library-link {
   color: var(--muted-ink);
 }
 .studio.is-dark :is(.agent-msg.assistant, .agent-done) {
-  background: #32382f;
+  background: var(--surface);
   color: var(--text);
 }
 .studio.is-dark .agent-msg.user {
@@ -329,9 +298,9 @@ html[data-theme="dark"] .crest-library-link {
     .file-menu button
   ):hover:not(:disabled) {
   --control-bg: var(--surface);
-  --control-border: #66665f;
+  --control-border: transparent;
   background-color: var(--surface);
-  border-color: #66665f;
+  border-color: transparent;
 }
 .studio.is-dark
   :is(

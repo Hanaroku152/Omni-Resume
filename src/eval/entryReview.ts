@@ -1,3 +1,4 @@
+import {asserted} from "./claims";
 import type { Entry } from "./engine";
 import type { WorkRecord } from "./experience";
 import { pointRole, unsupportedDivision } from "./structure";
@@ -8,14 +9,11 @@ export function entryReview(
   assessment?: string,
   design?: string,
 ) {
-  const points = e.points.filter(
-    (p) =>
-      pointRole(p) === "正文" && !/尚未|未能|预计|计划|目标为|拟实现/.test(p),
-  );
+  const points = e.points.filter(p=>pointRole(p)==="正文").map(asserted).filter(p=>/[a-z0-9一-龥]/i.test(p));
   const text = points.join("。");
   const topics = points
-    .map((p) => p.match(/^([^：:。；，]{2,22})[：:]/)?.[1])
-    .filter(Boolean);
+    .map((p) => p.replace(/^[•●▪◦]\s*/,"").match(/^([^：:。；，]{2,22})[：:]/)?.[1])
+    .filter(t => t && !/^(?:我的职责|职责|个人职责|主要职责|工作职责|项目职责)$/.test(t));
   const subject = [...new Set(topics)].slice(0, 2).join("和");
   // A task inventory says little about quality. Prefer a grounded design judgement
   // when the primary assessment just lists duties or generalises across unrelated tasks.
@@ -51,7 +49,7 @@ export function entryReview(
       const label = issue.match(/^([^：:。；，]{2,18})[：:]/)?.[1];
       if (label) return "「"+label+"」这段写清了问题成因和修复方法。联调时还考虑了异常场景，体现了你对接口可靠性的关注。";
     }
-    if (/复现|排查|定位/.test(text) && /回归|故障注入/.test(text))
+    if (/(?:复现|排查|定位).{0,12}(?:故障|异常|错误)/.test(text) && /回归验证|故障注入/.test(text))
       return (
         focus + "体现了处理异常的能力。从复现故障到回归验证，修复效果有据可查。"
       );

@@ -1,3 +1,4 @@
+import { readLibrary } from "./library";
 import { test, expect } from "@playwright/test";
 
 test("only the draft list scrolls and all actions stay visible", async ({page}) => {
@@ -275,7 +276,7 @@ test("template hover is temporary and only a click persists the selection", asyn
   const sheet = page.locator(".resume-paper").first();
   const choice = page.locator(".style-choice").nth(1);
   const stored = () =>
-    page.evaluate(() => localStorage.getItem("diyjobresume.docs.v1"));
+    readLibrary(page).then(lib => JSON.stringify(lib));
   await expect(sheet).toHaveClass(/template-blue/);
   const before = await stored();
   await choice.hover();
@@ -337,7 +338,7 @@ test("document title stays visible across header breakpoints", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator(".app-header")).toHaveCSS("background-color", "rgb(251, 250, 246)");
+  await expect(page.locator(".app-header")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(page.locator(".app-header .brand > span")).toHaveCSS("font-size", "21px");
   await expect(page.locator(".app-header .brand-mark")).toHaveCSS("height", "30px");
   await expect(page.locator(".app-header .pdf-download")).toHaveCSS("color", "rgb(255, 255, 255)");

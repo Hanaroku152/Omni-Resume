@@ -108,6 +108,7 @@ export function gateway(env, send = fetch) {
         body.model === "deepseek-flash" && url.hostname === "api.deepseek.com";
       if (flash && body.messages.some((m) => typeof m.content !== "string"))
         return finish(400);
+      const summary=flash && body.thinking?.type==="disabled";
       const cancel = new AbortController();
       res.once("close", () => cancel.abort());
       const upstream = await send(
@@ -129,8 +130,7 @@ export function gateway(env, send = fetch) {
             max_tokens: flash ? 16384 : m4 ? 8192 : 4096,
             ...(flash
               ? {
-                  thinking: { type: "enabled" },
-                  reasoning_effort: "high",
+                  ...(summary ? {thinking:{type:"disabled"},temperature:0} : {thinking:{type:"enabled"},reasoning_effort:"high"}),
                   response_format: { type: "json_object" },
                 }
               : {}),

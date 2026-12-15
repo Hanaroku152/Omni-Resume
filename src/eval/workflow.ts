@@ -1,0 +1,292 @@
+import type { Finding } from "./proofIssues";
+import { distribute } from "./editorial";
+import { issueCode } from "./proofAdvice";
+import { prepareProof } from "./proofReading";
+import { sourceOrder } from "./proofIssues";
+import { resolveAnchor } from "./anchors";
+import { synthesize, type Synthesis } from "./synthesis";
+import { reconcile } from "./reconcile";
+import type { Decision } from "./engine";
+import { recheckNotes, annotate, type Sheet, type Note } from "./manuscript";
+import { scoreReport } from "./competition";
+import { candidateProfile, type PlanningOptions } from "./candidate";
+import type { Facts, Snapshot } from "./engine";
+import { compare, snapshot } from "./engine";
+import type { Target } from "./profiles";
+import { runReview, type Task, type Models } from "./scheduler";
+import type { Packet, Comment } from "./judge";
+import { pipeline } from "./registry";
+import type {ResumeDocument as Input, ReviewData} from "./document";
+interface Context {
+  facts: Facts;
+  target: Target;
+  sheets?: Sheet[] | null;
+  planning: PlanningOptions;
+}
+// Combine the specific review with the cross-entry pass without suppressing
+// a second metric, a second location, or a genuine multi-source conflict.
+export function mergeFindings(items:Finding[]){
+  const seen=new Set<string>();
+  return items.filter(item=>{
+    const key=JSON.stringify([!!item.highlight,issueCode(item)||item.title.trim(),
+      item.refs.map(r=>JSON.stringify([r.entry,r.point,r.quote])).sort()]);
+    if(seen.has(key))return false;
+    seen.add(key);
+    return true;
+  });
+}
+export function beginEvaluation(context: Context, date = new Date()) {
+  const { facts, target, sheets, planning } = context;
+  const profile = candidateProfile(
+    target,
+    facts.education ?? "",
+    planning,
+    date,
+  );
+  function assess(rows: Decision[] = [], tasks: Task[] = [], deep = false) {
+    const pageFills = sheets?.map((s) =>
+      Math.max(0, ...s.regions.map((b) => b.y + b.h)),
+    );
+    const r = pipeline.evaluate(
+      { ...facts, pageFills },
+      target,
+      deep ? rows.find((c) => c.matches)?.matches : undefined,
+    );
+
+    if (deep)
+      r.checks.push(
+        ...reconcile(
+          r.checks,
+          rows.filter((row) => row.id !== "M3" || row.state !== "unknown"),
+          r.kinds,
+        ),
+      );
+    const scorePending = tasks.some(
+      (t) =>
+        !t.notesOnly && t.id !== "M3" &&
+        !t.id.startsWith("P:") &&
+        (t.state === "失败" || t.state === "部分完成"),
+    );
+    const score = scoreReport(
+      r,
+      { ...facts, pageFills },
+      scorePending,
+      planning,
+      date,
+      profile,
+    );
+    return { r, pageFills, scorePending, score };
+  }
+  return { assess, profile };
+}
+type Assessment = ReturnType<ReturnType<typeof beginEvaluation>["assess"]>;
+export async function reviewDocument(
+  context: Context,
+  options: Parameters<typeof runReview>[0],
+  previous?: Synthesis,
+  skipSummary?: AbortSignal,
+) {
+  const started=performance.now();
+  const { assess, profile } = beginEvaluation(context);
+  const { signal, progress } = options;
+  const result = await runReview({
+    ...options,
+    combined: true,
+    entryIds: context.facts.entries.map((e) => e.id),
+  });
+  signal.throwIfAborted();
+  const reviewed=performance.now();
+  const assessment = assess(result.rows, result.tasks, true);
+  const scored=performance.now();
+  let synthesis: Synthesis | undefined;
+  if (options.data.text.entries.length && !assessment.scorePending) {
+    const task: Task = {
+      id: "synthesis",
+      title: "综合解读",
+      state: "执行中",
+      ms: 0,
+      reuse: 0,
+    };
+    progress([...result.tasks, { ...task }]);
+    try {
+      synthesis = await synthesize(
+        options.models.text,
+        options.data.text,
+        assessment.r,
+        result.goals,
+        skipSummary ? AbortSignal.any([signal, skipSummary]) : signal,
+        task,
+        previous,
+        assessment.score,
+        result.findings,
+        assessment.score.career?.room ?? profile.room,
+        result.ledger,
+      );
+    } catch (error) {
+      if (!skipSummary?.aborted) throw error;
+      task.state = "本地补充";
+      task.title = "综合解读（已跳过）";
+    }
+    signal.throwIfAborted();
+    result.tasks.push(task);
+  }
+  if (result.findings.length)
+    synthesis = {
+      ...(synthesis ?? { key: "", dimensions: [] }),
+      pointFindings: result.findings,
+    };
+  const timings={
+    reviewMs:Math.round(reviewed-started),
+    scoringMs:Math.round(scored-reviewed),
+    synthesisMs:Math.round(performance.now()-scored),
+    totalMs:Math.round(performance.now()-started),
+    requests:result.tasks.reduce((n,t)=>n+(t.attempts??Number(!!t.requested)),0),
+    reused:result.tasks.filter(t=>t.state==="复用").length,
+    reportedTokens:result.tasks.reduce((n,t)=>n+(t.tokens??0),0),
+    missingUsage:result.tasks.filter(t=>t.requested&&t.tokens==null).length,
+  };
+  return { ...result, assessment, synthesis,timings };
+}
+export function reviewSnapshot(facts: Facts, r: Parameters<typeof snapshot>[1], models: Models, privateMode: boolean, jd: string, goals: {label:string;bonus:boolean}[]) {
+  const last = snapshot(facts,r);
+  const {text,vision} = models;
+  last.key += JSON.stringify([text.model,text.baseUrl,vision.model,vision.baseUrl,privateMode,jd,goals,"deep"]);
+  return last;
+}
+
+export function assembleReport({
+  assessment,
+  input,
+  models,
+  mode,
+  jd,
+  goals,
+  comments,
+  previous,
+  synthesis,
+  privateMode,
+  tasks,
+  sheets,
+  packet,
+}: {
+  assessment: Assessment;
+  input: Input;
+  models: Models;
+  mode: string;
+  jd: string;
+  goals: { label: string; bonus: boolean }[];
+  comments: Comment[] | null;
+  previous?: { last: Snapshot; notes?: Note[]; score?: number | null };
+  synthesis?: Synthesis;
+  privateMode: boolean;
+  tasks: Task[];
+  sheets?: Sheet[] | null;
+  packet: Packet;
+}) {
+  const { r, score } = assessment,
+    { facts, data } = input,
+    { text: config } = models,
+    target = r.target;
+  const ai = mode !== "local",
+    visual = mode === "full",
+    deep = visual || mode === "analysis";
+  const last = ai && deep ? reviewSnapshot(facts,r,models,privateMode,jd,goals) : snapshot(facts,r);
+  const extra = r.checks
+    .filter(
+      (c) =>
+        ["partial", "fail"].includes(c.state) && !["A2", "L1"].includes(c.id),
+    )
+    .map((c) => ({
+      location: c.entry === undefined ? c.area : facts.entries[c.entry].title,
+      message: c.title + " · " + c.note,
+    }));
+  let notes = annotate(
+    sheets ?? [],
+    r,
+    ai && comments ? comments : [],
+    data.findings,
+    facts.entries,
+    deep
+      ? mergeFindings([...(synthesis?.pointFindings ?? []), ...(synthesis?.findings ?? [])])
+      : undefined,
+    input.originals,
+    facts.skills,
+  );
+
+  if (deep)
+    synthesis?.edits?.forEach(({ entry, point, action, draft }, order) => {
+      const source = facts.entries[entry];
+      const original = source?.points[point],
+        id = source?.pointIds?.[point];
+      if (!id || !original || original !== packet.entries[entry]?.points[point])
+        return;
+      const candidates = notes.filter(
+        (n) =>
+          !n.edit &&
+          !["proof", "wording", "case", "dates", "change"].includes(
+            n.rule ?? "",
+          ) &&
+          n.type !== "亮点" &&
+          n.severity !== "优先" &&
+          (n.lineId === id || n.targets?.some((t) => t.id === id)),
+      );
+      const code = issueCode({ title: "", body: action });
+      const matches = candidates.filter((n) => code && issueCode(n) === code);
+      const note = matches.length === 1 ? matches[0] : undefined;
+      const edit = { original, action, draft, order };
+      if (note) note.edit = edit;
+      else if (!notes.some((n) => n.lineId === id && n.severity === "优先")) {
+        const ref = resolveAnchor(
+          (sheets ?? []).flatMap((s) => s.regions),
+          { id, exact: original },
+        );
+        notes.push({
+          entry,
+          edit,
+          lineId: id,
+          targets: [ref],
+          title: "调整经历表述",
+          dimension: "表达质量",
+          type: "AI",
+          severity: "建议",
+          body: action,
+        });
+      }
+    });
+  notes = prepareProof(notes, facts.entries, input.originals, target.tone);
+  const editorial = distribute(notes, facts.entries);
+  notes = editorial.notes;
+  sourceOrder(notes);
+  if (!deep) last.key += ai ? "comment" : "local";
+  const diff = compare(previous?.last, last);
+  if (diff && previous?.notes)
+    recheckNotes(previous.notes, notes, sheets ?? []);
+  const report: ReviewData = {
+    ...data,
+    sheets: sheets ?? [],
+    score,
+    run: {
+      mode: ai && deep ? "deep" : ai ? "comment" : "local",
+      previous: diff ? previous?.score : null,
+    },
+    notes,
+    findings: [...data.findings, ...extra],
+    evaluation: {
+      ...r,
+      localLayout:
+        deep &&
+        (!visual ||
+          tasks.some(
+            (t) => t.id === "M3" && ["失败", "部分完成"].includes(t.state),
+          )),
+      interview: editorial.questions,
+      readings: deep ? synthesis?.dimensions : undefined,
+      narrative: deep ? synthesis?.value : undefined,
+      diff,
+      comments: ai && comments ? comments : [],
+      source: ai && comments ? config.model : "",
+      deep: ai && deep,
+    },
+  };
+  return { report, notes, last };
+}

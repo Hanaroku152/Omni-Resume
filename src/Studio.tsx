@@ -1,8 +1,19 @@
+import { ReviewCluster } from "./ReviewCluster";
+import { useBackupReminder } from "./useBackupReminder";
+import { MedalWall } from "./eval/MedalWall";
+import { saveMedals, clearMedals } from "./eval/medalStore";
+import { createBackup, format as backupFormat, parseBackup, restoreBackup } from "./backup";
+import {BrandPage,DrawerIcon,ThemeIcon,playToolGesture} from "./design/MotionIcons";
+import {resumePrefs, saveResumePrefs} from "./resumePrefs";
 import { ReviewPanel, type Session } from "./eval/ReviewPanel";
+import { ScoreHistory } from "./eval/ScoreTrend";
+import { readScores, writeScores } from "./eval/scoreHistory";
 import { ReviewTrigger,ReviewMarks } from "./eval/ReviewTools";
 import { reviewStamp,reviewReady } from "./eval/reviewExperience";
-import { incompleteDraft } from "./eval/proofReading";
-import { openReview, collectReview, renderedRows } from "./review";
+import { clearDecisions } from "./eval/reviewState";
+import { loadReport, saveReport, removeReport } from "./eval/reportStore";
+import { RewriteDialog, type TrialLayout } from "./eval/RewriteDialog";
+import { openReview, collectReview, renderedRows, plain } from "./review";
 
 import { GettingStarted } from "./GettingStarted";
 import { StartResume } from "./StartResume";
@@ -11,8 +22,8 @@ import { DraftList } from "./DraftList";
 import { VersionHistory } from "./VersionHistory";
 import { snapshot,clearSnapshots } from "./snapshots";
 import { QuickActions } from "./QuickActions";
-import { clipboardSource, compactSettings, pasteInline, pasteRows } from "./editingActions";
-import { measureRow } from "./paperLayout";
+import { clipboardSource, pasteInline, pasteRows } from "./editingActions";
+import { measureRow, paperStyle } from "./paperLayout";
 import { SegmentedControl } from "./components/ui/SegmentedControl";
 import {
   lazy,
@@ -42,10 +53,9 @@ import {
   FilePlus2,
   Copy,
   Trash2,
-  SunMoon,
   CircleCheck,
   CircleAlert,
-  Clock3, History, Shapes,
+  PencilLine, History, Shapes,
 } from "lucide-react";
 import {
   PAGE,
@@ -75,7 +85,7 @@ import type {
   Kind,
   Template,
 } from "./flow";
-import { lineHtml, editableText, fonts, rowStyle } from "./render";
+import { lineHtml, editableText, rowStyle } from "./render";
 import { BlockMenu } from "./BlockMenu";
 import { SelectionTools } from "./SelectionTools";
 import { withColumns } from "./formatting";
@@ -118,7 +128,7 @@ import { FreeLoading } from "./FreeLoading";
 import {
   blankResume,
   cloneResume,
-  openSession, DraftConflict, DOCS_KEY,
+  DraftConflict,
   uniqueName,
 } from "./docs";
 import type { DocEntry } from "./docs";
@@ -512,10 +522,14 @@ function Editable({
     </div>
   );
 }
-export default function Studio() {
-  const [boot] = useState(openSession),
+import type { openDraftStore } from "./draftStore";
+export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraftStore>>}) {
+  const saving = useRef<Promise<DocEntry[] | null> | null>(null);
+  const switching = useRef(false);
+  const
     [docs, setDocs] = useState(boot.library.items),
     [activeId, setActiveId] = useState(boot.library.activeId);
+  const reminder = useBackupReminder(docs.length > 1 || !isStarter(docs[0].doc));
   const docsRef = useRef(docs);
   docsRef.current = docs;
   const activeIdRef = useRef(activeId);
@@ -524,10 +538,24 @@ export default function Studio() {
   const [preparingReview, setPreparingReview] = useState(false);
   const [review,setReview]=useState<(ReturnType<typeof collectReview> & {documentId:string; source:Resume})|null>(null);
   const sampleRef = useRef<HTMLDivElement>(null);
-  const [trialLayout,setTrialLayout] = useState('');
-  const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;message:string}|null>(null)
+  const [trialLayout,setTrialLayout] = useState<TrialLayout | null>(null);
+  const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;title:string;context:string;message:string;afterApply:()=>void}|null>(null)
   const marksRef = useRef<import("./review").LocateReview | null>(null);
   const reviewSessions=useRef(new Map<string,Session & {stamp:string}>());
+  const [, refreshReports] = useState(0);
+  useEffect(() => {
+    if (reviewSessions.current.has(activeId)) return;
+    let cancelled = false;
+    void loadReport(activeId).then(saved => {
+      if (!cancelled && saved && !reviewSessions.current.has(activeId)) {
+        reviewSessions.current.set(activeId, saved);
+        refreshReports(n => n + 1);
+      }
+    }).catch(() => {
+      if (!cancelled) setNotice("无法读取本机评测报告，请检查浏览器存储权限。");
+    });
+    return () => { cancelled = true; };
+  }, [activeId]);
   const [minimized,setMinimized]=useState(false);
   const [reviewStatus,setReviewStatus]=useState("");
   const [removedFrom,setRemovedFrom]=useState<Resume|null>(null);
@@ -558,9 +586,10 @@ export default function Studio() {
   const [past, setPast] = useState<Resume[]>([]),
     [future, setFuture] = useState<Resume[]>([]),
     lastGroup = useRef({ key: "", time: 0 });
+  const wishedOnPrint = useRef(false);
   const [notice, setNotice] = useState(boot.notice),
-    [saved, setSaved] = useState("已保存到浏览器"),
-    [mode, setMode] = useState<"simple" | "md" | "free" | "maker">("simple"),
+    [saved, setSaved] = useState("已保存 · 当前浏览器"),
+    [mode, setMode] = useState<"simple" | "md" | "free" | "maker">(()=>resumePrefs(activeId).mode ?? "simple"),
     [tab, setTab] = useState<"templates" | "modules">("templates");
   const [selected, setSelected] = useState(""),
     [armed, setArmed] = useState(""),
@@ -597,6 +626,7 @@ export default function Studio() {
   const [hovered, setHovered] = useState(""),
     [hoverGroup, setHoverGroup] = useState(""),
     [flash, setFlash] = useState("");
+  const [typePage, setTypePage] = useState<"段落样式" | "页面与文字">("段落样式");
   const [panelPosition, setPanelPosition] = useState({ x: 16, y: 82 });
   const [cssOpen, setCssOpen] = useState(false);
   const iconTrigger = useRef<((id: string) => void) | null>(null);
@@ -624,7 +654,11 @@ export default function Studio() {
   const [agentOpen, setAgentOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(true);
-  const [editorOpen, setEditorOpen] = useState(true);
+  const [editorOpen, setEditorOpen] = useState(()=>window.innerWidth<=900 || resumePrefs(activeId).editorOpen!==false);
+  function toggleEditor(open:boolean) {
+    setEditorOpen(open);
+    if (window.innerWidth>900 && (mode==="simple" || mode==="md")) saveResumePrefs(activeId,{editorOpen:open});
+  }
   const { dark, toggle: toggleAppearance } = useAppearance();
   const rightWidth = 248;
   const pinnedPreview = useRef(false);
@@ -643,7 +677,7 @@ export default function Studio() {
     doc: Resume;
     ids: string[];
     label: string;
-    kind?: "agent" | "fit";
+    kind?: "agent";
   } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{
     id: string;
@@ -726,6 +760,7 @@ export default function Studio() {
   const measureRef = useRef<HTMLDivElement>(null),
     workspace = useRef<HTMLDivElement>(null),
     mdRef = useRef<HTMLTextAreaElement>(null),
+    backupRef = useRef<HTMLInputElement>(null),
     fileRef = useRef<HTMLInputElement>(null),
     editorRef = useRef<HTMLDivElement>(null);
   const pendingCaret = useRef<{ id: string; offset: number } | null>(null);
@@ -921,7 +956,7 @@ export default function Studio() {
       document.removeEventListener("paste", replaceSelection, true);
     };
   }, []);
-  const updateLine = (id: string, text: string) => {
+  const updateLine = (id: string, text: string, group = id) => {
     const current = ref.current;
     if (current.lines.find((l) => l.id === id)?.text === text) return;
     historyUpdate(
@@ -937,7 +972,7 @@ export default function Studio() {
             : l,
         ),
       },
-      id,
+      group,
     );
   };
   const undo = () => {
@@ -976,7 +1011,7 @@ export default function Studio() {
     if(error instanceof DraftConflict){
       setConflict(true);
       setSaved("保存冲突");
-    } else setSaved("保存失败，请下载备份");
+    } else setSaved("保存失败，请先下载备份");
   };
   const keepVersion=(id:string, value:Resume, kind:"自动"|"冲突保护"|"更新前")=>{
     const now=Date.now();
@@ -987,21 +1022,37 @@ export default function Studio() {
       setNotice("历史快照未保存，请检查浏览器存储空间。");
     });
   };
-  const flushSave = () => {
+  const flushSave = async (): Promise<DocEntry[] | null> => {
+    if (switching.current) return null;
+    if (saving.current) {
+      if (!await saving.current) return null;
+      return flushSave();
+    }
+    const task = saveCurrent();
+    saving.current = task;
+    let items;
+    try { items = await task; } finally { saving.current = null; }
+    // A keystroke can land while IndexedDB is committing the previous edit.
+    if (items && items.find(item => item.id === activeIdRef.current)?.doc !== ref.current)
+      return flushSave();
+    return items;
+  };
+  const saveCurrent = async () => {
     freeApi.current?.flush();
     const current=ref.current, id=activeIdRef.current;
     const old=docsRef.current.find(item=>item.id===id);
-    if(!old || old.doc===current) return docsRef.current;
+    if (!old) return null;
+    if (old.doc===current) return docsRef.current;
     const next:DocEntry={
       ...old, doc:current, updatedAt:Date.now(), name:current.name.trim()||"未命名简历",
       ...(old.folder && JSON.stringify(old.doc)!==JSON.stringify(current)
         ? {folder:{...old.folder,dirty:true}}:{})
     };
     try{
-      const items=boot.commit({activeId:id,items:docsRef.current.map(item=>item.id===id?next:item)});
+      const items=await boot.commit({activeId:id,items:docsRef.current.map(item=>item.id===id?next:item)});
       docsRef.current=items;
       setDocs(items);
-      setSaved("已保存到浏览器");
+      setSaved(current===ref.current ? "已保存 · 当前浏览器" : "保存中…");
       setConflict(false);
       keepVersion(id,old.doc,"自动");
       return items;
@@ -1016,10 +1067,7 @@ export default function Studio() {
     if(docsRef.current.find(item=>item.id===id)?.doc!==doc)setSaved("保存中…");
     let cancelled=false;
     const save=()=>{if(!cancelled)flushSave()};
-    const timer=window.setTimeout(()=>{
-      if(navigator.locks)void navigator.locks.request(DOCS_KEY,save).catch(save);
-      else save();
-    },400);
+    const timer=window.setTimeout(save,400);
     const hide=()=>{if(document.visibilityState==="hidden")save()};
     document.addEventListener("visibilitychange",hide);
     window.addEventListener("pagehide",save);
@@ -1031,10 +1079,9 @@ export default function Studio() {
     };
   },[doc]);
   useEffect(()=>{
-    const receive=(event:StorageEvent)=>{
-      if(event.key!==DOCS_KEY && event.key!==null)return;
+    const receive=async ()=>{
       try {
-        const remote=boot.external();
+        const remote=await boot.external();
         if(!remote)return;
         const id=activeIdRef.current;
         const before=docsRef.current.find(x=>x.id===id);
@@ -1042,31 +1089,41 @@ export default function Studio() {
         if(!after || before?.updatedAt!==after.updatedAt)setConflict(true);
       }catch{setConflict(true)}
     };
-    window.addEventListener("storage",receive);
-    return ()=>window.removeEventListener("storage",receive);
+    return boot.subscribe(receive);
   },[boot]);
   useEffect(()=>{
-    if(!conflict && !saved.includes("失败"))return;
     const warn=(e:BeforeUnloadEvent)=>{
-      if(docsRef.current.find(x=>x.id===activeIdRef.current)?.doc!==ref.current){
+      if(switching.current || saving.current || docsRef.current.find(x=>x.id===activeIdRef.current)?.doc!==ref.current){
+        void flushSave();
         e.preventDefault();e.returnValue=true;
       }
     };
     window.addEventListener("beforeunload",warn);
     return ()=>window.removeEventListener("beforeunload",warn);
-  },[conflict,saved]);
+  },[]);
 
   // 换到某一份：撤销栈、预览、选中都按文档隔离，避免跨文档撤销
-  const activate = (entry: DocEntry, items: DocEntry[], persisted=false) => {
+  const activate = async (entry: DocEntry, items: DocEntry[], persisted=false) => {
     try {
-      if(!persisted)items=boot.commit({ activeId: entry.id, items });
+      if (!persisted) {
+        if (switching.current || saving.current) return false;
+        switching.current = true;
+        document.body.inert = true;
+        try { items=await boot.commit({ activeId: entry.id, items }); }
+        finally { switching.current = false; document.body.inert = false; }
+      }
     } catch (error) {
       reportFailure(error);
       setNotice("无法保存，未切换或删除简历。请先下载备份。");
       return false;
     }
     setConflict(false);setDiskChanged(false);setShowHistory(false);
-    setMode(entry.doc.freeform && mode === "free" ? "free" : "simple");
+    const prefs=resumePrefs(entry.id);
+    if (entry.doc.freeform && mode==="free") setMode("free");
+    else {
+      setMode(prefs.mode ?? "simple");
+      setEditorOpen(window.innerWidth<=900 || prefs.editorOpen!==false);
+    }
     docsRef.current = items;
     setDocs(items);
     activeIdRef.current = entry.id;
@@ -1082,34 +1139,77 @@ export default function Studio() {
     setSelected("");
     setDocMenu(false);
     setConfirmDelete(false);
-    setSaved("已保存到浏览器");
+    setSaved("已保存 · 当前浏览器");
     return true;
   };
-  const openDoc = (id: string) => {
+  const runBackup = async (incoming?: unknown) => {
+    if (switching.current) return;
+    try {
+      const archive = incoming === undefined ? null : parseBackup(incoming);
+      if (archive) {
+        const count = archive.items.reduce((sum,item)=>sum+item.history.length,0);
+        if (!window.confirm(`恢复 ${archive.items.length} 份简历、${count} 个历史版本和 ${archive.templates.length} 个模板？\n\n全部新增为副本，保留现有简历、模板和本机设置。只恢复你信任的备份。`)) return;
+      }
+      const items = await flushSave();
+      if (!items || switching.current) return;
+      switching.current = true;
+      document.body.inert = true;
+      try {
+        if (!archive) {
+          const remote = await boot.external();
+          const library = remote?.library ?? {items, activeId:activeIdRef.current};
+          const file = await createBackup(library.items,library.activeId);
+          const text = JSON.stringify(file);
+          parseBackup(JSON.parse(text));
+          saveFile("Omni-Resume-全量备份-"+new Date().toISOString().slice(0,10)+".json",text,"application/json");
+          reminder.downloaded();
+          setNotice(`已生成 ${file.items.length} 份简历的备份，包含图片和对话，请妥善保管。`);
+        } else {
+          const skipped = await restoreBackup(archive,items,async copies=>{
+            const merged = await boot.append(copies);
+            docsRef.current = merged;
+            setDocs(merged);
+          });
+          setUserTemplates(loadUserTemplates());
+          setNotice(`已恢复 ${archive.items.length} 份简历副本，请在「我的简历」中查看。` +
+            (skipped ? "已保留已有设置和草稿。" : ""));
+        }
+      } finally {
+        document.body.inert = false;
+        switching.current = false;
+      }
+    } catch (error) {
+      setNotice((incoming === undefined ? "备份失败" : "恢复失败，原简历已保留") +
+        ((error as Error).name === "QuotaExceededError" ? "，本机存储空间不足。" : "，请检查文件和浏览器存储。"));
+    }
+  };
+  const openDoc = async (id: string) => {
     setDocMenu(false);
     setConfirmDelete(false);
     if (id === activeIdRef.current) return;
-    if(!flushSave())return;
+    if(!await flushSave())return;
     const target = docsRef.current.find((item) => item.id === id);
-    if (target) activate(target, docsRef.current);
+    if (target) await activate(target, docsRef.current);
   };
-  const createDoc = (mode: "blank" | "copy", template = doc.template, requestedName = "") => {
-    if(!flushSave())return;
+  const [copiedId,setCopiedId]=useState("");
+  const createDoc = async (mode: "blank" | "copy", template = doc.template, requestedName = "") => {
+    if(!await flushSave())return;
     const items = docsRef.current,
       name = uniqueName(
         items.map((item) => item.name),
         mode === "blank"
           ? requestedName.trim() || (template === "blank" ? "空白简历" : "未命名简历")
-          : `${doc.name || "简历"} 副本`,
+          : `${doc.name.replace(/(?: 副本(?: \d+)?)+$/, "") || "简历"} 副本`,
       ),
       next =
         mode === "blank" ? blankResume(template, name) : cloneResume(doc, name),
       entry: DocEntry = { id: uid(), name, updatedAt: Date.now(), doc: next };
-    if (!activate(entry, [entry, ...items])) return;
+    if (!await activate(entry, [entry, ...items])) return;
+    if (mode==="copy") setCopiedId(entry.id);
     setNotice(`已新建「${name}」`);
   };
-  const importDoc = (incoming: Resume, linked = false) => {
-    if(!flushSave())return;
+  const importDoc = async (incoming: Resume, linked = false) => {
+    if(!await flushSave())return;
     const items = docsRef.current,
       sourceName = incoming.name || "导入的简历",
       name = linked ? sourceName : uniqueName(items.map((item) => item.name), sourceName.slice(0, 40)),
@@ -1119,7 +1219,7 @@ export default function Studio() {
         updatedAt: Date.now(),
         doc: { ...incoming, name },
       };
-    if (!activate(entry, [entry, ...items])) return;
+    if (!await activate(entry, [entry, ...items])) return;
     setNotice(`已导入「${name}」`);
     return entry.id;
   };
@@ -1129,7 +1229,7 @@ export default function Studio() {
     setFileMenu(false);
     try {
       const { handle, base, doc: incoming } = await openResumeFile();
-      const id = importDoc(incoming, true);
+      const id = await importDoc(incoming, true);
       if (id) {
         linkedFiles.current.set(id, { handle, base, synced:ref.current });
         setNotice(`已打开 ${handle.name}，编辑后可保存回文件。`);
@@ -1150,7 +1250,7 @@ export default function Studio() {
       const base = await resumeFileText(handle);
       const incoming = readResume(JSON.parse(base));
       if (automatic && ref.current !== initialDoc) return;
-      const items = flushSave();
+      const items = await flushSave();
       if(!items)return;
       const existing = items.find((item) => item.folder?.name === name);
       if (existing?.folder?.version === handle.version) {
@@ -1176,7 +1276,7 @@ export default function Studio() {
         const draftName = item.name + " · 本机草稿";
         return [{ ...item, name: draftName, doc: { ...item.doc, name: draftName }, folder: undefined }];
       });
-      if (activate(entry, [entry, ...remaining])) {
+      if (await activate(entry, [entry, ...remaining])) {
         if (existing) {
           keepVersion(existing.id,existing.doc,"更新前");
           linkedFiles.current.delete(existing.id);
@@ -1190,11 +1290,11 @@ export default function Studio() {
       fileOperation.current = false;
     }
   };
-  const openLatestDemo = () => {
+  const openLatestDemo = async () => {
     const existing = docsRef.current.find(item =>
       !item.folder && item.doc.template === "blue" && hasStarterText(item.doc));
-    if (existing) openDoc(existing.id);
-    else importDoc(initialResume());
+    if (existing) await openDoc(existing.id);
+    else await importDoc(initialResume());
     setDocMenu(false);
   };
   useEffect(() => {
@@ -1213,9 +1313,9 @@ export default function Studio() {
       upgrade = previousSample && !localStorage.getItem(migrationKey);
     } catch { /* Storage may be disabled. */ }
     const demo = url.searchParams.get("demo") === "1" || upgrade;
-    if (demo) queueMicrotask(() => {
+    if (demo) queueMicrotask(async () => {
       if (!mounted || ref.current !== initial) return;
-      openLatestDemo();
+      await openLatestDemo();
       if (upgrade && hasStarterText(ref.current)) {
         try { localStorage.setItem(migrationKey, "done"); } catch { /* Optional flag. */ }
       }
@@ -1265,24 +1365,28 @@ export default function Studio() {
     try{
       const base=await resumeFileText(linkedFile.handle);
       if(activeId!==activeIdRef.current)return;
-      const id=importDoc(readResume(JSON.parse(base)),true);
+      const id = await importDoc(readResume(JSON.parse(base)),true);
       if(id){
         linkedFiles.current.delete(activeId);
         linkedFiles.current.set(id,{handle:linkedFile.handle,base,synced:ref.current});
       }
     }catch{setNotice("无法读取文件，请检查文件内容和访问权限。")}
   };
-  const resolveDraft=()=>{
+  const resolveDraft=async()=>{
+    if (switching.current) return;
+    if (saving.current) await saving.current;
     freeApi.current?.flush();
     const current=ref.current;
     const changed=docsRef.current.find(x=>x.id===activeId)?.doc!==current;
     const name=current.name.slice(0,32)+" · 本页副本";
     const copy=changed?{id:uid(),updatedAt:Date.now(),name,doc:{...current,name}}:undefined;
     try{
-      const {target,items}=boot.refresh(activeId,copy);
+      switching.current = true; document.body.inert = true;
+      const {target,items}=await boot.refresh(activeId,copy);
       linkedFiles.current.delete(activeId);
-      activate(target,items,true);
+      await activate(target,items,true);
     }catch(error){reportFailure(error)}
+    finally { switching.current = false; document.body.inert = false; }
   };
   const pending=activeEntry?.folder ? activeEntry.folder.dirty || activeEntry.doc!==doc : linkedFile?.synced!==doc;
   const syncLabel=diskChanged?"请检查文件":pending?"文件待写入":"与文件一致";
@@ -1305,6 +1409,7 @@ export default function Studio() {
       if (docsRef.current.some((entry) => entry.id === id))
         linkedFiles.current.set(id, { handle, base: written, synced:current });
       if (handle instanceof FolderResumeFile || tracked) {
+        if (!await flushSave()) return;
         const items = docsRef.current.map((entry) => {
           if (entry.id !== id) return entry;
           const latest = activeIdRef.current === id ? ref.current : entry.doc;
@@ -1317,8 +1422,11 @@ export default function Studio() {
               : undefined,
           };
         });
-        const merged=boot.commit({activeId:activeIdRef.current,items});
-        docsRef.current=merged;setDocs(merged);
+        switching.current = true;
+        try {
+          const merged=await boot.commit({activeId:activeIdRef.current,items});
+          docsRef.current=merged;setDocs(merged);
+        } finally { switching.current = false; }
       }
       if(activeIdRef.current===id)setDiskChanged(false);
       setNotice(`已保存到 ${handle.name}`);
@@ -1334,7 +1442,7 @@ export default function Studio() {
       fileOperation.current = false;
     }
   };
-  const removeDoc = () => {
+  const removeDoc = async () => {
     if (docsRef.current.length < 2) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
@@ -1345,10 +1453,16 @@ export default function Studio() {
     );
     const removed = docsRef.current[index];
     const remaining = docsRef.current.filter((item) => item.id !== removed.id);
-    if (!activate(remaining[Math.max(0, index - 1)], remaining)) return;
+    if (!await activate(remaining[Math.max(0, index - 1)], remaining)) return;
     linkedFiles.current.delete(removed.id);
     void clearSnapshots(removed.id).catch(()=>setNotice("未能清除该简历的本地历史版本。"));
+    reviewSessions.current.get(removed.id)?.progress.retire();
     reviewSessions.current.delete(removed.id);
+    void removeReport(removed.id).catch(() => setNotice("本机报告未能删除，请清除此站点数据。"));
+    clearDecisions(removed.id);
+    writeScores(removed.id,[]);
+    clearMedals(removed.id);
+    saveResumePrefs(removed.id,null);
     setNotice(`已删除「${removed.name}」`);
   };
   useEffect(() => {
@@ -1510,10 +1624,12 @@ export default function Studio() {
     contactId,
   ]);
   useEffect(() => {
-    setTrialLayout("");
-    sampleRef.current?.replaceChildren();
     if (!reviewEdit || reviewEdit.documentId !== activeId || !reviewEdit.draft.trim() ||
-        reviewEdit.draft === reviewEdit.original || mode === "free") return;
+        reviewEdit.draft === reviewEdit.original || mode === "free") {
+      setTrialLayout(null);
+      sampleRef.current?.replaceChildren();
+      return;
+    }
     const timer = window.setTimeout(() => {
       const node = measureHost();
       if (!node) return;
@@ -1538,12 +1654,14 @@ export default function Studio() {
       const sheet = host.cloneNode(true) as HTMLElement;
       sheet.removeAttribute("aria-hidden");
       sheet.inert = true;
-      sheet.style.zoom = String(Math.min(1, preview.clientWidth / Math.max(1,host.offsetWidth)));
+      sheet.style.zoom = "1";
       preview.replaceChildren(sheet);
       const rows = before && after ? before + " 行 → " + after + " 行 · " : "";
-      setTrialLayout("按当前版式试排 · " + rows + "本段 " + height(pages) + " → " + height(trial) + " mm" +
-        (paperMode === "long" ? "" : " · 全文 " + pages.length + " → " + trial.length + " 页") +
-        (trial.length > pages.length ? "，新增分页，可先精简重复背景。" : ""));
+      setTrialLayout({
+        draft: reviewEdit.draft, rows,
+        height: "本段 " + height(pages) + " → " + height(trial) + " mm",
+        pages: paperMode === "long" ? undefined : [pages.length, trial.length],
+      });
     },180);
     return () => clearTimeout(timer);
   }, [reviewEdit,activeId,mode,view,pages,paperMode,paperHeight,contactId,beforeHeadings,entryIcons]);
@@ -1731,7 +1849,7 @@ export default function Studio() {
     setFlash(id);
     flashTimer.current = window.setTimeout(() => setFlash(""), 1200);
   };
-  const scrollPaperTo = (id: string) => {
+  const scrollPaperTo = (id: string, instant = false) => {
     const scroller = workspace.current,
       row = scroller?.querySelector<HTMLElement>(`[data-line="${id}"]`);
     if (!scroller || !row) return;
@@ -1744,9 +1862,15 @@ export default function Studio() {
         0,
         scroller.scrollTop + at.top - box.top - (box.height - at.height) / 2,
       ),
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      behavior: instant || matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   };
+  // Opening the review sidebar can trigger a second layout after the initial jump.
+  useLayoutEffect(() => {
+    if (!autoZoom) return;
+    const id = workspace.current?.querySelector<HTMLElement>("[data-review-current]")?.dataset.line;
+    if (id) scrollPaperTo(id, true);
+  }, [zoom, autoZoom]);
   const revealInPaper = (id: string, switchView = false) => {
     setSelected(id);
     setPicSelection("");
@@ -1936,18 +2060,7 @@ export default function Studio() {
   const selectedSection = modal === "type"
     ? doc.lines.find((line) => line.id === selected && line.kind === "section")
     : undefined;
-  const resumeStyle = {
-    "--accent": view.settings.accent,
-    "--ink": view.settings.color,
-    "--header-contact-height": headerContactHeight + "px",
-    "--body-align": view.settings.justify ? "justify" : "start",
-    "--header-align":
-      view.settings.headerAlign === "template"
-        ? "center"
-        : view.settings.headerAlign,
-    fontFamily: fonts[view.settings.font],
-    color: view.settings.color,
-  } as CSSProperties;
+  const resumeStyle = paperStyle(view.settings,headerContactHeight);
   const resizeSidebar = (e: ReactPointerEvent) => {
     const start = e.clientX,
       width = leftWidth;
@@ -2458,43 +2571,6 @@ export default function Studio() {
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   };
-  const fitOnePage = () => {
-    if (paperMode !== "a4") return setNotice("请先切换到 A4 分页，再优化至一页。");
-    if (previewPageCount <= 1) return setNotice("当前简历已在一页内，无需压缩。");
-    if (previewPageCount > pages.length || doc.pictures.some(p=>!p.anchor && p.page>0) ||
-       doc.freeform?.pages.slice(1).some(freePageHasContent))
-      return setNotice("后续页面有独立图片或画布元素，请先调整位置。");
-    const node = measureHost();
-    const host = measureRef.current;
-    if (!node || !host) return;
-    const width = host.style.width;
-    const header = host.style.getPropertyValue("--header-contact-height");
-    try {
-      for (const level of [.2,.4,.6,.8,1]) {
-        const next=compactSettings(doc.settings,level);
-        host.style.width=(paperWidth-next.left-next.right)+"px";
-        const t=next.types.name;
-        host.style.setProperty("--header-contact-height",Math.max(0,pictureBottom-next.top-t.before-t.after-t.size*next.lineHeight)+"px");
-        const design=lineDesignResolver({...doc,settings:next});
-        let room=basePaperHeight-next.top-next.bottom;
-        for (const l of doc.lines) {
-          if (l.kind==="blank") continue;
-          room -= measureRow(node,next,doc.template,l.id===contactId,l,l.text,false,design(l),beforeHeadings.has(l.id),entryIcons.get(l.id));
-          if(room<0)break;
-        }
-        if(room<0)continue;
-        pinnedPreview.current=true;
-        setNotice("");
-        setPreview({key:"fit",kind:"fit",doc:{...doc,settings:next},ids:[],
-          label:`页边距 ${[doc.settings.top,doc.settings.right,doc.settings.bottom,doc.settings.left].join("/")} → ${[next.top,next.right,next.bottom,next.left].join("/")} px，正文行距 ${doc.settings.bodyLineHeight??doc.settings.lineHeight} → ${next.bodyLineHeight??next.lineHeight}，字号不变`});
-        return;
-      }
-      setNotice("保留字号和正文后仍超过一页，建议精简内容。原排版已保留。");
-    } finally {
-      host.style.width=width;
-      host.style.setProperty("--header-contact-height",header);
-    }
-  };
   const confirmPreview = () => {
     if (!preview) return;
     if (agentPreviewApi.current) {
@@ -2792,7 +2868,10 @@ export default function Studio() {
           requestAnimationFrame(() => void enterFree()),
         );
       } else void enterFree();
-    } else setMode(next);
+    } else {
+      setMode(next);
+      saveResumePrefs(activeId,{mode:next});
+    }
   };
   const renderModeTabs = () => (
     <SegmentedControl
@@ -2855,13 +2934,9 @@ export default function Studio() {
   );
   const session=reviewSessions.current.get(activeId);
   const stamp=useMemo(()=>reviewStamp(doc),[doc]);
-  function changedLines(originals:Map<string,string>){
-    const changed=new Set<string>();
-    if(activeIdRef.current!==activeId)return undefined;
-    const latest=new Map(ref.current.lines.map(l=>[l.id,l.text]));
-    for(const [id,text] of originals)if(latest.get(id)!==text)changed.add(id);
-    return changed;
-  }
+  useLayoutEffect(() => {
+    session?.progress.update(new Map(doc.lines.map(line => [line.id, line.text])));
+  }, [session, doc.lines]);
   // Report tabs can outlive the render, document and assessment that opened them.
   const locateFromReport: import("./review").LocateReview = (id, note, target) => {
     if (activeIdRef.current !== activeId) return "document";
@@ -2871,12 +2946,25 @@ export default function Studio() {
     if (!marksRef.current || document.querySelector("dialog[open]")) return "busy";
     return marksRef.current(id, note, target);
   };
-  function editFromReview(id:string,note:NonNullable<Session["notes"]>[number],original:string){
+  function editFromReview(id:string,note:NonNullable<Session["notes"]>[number],original:string,afterApply:()=>void){
         if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
-        setReviewEdit({documentId:activeId,id,original,draft:note.edit?.original===original && note.edit.draft ? note.edit.draft : original,message:note.title+" · "+note.body+(note.alternatives ? " "+note.alternatives.join(" 或 ") : "")+(note.fill?" 参考写法："+note.fill:"")})
+        const index = doc.lines.findIndex(l => l.id === id);
+        const section = doc.lines.slice(0,index+1).reverse().find(l => l.kind === "entry" || l.kind === "section");
+        setReviewEdit({ documentId:activeId,id,original,afterApply,
+          context: [(section && plain(section.text).split(/[|｜]/)[0].trim()) || doc.name,
+            original.match(/^\*\*([^*]{1,24})\*\*/)?.[1].replace(/[：:]$/, "")].filter(Boolean).join(" · "),
+          title: note.title,
+          draft: note.edit?.original === original && note.edit.draft ? note.edit.draft : original,
+          message: [note.body, note.alternatives?.join(" 或 "), note.fill && "参考写法："+note.fill].filter(Boolean).join(" "),
+        })
         window.focus()
         return true
   }
+  const choosePDF=()=>{
+    setFileMenu(false);
+    setDocMenu(false);
+    window.open("./eval/", "_blank", "noopener");
+  };
   const startReview=async()=>{
     if(review){setMinimized(false);return}
 
@@ -2898,7 +2986,7 @@ export default function Studio() {
                   return;
                 }
                 if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
-                  setNotice("预览还在加载，请稍后重新评测。");
+                  setNotice("预览还没准备好，等页面加载完再试吧。");
                   return;
                 }
                 const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
@@ -2912,6 +3000,7 @@ export default function Studio() {
     <div
       className={`studio ${mode === "free" || mode === "maker" ? "free-mode" : ""} ${dark ? "is-dark" : ""}`}
       style={{ "--editor-width": leftWidth + "px" } as CSSProperties}
+      onClickCapture={playToolGesture}
       onPointerDownCapture={event => event.currentTarget.setAttribute("data-pointer", "")}
       onKeyDownCapture={event => {
         if (event.key === "Tab" || event.key.startsWith("Arrow")) {
@@ -2928,24 +3017,40 @@ export default function Studio() {
       )}
       {starting && <StartResume initial={doc.template} close={()=>setStarting(false)}
         create={(template,name)=>{setStarting(false);createDoc("blank",template,name)}} />}
-      {reviewEdit&&reviewEdit.documentId===activeId&&<dialog className="oe-dialog" ref={el=>{if(el&&!el.open)el.showModal()}} onCancel={()=>setReviewEdit(null)}>
-        <div className="oe-head"><h2>根据批注修改原文</h2><button onClick={()=>setReviewEdit(null)}>关闭</button></div>
-        <div className="oe-body"><p>{reviewEdit.message}</p><h3>当前原文</h3><p>{reviewEdit.original.split("**").map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)}</p><h3>修改稿</h3>
-        <textarea aria-label="修改稿" style={{height:144}} value={reviewEdit.draft} onChange={e=>setReviewEdit({...reviewEdit,draft:e.target.value})}/>
-        <div className="trialSample" role="group" aria-label="修改后排版" ref={sampleRef} />
-        {trialLayout && <p role="status">{trialLayout}</p>}
-        {incompleteDraft(reviewEdit.draft) && <p>请先填写或删除待补充的内容。</p>}
-        <small>保留 Markdown 标记，只填写可核实的信息。确认后可撤销。</small></div>
-        <div className="oe-foot"><button onClick={()=>{setReviewEdit(null);locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)}}>定位原文</button>
-        <button className="oe-main" disabled={!reviewEdit.draft.trim()||incompleteDraft(reviewEdit.draft)||reviewEdit.original===reviewEdit.draft} onClick={()=>{
-          if(ref.current.lines.find(l=>l.id===reviewEdit.id)?.text!==reviewEdit.original){setReviewEdit(null);setNotice("原文已变化，请重新评测");return}
-          updateLine(reviewEdit.id,reviewEdit.draft);setReviewEdit(null)
-          requestAnimationFrame(()=>{locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)})
-        }}>确认应用</button></div></dialog>}
-      {review && review.documentId===activeId && <ReviewPanel input={review} changedLines={changedLines} onLocate={locateFromReport}
+      {reviewEdit && reviewEdit.documentId === activeId && <RewriteDialog
+        {...reviewEdit} sampleRef={sampleRef} layout={trialLayout}
+        onClose={() => setReviewEdit(null)}
+        onChange={draft => setReviewEdit({...reviewEdit,draft})}
+        onLocate={() => {setReviewEdit(null);locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)}}
+        onApply={() => {
+          if (ref.current.lines.find(l => l.id === reviewEdit.id)?.text !== reviewEdit.original) {
+            setReviewEdit(null);setNotice("原文已变化，请重新评测");return;
+          }
+          updateLine(reviewEdit.id,reviewEdit.draft, "");
+          setReviewEdit(null);
+          reviewEdit.afterApply();
+        }}
+      />}
+      {review && review.documentId===activeId && <ReviewPanel input={review} onLocate={locateFromReport}
         previous={session} hidden={minimized} stale={review.source!==doc && reviewStamp(review.source)!==stamp} minimize={()=>setMinimized(true)} onStatus={setReviewStatus}
         close={()=>{setReview(null);setMinimized(false);setReviewStatus("")}}
-        done={result=>reviewSessions.current.set(activeId,{...result,stamp:reviewStamp(review.source)})}/>}
+        done={(result,completed)=>{
+          const saved = {...result,stamp:reviewStamp(review.source)};
+          reviewSessions.current.get(activeId)?.progress.retire();
+          reviewSessions.current.set(activeId,saved);
+          refreshReports(n => n + 1);
+          const time = Date.now();
+          const reportId = completed ? Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-") : undefined;
+          if (completed && !saveMedals(activeId,completed.medals,hasStarterText(review.source)))
+            setNotice("评测完成了，但这次的勋章没能保存在浏览器里。");
+          void saveReport(activeId,saved,reportId).then(()=>{
+            if (completed && !writeScores(activeId,[...readScores(activeId),{time,score:completed.score,reportId}]) && activeIdRef.current===activeId)
+              setNotice("报告已保存，但浏览器没能保存评分记录。");
+          },()=>{
+            if (completed) writeScores(activeId,[...readScores(activeId),{time,score:completed.score}]);
+            if (activeIdRef.current===activeId) setNotice("报告只保留在当前页面，请在刷新前打开报告并下载 HTML。");
+          });
+        }}/>}
       {showHistory && <VersionHistory key={activeId} docId={activeId} current={()=>{freeApi.current?.flush();return ref.current}}
         close={()=>setShowHistory(false)}
         restore={value=>{setShowHistory(false);importDoc({...value,name:value.name.slice(0,32)+" · 恢复副本"})}}
@@ -2959,7 +3064,7 @@ export default function Studio() {
       )}
       <header className="app-header">
         <a className="brand" aria-label="Omni-Resume 本地简历编辑器" href="./">
-          <FileText className="brand-mark" size={24} strokeWidth={1.75} aria-hidden="true" />
+          <BrandPage/>
           <span>
             Omni-Resume<small>本地简历编辑器</small>
           </span>
@@ -2987,7 +3092,7 @@ export default function Studio() {
             }}
           >
             <ChevronDown size={14} />
-            <small>{docs.length}</small>
+            <small>{docs.length}{copiedId===activeId && <Copy aria-hidden="true" className="copy-flash" size={15} onAnimationEnd={e=>{if(e.target===e.currentTarget)setCopiedId("")}}/>}</small>
           </button>
           {docMenu && (
             <div className="doc-menu">
@@ -2996,7 +3101,8 @@ export default function Studio() {
               <button className="start-from-template" onClick={()=>{setDocMenu(false);setStarting(true)}}>
                 <FilePlus2 size={15}/>从模板新建
               </button>
-              <button className="start-from-template" onClick={openLatestDemo}>
+              <button className="start-from-template" onClick={choosePDF}><Upload size={15}/>评测 PDF</button>
+              <button className="start-from-template" style={{gridColumn:"1 / -1"}} onClick={openLatestDemo}>
                 <FileText size={15}/>打开脱敏示例
               </button>
               <div className="doc-actions">
@@ -3030,15 +3136,16 @@ export default function Studio() {
           className={`save-state ${saved.includes("失败") ? "error" : ""}`}
           role="status"
         >
-          {saved.includes("失败") ? (
+          {saved.includes("失败") || saved.includes("冲突") ? (
             <CircleAlert size={14} />
           ) : saved.includes("保存中") ? (
-            <Clock3 size={14} />
+            <PencilLine size={14} className="save-writing"/>
           ) : (
             <CircleCheck size={14} className={saved.startsWith("已保存") ? "saved-check" : ""} />
           )}
           {saved.startsWith("已保存") && (activeEntry?.folder||linkedFile)?"已保存 · "+syncLabel:saved}
         </span>
+        <div className="header-space" aria-hidden="true" />
         <div className="header-actions">
           <button
             className="icon-button theme-toggle"
@@ -3047,7 +3154,7 @@ export default function Studio() {
             title={dark ? "切换日间模式" : "切换夜间模式"}
             onClick={toggleAppearance}
           >
-            <SunMoon size={20} />
+            <ThemeIcon/>
           </button>
           <a
             className="icon-button github-link"
@@ -3131,6 +3238,7 @@ export default function Studio() {
                 )}
                 <button onClick={()=>{freeApi.current?.flush();setFileMenu(false);setShowHistory(true)}}><History size={15}/>历史版本</button>
                 <div className="menu-caption">导入与导出</div>
+                <button onClick={choosePDF}><Upload size={15}/>评测 PDF</button>
                 <button
                   onClick={() => {
                     freeApi.current?.flush();
@@ -3163,23 +3271,34 @@ export default function Studio() {
                   <Upload size={15} />
                   导入备份 / Markdown
                 </button>
+                <div className="menu-caption">全部简历与本地数据</div>
+                <button onClick={()=>{setFileMenu(false); void runBackup()}}>
+                  <Download size={15}/>下载全量备份
+                </button>
+                <button onClick={()=>{setFileMenu(false);backupRef.current?.click()}}>
+                  <Upload size={15}/>恢复全量备份
+                </button>
               </div>
             )}
           </div>
-          <ReviewTrigger key={activeId} doc={doc} id={activeId} session={session}
+          <ReviewCluster key={activeId} busy={preparingReview || (minimized && reviewStatus.startsWith("评测中"))}>
+            <ScoreHistory covered={!!review} key={activeId} id={activeId} busy={minimized && reviewStatus.startsWith("评测中")}/>
+            <MedalWall key={"medals-"+activeId} id={activeId} dark={dark} blocked={preparingReview || mode==="maker" || mode==="free" || !!preview} pending={!!review} start={startReview}/>
+            <ReviewTrigger key={activeId} doc={doc} id={activeId} session={session}
             changed={!!session && session.stamp!==stamp} status={minimized ? reviewStatus : ""}
             blocked={preparingReview || mode==="maker" || mode==="free" || !!preview}
             quiet={!!review || !!exportIssues || !!reviewEdit || !!spill || (!!notice && !notice.startsWith("已")) || agentOpen}
             preparing={preparingReview} start={startReview}
             reopen={()=>{
-              if(session && !openReview(session.report,locateFromReport,()=>changedLines(session.originals)))
+              if(session && !openReview(session.report,locateFromReport,session.progress))
                 setNotice("未能打开报告，请允许弹出窗口。");
             }}/>
+          </ReviewCluster>
 
           <button
             className="primary"
             data-exporting={exportBusy}
-            disabled={exportBusy || mode === "maker" || preview?.kind==="fit"}
+            disabled={exportBusy || mode === "maker"}
             onClick={async () => {
               if (mode === "free") {
                 await freeApi.current?.print();
@@ -3222,7 +3341,16 @@ export default function Studio() {
                   root?.querySelectorAll(".resume-paper").length ?? 1,
                   {width:paperWidth,height:paperHeight},
                 );
-                if (root) issues.push(...checkRendered(root));
+                if (root) {
+                  const sheets = Array.from(root.querySelectorAll(".resume-paper"));
+                  for (const issue of issues) {
+                    if (!issue.lineId || issue.page !== undefined) continue;
+                    const page = sheets.findIndex(sheet =>
+                      sheet.querySelector(`[data-line="${CSS.escape(issue.lineId!)}"]`));
+                    if (page >= 0) issue.page = page;
+                  }
+                  issues.push(...checkRendered(root));
+                }
                 if (!fontsReady || document.fonts.status !== "loaded")
                   issues.push({
                     message:
@@ -3239,7 +3367,7 @@ export default function Studio() {
             }}
           >
             <Download size={16} className="pdf-download" />
-            {exportBusy ? "准备导出…" : "导出 PDF"}
+            <span>{exportBusy ? "准备导出…" : <>导出 <span className="pdf-format">PDF</span></>}</span>
           </button>
         </div>
       </header>
@@ -3251,7 +3379,20 @@ export default function Studio() {
         磁盘文件已变化或暂时无法读取，已暂停写回。
         <button onClick={readDisk}>重新读取文件</button>
       </div>}
-      {removedFrom===doc && <div className="notice review-undo" role="status">已删除内容 <button onClick={()=>{undo();setRemovedFrom(null)}}>撤销</button></div>}
+      {reminder.due && !conflict && !diskChanged && removedFrom !== doc &&
+        !starting && !saved.includes("失败") && (!notice || /^已(加入|应用|载入|导入)/.test(notice)) && (
+        <div className="notice backup-reminder" role="status">
+          <span>简历保存在此浏览器，建议下载全量备份。</span>
+          <button onClick={() => void runBackup()}>立即备份</button>
+          <button onClick={reminder.later}>7 天后提醒</button>
+        </div>
+      )}
+      {removedFrom === doc && (
+        <div className="notice review-undo" role="status">
+          已删除内容
+          <button onClick={() => { undo(); setRemovedFrom(null); }}>撤销删除</button>
+        </div>
+      )}
       {notice && !/^已(加入|应用|载入|导入)/.test(notice) && (
         <div className="notice" role="status">
           {notice}
@@ -3266,11 +3407,11 @@ export default function Studio() {
         aria-label={editorOpen ? "收起编辑区" : "展开编辑区"}
         title={editorOpen ? "收起编辑区" : "展开编辑区"}
         onClick={() => {
-          setEditorOpen(!editorOpen);
+          toggleEditor(!editorOpen);
           if (!editorOpen) setMobile("editor");
         }}
       >
-        <PanelLeft size={17} />
+        <DrawerIcon/>
       </button>
       {(mode === "maker" || mode === "free") && !propertiesOpen && !agentOpen && (
         <button
@@ -3382,7 +3523,7 @@ export default function Studio() {
                     <button
                       title="收起编辑区"
                       aria-label="收起编辑区"
-                      onClick={() => setEditorOpen(false)}
+                      onClick={() => toggleEditor(false)}
                     >
                       <PanelLeft size={16} />
                     </button>
@@ -3600,23 +3741,24 @@ export default function Studio() {
                 }}
                 onFit={() => setAutoZoom(true)}
               >
-                {session && !preview && !exportIssues && !review && <ReviewMarks marksRef={marksRef} onEdit={editFromReview} key={activeId} doc={doc} session={session} workspace={workspace} pages={pages}
+                {session && !preview && !exportIssues && !review && <ReviewMarks reassess={startReview} marksRef={marksRef} onEdit={editFromReview} key={activeId} doc={doc} session={session} workspace={workspace} pages={pages}
                   locate={id=>{setEditorOpen(true);setMobile("preview");requestAnimationFrame(()=>{locate(id);revealInPaper(id)})}}/>}
                 <QuickActions trigger={iconTrigger} key={activeId + mode} doc={doc} selected={selected}
                   templatesOpen={libraryOpen} onToggleTemplates={() => setLibraryOpen(open => !open)}
-                  disabled={!!preview || agentOpen} apply={historyUpdate} fit={fitOnePage} fitting={preview?.kind==="fit" && previewPageCount===1} />
+                  disabled={!!preview || agentOpen} apply={historyUpdate} />
+
               </PreviewZoom>
             </div>
             {preview && (
               <div className="preview-banner" role="status">
                 <span>
-                  <b>{preview.kind === "fit" ? "一页预览" : preview.kind === "agent" ? "排版预览" : "插入预览"}</b>{" "}
+                  <b>{preview.kind === "agent" ? "排版预览" : "插入预览"}</b>{" "}
                   {preview.label}
                   {preview.kind === "agent"
                     ? "。这是助手改完的效果，确认后才写进简历。"
-                    : preview.kind === "fit" ? (previewPageCount === 1 ? "" : "。当前仍超过一页，请取消。") : "。单击固定预览，双击卡片直接加入。"}
+                    : "。单击固定预览，双击卡片直接加入。"}
                 </span>
-                <button disabled={preview.kind==="fit" && previewPageCount!==1} onClick={confirmPreview}>
+                <button onClick={confirmPreview}>
                   {preview.kind === "agent" ? "接受" : "确认应用"}
                 </button>
                 <button onClick={cancelPreview}>
@@ -3624,6 +3766,7 @@ export default function Studio() {
                 </button>
               </div>
             )}
+            <div className="review-stage">
             <div
               ref={workspace}
               onMouseMove={(e) => {
@@ -3669,15 +3812,15 @@ export default function Studio() {
                       {page===0 && justFit && <span className="page-success" role="status">✦ 刚好一页</span>}
                       {paperMode !== "long" && previewPageCount > 1 && ` · 共 ${previewPageCount} 页`}
                       {page===0 && spill && !preview && <span className="spill-tools">
-                        <span>第二页仅占约 {Math.max(1,Math.round(pages[1].reduce((n,p)=>n+p.height,0)*100/basePaperHeight))}%</span>
+                        <span>第二页只用了约 {Math.max(1,Math.round(pages[1].reduce((n,p)=>n+p.height,0)*100/basePaperHeight))}%</span>
                         <button onClick={locateSpill}>定位跨页内容</button>
-                        <button onClick={fitOnePage}>预览单页排版</button>
                       </span>}
                     </span>
                     {renderPaper(page, zoom)}
                   </div>
                 ),
               )}
+            </div>
             </div>
           </main>
           {agentOpen
@@ -4013,6 +4156,14 @@ export default function Studio() {
           width: paperWidth - view.settings.left - view.settings.right,
         }}
       />
+      <input hidden ref={backupRef} type="file" accept=".json" aria-label="选择全量备份"
+        onChange={async e=>{
+          const file=e.target.files?.[0];
+          e.target.value="";
+          if (!file) return;
+          try { await runBackup(JSON.parse(await file.text())); }
+          catch { setNotice("无法读取全量备份，请检查文件。原简历已保留。"); }
+        }}/>
       <input
         hidden
         ref={fileRef}
@@ -4023,11 +4174,13 @@ export default function Studio() {
           e.target.value = "";
           if (!file) return;
           try {
-            if (file.size > 22000000) throw new Error("文件过大。");
+            if (!file.name.endsWith(".json") && file.size > 22000000) throw new Error("文件过大。");
             const text = await file.text();
             if (file.name.endsWith(".json")) {
               // 备份文件当成一份新简历，不覆盖当前这份
-              importDoc(readResume(JSON.parse(text)));
+              const parsed=JSON.parse(text);
+              if (parsed?.format===backupFormat) await runBackup(parsed);
+              else await importDoc(readResume(parsed));
             } else {
               historyUpdate({
                 ...doc,
@@ -4070,7 +4223,15 @@ export default function Studio() {
           onContinue={() => {
             setExportIssues(null);
             requestAnimationFrame(() =>
-              requestAnimationFrame(() => window.print()),
+              requestAnimationFrame(() => {
+                window.print();
+                if (!exportIssues.length && !wishedOnPrint.current) {
+                  wishedOnPrint.current = true;
+                  const wish = "祝你收到好消息。";
+                  setNotice(old=>!old || old.startsWith("已") ? wish : old);
+                  window.setTimeout(()=>setNotice(old=>old===wish ? "" : old),3200);
+                }
+              }),
             );
           }}
         />
@@ -4164,185 +4325,201 @@ export default function Studio() {
             </div>
             {modal === "type" ? (
               <>
-                <h3 className="settings-caption">段落样式</h3>
-                <div className="type-grid">
-                  <span>内容类型</span>
-                  <span>上间距</span>
-                  <span>下间距</span>
-                  <span>字号</span>
-                  {(
-                    Object.keys(
-                      doc.settings.types,
-                    ) as (keyof Settings["types"])[]
-                  ).map((k) => (
-                    <div className="type-row" key={k}>
-                      <strong>{kindLabels[k]}</strong>
-                      {(["before", "after", "size"] as const).map((field) => (
-                        <NumericInput
-                          key={field}
-                          label={`${kindLabels[k]}${field === "before" ? "上间距" : field === "after" ? "下间距" : "字号"}`}
-                          value={doc.settings.types[k][field]}
-                          min={field === "size" ? 1 : 0}
-                          max={field === "size" ? 300 : 40}
-                          step={field === "size" ? 0.5 : 1}
-                          onChange={(n) =>
-                            settings({
-                              types: {
-                                ...doc.settings.types,
-                                [k]: { ...doc.settings.types[k], [field]: n },
-                              },
-                            })
-                          }
-                        />
-                      ))}
-                    </div>
+                <div className="type-switch" role="group" aria-label="排版设置">
+                  {(["段落样式", "页面与文字"] as const).map((name) => (
+                    <button key={name} aria-pressed={typePage === name} onClick={() => setTypePage(name)}>
+                      {name}
+                    </button>
                   ))}
                 </div>
-                <h3 className="settings-caption">页面与文字</h3>
-                <div className="page-settings">
-                  <NumberField
-                    label="行距倍数"
-                    value={doc.settings.lineHeight}
-                    min={1.1}
-                    max={2.2}
-                    step={0.05}
-                    onChange={(n) => settings({ lineHeight: n })}
-                  />
-                  <NumberField
-                    label="正文行距"
-                    value={doc.settings.bodyLineHeight ?? doc.settings.lineHeight}
-                    min={1.1}
-                    max={2.2}
-                    step={0.05}
-                    onChange={(n) => settings({ bodyLineHeight: n === doc.settings.lineHeight ? undefined : n })}
-                  />
-                  <label className="number-label">
-                    <span>文字层次</span>
-                    <select
-                      value={doc.settings.layeredTypography ? "layered" : "plain"}
-                      onChange={(e) => settings({ layeredTypography: e.target.value === "layered" })}
-                    >
-                      <option value="plain">普通</option>
-                      <option value="layered">分层强调</option>
-                    </select>
-                  </label>
-                  <NumberField
-                    label="正文字距"
-                    value={doc.settings.bodyLetterSpacing}
-                    min={-0.5}
-                    max={1}
-                    step={0.02}
-                    onChange={(n) => settings({ bodyLetterSpacing: n })}
-                  />
-                  <NumberField
-                    label="标题字距"
-                    value={doc.settings.titleLetterSpacing ?? 0}
-                    min={-0.5}
-                    max={1}
-                    step={0.05}
-                    onChange={(n) => settings({ titleLetterSpacing: n })}
-                  />
-                  <NumberField
-                    label="列表到下个标题的间距"
-                    value={doc.settings.bulletBeforeHeadingGap ?? 0}
-                    min={0}
-                    max={16}
-                    onChange={(n) => settings({ bulletBeforeHeadingGap: n })}
-                  />
-                  {selectedSection && (
+                {typePage === "段落样式" ? (
+                  <div className="type-grid">
+                    <span>内容类型</span>
+                    <span>上间距</span>
+                    <span>下间距</span>
+                    <span>字号</span>
+                    {(
+                      Object.keys(
+                        doc.settings.types,
+                      ) as (keyof Settings["types"])[]
+                    ).map((k) => (
+                      <div className="type-row" key={k}>
+                        <strong>{kindLabels[k]}</strong>
+                        {(["before", "after", "size"] as const).map((field) => (
+                          <NumericInput
+                            key={field}
+                            label={`${kindLabels[k]}${field === "before" ? "上间距" : field === "after" ? "下间距" : "字号"}`}
+                            value={doc.settings.types[k][field]}
+                            min={field === "size" ? 1 : 0}
+                            max={field === "size" ? 300 : 40}
+                            step={field === "size" ? 0.5 : 1}
+                            onChange={(n) =>
+                              settings({
+                                types: {
+                                  ...doc.settings.types,
+                                  [k]: { ...doc.settings.types[k], [field]: n },
+                                },
+                              })
+                            }
+                          />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                <div className="type-options">
+                  <h3 className="settings-caption">字体与样式</h3>
+                  <div className="page-settings">
+                    <label className="number-label">
+                      <span>字体</span>{" "}
+                      <select
+                        aria-label="简历字体"
+                        value={doc.settings.font}
+                        onChange={(e) =>
+                          settings({ font: e.target.value as Settings["font"] })
+                        }
+                      >
+                        <option value="sans">Noto 黑体</option>
+                        <option value="serif">Noto 宋体</option>
+                        <option value="nunito">Nunito</option>
+                      </select></label>
+                    <label className="number-label">
+                      <span>文字层次</span>
+                      <select
+                        value={doc.settings.layeredTypography ? "layered" : "plain"}
+                        onChange={(e) => settings({ layeredTypography: e.target.value === "layered" })}
+                      >
+                        <option value="plain">普通</option>
+                        <option value="layered">分层强调</option>
+                      </select>
+                    </label>
+                    <label className="number-label">
+                      <span>条目标题样式</span>
+                      <select
+                        value={doc.settings.entryBarRadius === undefined ? "plain" : "bar"}
+                        onChange={(e) =>
+                          settings({ entryBarRadius: e.target.value === "bar" ? 5 : undefined })
+                        }
+                      >
+                        <option value="plain">普通</option>
+                        <option value="bar">浅灰标题栏</option>
+                      </select>
+                    </label>
+                    {doc.settings.entryBarRadius !== undefined && (
+                      <NumberField
+                        label="标题栏圆角"
+                        value={doc.settings.entryBarRadius}
+                        min={0}
+                        max={16}
+                        onChange={(n) => settings({ entryBarRadius: n })}
+                      />
+                    )}
+                    {doc.settings.entryBarRadius !== undefined && doc.pictures.some(isCrest) && (
+                      <label className="number-label">
+                        <span>校徽位置</span>
+                        <select
+                          value={doc.pictures.find((p) => isCrest(p) && p.entryIcon)?.anchor ?? ""}
+                          onChange={(e) => {
+                            const anchor = e.target.value || undefined;
+                            const current = ref.current;
+                            const crest = current.pictures.find(isCrest);
+                            if (!crest) return;
+                            historyUpdate({
+                              ...current,
+                              pictures: current.pictures.map((p) =>
+                                p.id === crest.id ? { ...p, anchor, entryIcon: Boolean(anchor) } : p,
+                              ),
+                            });
+                          }}
+                        >
+                          <option value="">浮动摆放</option>
+                          {doc.lines.filter((line) => line.kind === "entry").map((line) => (
+                            <option key={line.id} value={line.id}>
+                              {line.text.split(" | ")[0].replace(/<[^>]*>|:[a-z]+:|\*\*/g, "").trim()}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                  <h3 className="settings-caption">行距与字距</h3>
+                  <div className="page-settings">
                     <NumberField
-                      label="当前板块上方间距"
-                      value={selectedSection.before ?? doc.settings.types.section.before}
-                      max={40}
-                      onChange={(n) => {
-                        const current = ref.current;
-                        historyUpdate({
-                          ...current,
-                          lines: current.lines.map((line) =>
-                            line.id === selectedSection.id
-                              ? { ...line, before: n === current.settings.types.section.before ? undefined : n }
-                              : line,
-                          ),
-                        });
-                      }}
+                      label="行距倍数"
+                      value={doc.settings.lineHeight}
+                      min={1.1}
+                      max={2.2}
+                      step={0.05}
+                      onChange={(n) => settings({ lineHeight: n })}
                     />
-                  )}
-                  <label className="number-label">
-                    <span>条目标题样式</span>
-                    <select
-                      value={doc.settings.entryBarRadius === undefined ? "plain" : "bar"}
-                      onChange={(e) =>
-                        settings({ entryBarRadius: e.target.value === "bar" ? 5 : undefined })
-                      }
-                    >
-                      <option value="plain">普通</option>
-                      <option value="bar">浅灰标题栏</option>
-                    </select>
-                  </label>
-                  {doc.settings.entryBarRadius !== undefined && (
                     <NumberField
-                      label="标题栏圆角"
-                      value={doc.settings.entryBarRadius}
+                      label="正文行距"
+                      value={doc.settings.bodyLineHeight ?? doc.settings.lineHeight}
+                      min={1.1}
+                      max={2.2}
+                      step={0.05}
+                      onChange={(n) => settings({ bodyLineHeight: n === doc.settings.lineHeight ? undefined : n })}
+                    />
+                    <NumberField
+                      label="标题字距"
+                      value={doc.settings.titleLetterSpacing ?? 0}
+                      min={-0.5}
+                      max={1}
+                      step={0.05}
+                      onChange={(n) => settings({ titleLetterSpacing: n })}
+                    />
+                    <NumberField
+                      label="正文字距"
+                      value={doc.settings.bodyLetterSpacing}
+                      min={-0.5}
+                      max={1}
+                      step={0.02}
+                      onChange={(n) => settings({ bodyLetterSpacing: n })}
+                    />
+                    <NumberField
+                      label="列表与下个标题间距"
+                      value={doc.settings.bulletBeforeHeadingGap ?? 0}
                       min={0}
                       max={16}
-                      onChange={(n) => settings({ entryBarRadius: n })}
+                      onChange={(n) => settings({ bulletBeforeHeadingGap: n })}
                     />
-                  )}
-                  {doc.settings.entryBarRadius !== undefined && doc.pictures.some(isCrest) && (
-                    <label className="number-label">
-                      <span>校徽位置</span>
-                      <select
-                        value={doc.pictures.find((p) => isCrest(p) && p.entryIcon)?.anchor ?? ""}
-                        onChange={(e) => {
-                          const anchor = e.target.value || undefined;
+                    {selectedSection && (
+                      <NumberField
+                        label="当前板块上方间距"
+                        value={selectedSection.before ?? doc.settings.types.section.before}
+                        max={40}
+                        onChange={(n) => {
                           const current = ref.current;
-                          const crest = current.pictures.find(isCrest);
-                          if (!crest) return;
                           historyUpdate({
                             ...current,
-                            pictures: current.pictures.map((p) =>
-                              p.id === crest.id ? { ...p, anchor, entryIcon: Boolean(anchor) } : p,
+                            lines: current.lines.map((line) =>
+                              line.id === selectedSection.id
+                                ? { ...line, before: n === current.settings.types.section.before ? undefined : n }
+                                : line,
                             ),
                           });
                         }}
-                      >
-                        <option value="">浮动摆放</option>
-                        {doc.lines.filter((line) => line.kind === "entry").map((line) => (
-                          <option key={line.id} value={line.id}>
-                            {line.text.split(" | ")[0].replace(/<[^>]*>|:[a-z]+:|\*\*/g, "").trim()}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {(["top", "bottom", "left", "right"] as const).map(
-                    (key, i) => (
-                      <NumberField
-                        key={key}
-                        label={
-                          ["上页边距", "下页边距", "左页边距", "右页边距"][i]
-                        }
-                        value={doc.settings[key]}
-                        min={12}
-                        onChange={(n) => settings({ [key]: n })}
                       />
-                    ),
-                  )}
-                  <label className="number-label">
-                    <span>字体</span>{" "}
-                    <select
-                      aria-label="简历字体"
-                      value={doc.settings.font}
-                      onChange={(e) =>
-                        settings({ font: e.target.value as Settings["font"] })
-                      }
-                    >
-                      <option value="sans">Noto 黑体</option>
-                      <option value="serif">Noto 宋体</option>
-                      <option value="nunito">Nunito</option>
-                    </select>
-                  </label>
+                    )}
+                  </div>
+                  <h3 className="settings-caption">页边距</h3>
+                  <div className="page-settings">
+                    {(["top", "bottom", "left", "right"] as const).map(
+                      (key, i) => (
+                        <NumberField
+                          key={key}
+                          label={
+                            ["上页边距", "下页边距", "左页边距", "右页边距"][i]
+                          }
+                          value={doc.settings[key]}
+                          min={12}
+                          onChange={(n) => settings({ [key]: n })}
+                        />
+                      ),
+                    )}
+                  </div>
                 </div>
+                )}
                 <button className="primary" onClick={() => setModal(null)}>
                   完成调整
                 </button>
@@ -4394,7 +4571,7 @@ export default function Studio() {
                   顶栏 <b>↶ ↷</b> 或 <code>Ctrl+Z</code> /{" "}
                   <code>Ctrl+Shift+Z</code>， 最多 60
                   步，连续打字会合并成一步。改动会自动存到本机浏览器，
-                  顶栏右侧显示「已保存到浏览器」。
+                  顶栏右侧显示「已保存 · 当前浏览器」。
                 </p>
                 <p>
                   <b>8. AI 排版（对话）：</b>
@@ -4435,14 +4612,12 @@ export default function Studio() {
                   「导出 PDF」打开打印窗口，选“另存为 PDF”，A4、100%
                   缩放、关闭页眉页脚、 勾选背景图形。「文件」菜单可下载 JSON
                   备份、导出 Markdown、导入备份或 Markdown； 导入 JSON
-                  会新增一份简历，不会覆盖当前这份。
+                  会新增一份简历，不会覆盖当前这份。换设备时选择「下载全量备份」，再用「恢复全量备份」添加副本。
                 </p>
                 <p className="muted">
                   <b>数据存在哪：</b>
                   全部保存在这台电脑的浏览器本地，没有账号、不上传。清除浏览器数据、
-                  换浏览器或换设备都会看不到；照片以 base64
-                  存在简历里，浏览器容量约 5MB，
-                  放多张大图可能保存失败。重要版本请下载 JSON 备份。
+                  换浏览器或换设备都可能看不到。全量备份包含照片、历史版本和助手对话，文件未加密，请妥善保管。
                 </p>
                 <p className="muted">
                   <b>联网范围：</b>

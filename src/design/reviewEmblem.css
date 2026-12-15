@@ -1,0 +1,28 @@
+.review-emblem { width: 38px; height: 38px; overflow: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .review-emblem .review-pencil {
+    transform-origin: 27px 32px;
+    animation: review-write .62s var(--ease-out) both;
+  }
+  .review-emblem .review-ink {
+    stroke-dasharray: 14;
+    animation: tick-trace .4s ease-out .1s backwards;
+  }
+  .review-emblem .review-glint {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: review-glint .45s var(--ease-out) .24s backwards;
+  }
+  .review-scanline { animation: review-sweep .75s ease-in-out; }
+}
+@keyframes review-write {
+  0% { transform: translate(-10px, -5px) rotate(-12deg); }
+  20% { transform: translate(-10px, 0); }
+  65% { transform: translate(-3px, -1px) rotate(5deg); }
+  82% { transform: translate(0, -2px); }
+}
+@keyframes review-glint {
+  from { transform: rotate(-35deg) scale(0); }
+  65% { transform: rotate(8deg) scale(1.18); }
+}
+@keyframes review-sweep { from { translate: 0 -13px; } 65% { translate: 0 8px; } }

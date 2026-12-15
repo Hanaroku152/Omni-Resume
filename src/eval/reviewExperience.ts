@@ -2,6 +2,30 @@ import type { Resume } from "../flow";
 import { hasPlaceholder } from "../placeholders";
 import { hasStarterText } from "../starter";
 import type { Session } from "./ReviewPanel";
+import type { Note } from "./manuscript";
+import { uniqueSpan } from "./anchors";
+
+function lineIds(note: Note) {
+  return [...new Set([...(note.targets ?? []).map(t => t.id), note.lineId])]
+    .filter((id): id is string => !!id);
+}
+
+// The evidence can survive an edit elsewhere on the line. Drafts still require
+// an exact match of the entire original before they can be applied.
+export function noteChanged(note: Note, originals: Map<string,string>, lines: Map<string,string>) {
+  return lineIds(note).some(id => {
+    const before = originals.get(id), after = lines.get(id);
+    if (after == null || before == null) return true;
+    if (before === after) return false;
+    if (note.margin || note.rule === "emphasis" || note.dimension === "视觉与排版") return true;
+    const refs = note.targets?.filter(t => t.id === id);
+    if (!refs?.length) return true;
+    const plain = (text: string) => text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/[\s\u200b\u00ad]/g, "");
+    const oldText = plain(before), newText = plain(after);
+    return refs.some(t => t.kind !== "text" || !t.exact ||
+      uniqueSpan(oldText, t) < 0 || uniqueSpan(newText, t) < 0);
+  });
+}
 
 export function reviewReady(doc: Resume) {
   const lines = doc.lines;
@@ -57,13 +81,12 @@ export function reviewStamp(doc: Resume) {
 }
 
 export function liveNotes(session: Session | undefined, doc: Resume) {
+  if (!session) return [];
   const lines = new Map(doc.lines.map((l) => [l.id, l.text]));
-  return (session?.notes || []).flatMap((note) => {
-    const ids = [
-      ...new Set([...(note.targets || []).map((t) => t.id), note.lineId]),
-    ].filter((id): id is string => !!id);
+  return (session.notes || []).flatMap((note, index) => {
+    const ids = lineIds(note);
     const remaining = ids.filter(id => lines.has(id));
-    const changed = ids.some(id => !lines.has(id) || lines.get(id) !== session?.originals.get(id));
-    return remaining.length ? [{note, id: remaining[0], ids: remaining, changed}] : [];
+    const changed = noteChanged(note, session.originals, lines);
+    return remaining.length ? [{note, index, id: remaining[0], ids: remaining, changed}] : [];
   });
 }

@@ -5,7 +5,7 @@ export const profiles: Record<string, string[]> = {
   大模型应用: ["模型接入", "上下文管理", "效果评测"],
   前端开发: ["界面开发", "交互体验", "性能优化", "工程质量"],
   推荐算法: ["特征工程", "模型训练", "召回排序", "效果评测"],
-  "AI Infra": ["推理优化", "性能优化", "可靠性"],
+  "AI Infra": ["模型系统", "资源与通信", "性能优化", "可靠性"],
   大模型算法: ["模型训练", "实验设计", "效果评测", "数据质量"],
   科研岗位: ["研究方法", "实验设计", "效果评测", "研究复现"],
   基础架构: ["服务开发", "并发处理", "性能优化", "可靠性"],
@@ -13,22 +13,23 @@ export const profiles: Record<string, string[]> = {
   搜索广告: ["召回排序", "特征工程", "效果评测"],
   自然语言处理: ["模型训练", "实验设计", "效果评测"],
   计算机视觉: ["模型训练", "图像处理", "实验设计", "效果评测"],
-  测试开发: ["工程质量", "可靠性"],
+  测试开发: ["工程质量", "可靠性", "缺陷定位", "测试设计"],
   嵌入式开发: ["硬件接口", "可靠性", "性能优化", "工程质量"],
   数据工程: ["数据存储", "数据管道", "数据质量", "可靠性"],
 };
 // Extra practice can illustrate a role, but only an explicit JD can require it.
-const specialties: Record<string, string[]> = {
-  后端开发: ["并发处理", "可观测性"],
-  前端开发: ["可观测性"],
+export const specialties: Record<string, string[]> = {
+  后端开发: ["并发处理", "可观测性","消息投递","容量治理"],
+  前端开发: ["可观测性","渲染机制","构建优化","跨端兼容"],
   基础架构: ["可观测性"],
   数据工程: ["可观测性"],
-  测试开发: ["可观测性", "性能优化"],
-  "AI Infra": ["分布式训练", "可观测性"],
-  推荐算法: ["在线实验"],
-  搜索广告: ["在线实验"],
-  大模型应用: ["检索增强", "推理优化"],
-  大模型算法: ["推理优化"],
+  测试开发: ["可观测性", "性能优化","测试平台"],
+  "AI Infra": ["推理优化", "分布式训练", "分布式推理", "显存管理", "高速网络", "算子编译", "可观测性"],
+  推荐算法: ["在线实验","多目标学习","数据质量"],
+  搜索广告: ["在线实验","多目标学习","数据质量"],
+  "Agent 开发": ["检索增强","执行控制"],
+  大模型应用: ["检索增强", "推理优化","执行控制"],
+  大模型算法: ["推理优化","偏好对齐","训练效率"],
   自然语言处理: ["检索增强"],
 };
 export const stages: Record<string, { hint: string; focus: RegExp }> = {
@@ -62,7 +63,13 @@ export const stages: Record<string, { hint: string; focus: RegExp }> = {
   },
 };
 export const vocabulary: Record<string, RegExp> = {
-  分布式训练: /多卡|并行训练|分布式训练|DeepSpeed|FSDP/i,
+  模型系统: /推理(?:引擎|系统|服务|调度|优化)|模型(?:服务|部署|编译)|训练(?:平台|框架|系统|加速)|vLLM|SGLang|TensorRT|Prefill|Decode.{0,10}(?:调度|缓存|拉取)|KV\s*Cache|并行训练|分布式训练|FSDP|DeepSpeed|算子(?:开发|优化|融合)|LLM\s*Serving/i,
+  资源与通信: /显存|多卡|跨机|内存池|通信开销|集合通信|并行策略|分片训练|RDMA|NVLink|NCCL|AllReduce|KV\s*(?:传输|缓存|卸载|Cache)|Token\s*预算|CUDA\s*Graph/i,
+  显存管理: /显存|KV\s*(?:缓存|卸载|Cache)|Offload|PagedAttention/i,
+  高速网络: /RDMA|NVLink|IBverbs|RoCE|GPUDirect/i,
+  分布式推理: /分布式推理|多卡.{0,10}(?:推理|Serving|Prefill)|PD\s*分离|跨机\s*KV/i,
+  算子编译: /算子(?:开发|融合|优化)|Triton|MLIR|TVM|CUDA\s*Graph/i,
+  分布式训练: /多卡训练|并行训练|分布式训练|DeepSpeed|FSDP/i,
   实验设计: /消融|对照实验|基线|baseline|ablation/i,
   研究方法: /提出|假设|推导|研究方法|方法改进/,
   研究复现: /复现|开源代码|实验脚本|reproduce/i,
@@ -74,29 +81,41 @@ export const vocabulary: Record<string, RegExp> = {
     /持久化|落库|数据读写|增删改查|数据库|MySQL|PostgreSQL|SQL|Redis|缓存|索引/i,
   并发处理: /并发|线程|异步|消息队列|MQ|Kafka|WebSocket/i,
   可靠性:
-    /异常处理|错误处理|参数校验|输入校验|事务处理|回归用例|回归测试|重试|熔断|恢复|隔离|容灾|幂等|容错|降级|一致性|回滚/,
+    /回归门禁|淘汰后.{0,8}重载|(?:规避|避免|解决).{0,26}(?:写冲突|资源耗尽|描述符耗尽)|异常处理|错误处理|参数校验|输入校验|事务处理|回归用例|回归测试|重试|熔断|恢复|隔离|容灾|幂等|容错|降级|一致性|回滚/,
   可观测性:
     /可观测性|日志采集|日志追踪|服务监控|指标监控|链路追踪|分布式追踪|\bTrace\b|OpenTelemetry|链路跟踪|告警治理/i,
   任务编排: /编排|工作流|Workflow|DAG|任务调度/i,
   工具调用: /Tool Use|工具调用|MCP|Skill|function calling|tool calling/i,
   上下文管理: /上下文|记忆|Prompt Cache/i,
-  效果评测: /评测|评估|评测集|benchmark|命中率|召回率|AUC|准确率/i,
+  效果评测: /NDCG|盲评|任务成功率|评测|评估|评测集|benchmark|命中率|召回率|AUC|准确率/i,
   模型接入: /模型调用|大模型|LLM|OpenAI|模型接口/i,
   检索增强: /检索|RAG\b|Rerank|Embedding|向量|BM25/i,
-  推理优化: /量化|推理|vLLM|KV Cache|Token/i,
-  界面开发: /React|Vue|组件|前端|网页|页面/i,
-  交互体验: /无障碍|响应式|交互|动效|可访问性/,
-  性能优化: /耗时|性能|延迟|首屏|懒加载|体积/,
-  工程质量: /单元测试|回归测试|构建|CI\/CD|自动化测试/,
-  特征工程: /样本|特征工程|特征处理/,
-  模型训练: /训练|微调|蒸馏|LoRA/i,
+  推理优化: /量化|推理|vLLM|Prefill|KV\s*Cache|Token/i,
+  跨端兼容:/浏览器兼容|兼容性|小程序|跨端适配|WebView/i,
+  消息投递:/消息顺序|重复消费|死信|消息积压|可靠投递|消费位点|消息队列/,
+  容量治理:/容量规划|限流|扩容|降级|热点治理|负载均衡/,
+  缺陷定位:/缺陷|复现|失败归因|误报|漏报|排障|根因|故障定位/,
+  测试设计:/测试用例|断言|边界值|等价类|数据构造|用例设计|故障注入|流量回放|测试数据/,
+  测试平台:/测试平台|测试调度|环境隔离|质量门禁|录制回放|GUI\s*Agent/i,
+  渲染机制:/增量渲染|虚拟列表|分帧|离屏绘制|重绘|重排布局/,
+  构建优化:/Tree.Shaking|依赖图|代码分割|分包|构建耗时/i,
+  多目标学习:/多任务|多目标|MMoE|LHUC|MMCN/i,
+  偏好对齐:/奖励模型|偏好对|DPO|GRPO|RLHF/i,
+  训练效率:/梯度累积|混合精度|梯度检查点|训练吞吐/,
+  执行控制:/状态机|检查点|断点恢复|工具路由|人工接管/,
+  界面开发: /浏览器|DOM|画布|虚拟列表|React|Vue|组件|前端|网页|页面/i,
+  交互体验: /焦点管理|键盘导航|撤销栈|拖拽|虚拟滚动|无障碍|响应式|交互|动效|可访问性/,
+  性能优化: /LCP|INP|CLS|帧率|长任务|耗时|性能|延迟|首屏|懒加载|体积|吞吐|带宽|TTFT|\bITL\b|P(?:95|99)/i,
+  工程质量: /断言|测试平台|回归门禁|集成测试|单元测试|回归测试|构建|CI\/CD|自动化测试/,
+  特征工程: /负采样|特征交叉|样本|特征工程|特征处理/,
+  模型训练: /SFT|DPO|GRPO|训练|微调|蒸馏|LoRA/i,
   召回排序: /召回|推荐|排序|重排/,
   在线实验: /灰度|AB 实验|A\/B|分流/i,
   数据管道: /ETL|数据管道|数仓|Flink|Spark/i,
   数据质量: /清洗|校验|去重|缺失值/,
 };
 export const policy = {
-  version: "9.11",
+  version: "10.1",
   longLine: 120,
   bodyPt: 8.5,
   minLineRatio: 1.2,
@@ -115,6 +134,7 @@ export const tech = [
   "JavaScript",
   "C++",
   "Rust",
+  "CUDA", "RDMA", "NCCL", "KV Cache", "vLLM", "SGLang", "TensorRT", "Triton", "分布式推理", "显存管理",
   "SQL",
   "MySQL",
   "PostgreSQL",
@@ -294,10 +314,13 @@ export function inferTarget(lines: string[], documentName = ""): Target {
       .match(
         /(?:求职意向|求职方向|目标岗位|应聘岗位)\s*[:：]\s*([^|｜\n]+)/,
       )?.[1] ?? documentName;
+  const normalized = intent.replace(/搜广推(?:算法)?|广告算法|排序算法/g,"推荐算法")
+    .replace(/LLM\s*算法/gi,"大模型算法").replace(/测开|质量工程|SDET/gi,"测试开发")
+    .replace(/AI\s*Infra|推理系统|推理引擎/gi,"AI Infra");
   const roles = Object.keys(profiles)
     .map((name) => {
       const keyword = name.replace(/开发$/, "").trim();
-      return { name, pos: intent.toLowerCase().indexOf(keyword.toLowerCase()) };
+      return { name, pos: normalized.toLowerCase().indexOf(keyword.toLowerCase()) };
     })
     .filter((r) => r.pos >= 0)
     .sort((a, b) => a.pos - b.pos)

@@ -63,10 +63,11 @@ export function grade(r: Evaluation, incomplete = false) {
   const denominator = known.reduce((s, d) => s + d.weight, 0);
   const sufficient =
     !incomplete &&
+    (!r.pdfSource || r.checks.some(c => c.id === "B1" && c.state !== "unknown" && c.state !== "na")) &&
     !r.checks.some((c) => c.id.startsWith("M") && c.state === "unknown") &&
     known.length >= 4 &&
     dimensions
-      .filter((d) => !d.ids.includes("coverage") && !d.ids.includes("B3"))
+      .filter((d) => !d.ids.includes("coverage") && !d.ids.includes("B3") && !(r.pdfSource && d.ids.includes("L1")))
       .every((d) => d.score !== null) &&
     !r.checks.some((c) => c.id === "L1" && c.state === "unknown");
   const raw = sufficient

@@ -1,0 +1,106 @@
+import { requestStubReview } from "./reviewStub";
+import { test, expect } from "@playwright/test";
+test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
+  page,
+  context,
+}, info) => {
+  await page.goto("/");
+  await page.waitForSelector(".resume-paper");
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const buffer = await page.pdf({
+    preferCSSPageSize: true,
+    printBackground: true,
+  });
+  await page.getByRole("button", { name: "文件", exact: true }).click();
+  const popup = context.waitForEvent("page");
+  await page.getByRole("button", { name: "评测 PDF", exact: true }).click();
+  const review = await popup;
+  await review.waitForURL("**/eval/");
+  await review.getByRole("button", { name: "上传简历" }).waitFor();
+  await review.setViewportSize({ width: 1440, height: 900 });
+  await review.screenshot({
+    path: info.outputPath("start.png"),
+    animations: "disabled",
+  });
+  const sample = context.waitForEvent("page");
+  await review.getByText("查看示例报告").click();
+  const example = await sample;
+  await expect(example.locator(".marginNotes")).toContainText("延迟");
+  await example.close();
+  await review.setViewportSize({ width: 390, height: 844 });
+  await review.screenshot({
+    path: info.outputPath("phone.png"),
+    animations: "disabled",
+  });
+  expect(
+    await review.evaluate(() => document.documentElement.scrollWidth),
+  ).toBe(390);
+  await review.setViewportSize({ width: 1440, height: 900 });
+  const picker = review.locator("input[type=file]");
+  const file = { name: "sample.pdf", mimeType: "application/pdf", buffer };
+  await picker.setInputFiles(file);
+  await expect(review.locator("pre")).toContainText("实习经历");
+  await expect(review.locator(".eval-original img")).toBeVisible();
+  await expect(review.locator(".eval-art")).toHaveCount(0);
+  await review.getByText("开始评测", { exact: true }).click();
+  await expect(review.locator(".oe-head")).toHaveText("简历评测");
+  const next = context.waitForEvent("page");
+  await requestStubReview(review);
+  await review.getByRole("dialog").getByRole("button",{name:"查看报告"}).click();
+  const report = await next;
+  await expect(report.locator(".scoreParts")).toContainText("基础分");
+  await expect(report.locator(".coverMeta")).toContainText("PDF · AI 审阅");
+  await expect(report.locator(".marginNotes")).toContainText("核对");
+  await expect(report.locator(".editOrigin")).toHaveCount(0);
+  await expect(
+    report.locator('img[src^="data:image/jpeg"]').first(),
+  ).toBeVisible();
+  await picker.setInputFiles({ ...file, name: "updated.pdf" });
+  await expect(review.locator(".pdf-summary")).toContainText("updated.pdf");
+  await expect(review.getByText("上次报告")).toBeVisible();
+  await review.getByText("开始评测", { exact: true }).click();
+  const updated = context.waitForEvent("page");
+  await requestStubReview(review);
+  await review.getByRole("dialog").getByRole("button",{name:"查看报告"}).click();
+  await expect((await updated).locator(".marginNotes")).toContainText(
+    "复制意见",
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "我的简历", exact: true }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(1);
+});
+test("扫描件本地识别，低可信信息先核对", async ({ page }, info) => {
+  test.setTimeout(110000);
+  await page.setContent(
+    '<canvas width="1050" height="730" style="width:700px"></canvas>',
+  );
+  await page.evaluate(() => {
+    const c = document.querySelector("canvas")!.getContext("2d")!;
+    c.fillStyle = "white";
+    c.fillRect(0, 0, 1050, 730);
+    c.fillStyle = "black";
+    c.font = "36px Arial";
+    [
+      "Test Resume",
+      "test@example.com",
+      "Work Experience",
+      "Sample Engineering 2024.01 - 2025.01",
+      "Built an API and tested request latency.",
+      "Projects",
+      "Sample Project",
+      "Implemented caching with Redis.",
+    ].forEach((s, i) => c.fillText(s, 45, 65 + 76 * i));
+  });
+  const buffer = await page.pdf({ format: "A4", printBackground: true });
+
+  await page.goto("/eval/");
+  await page.setViewportSize({ width: 390, height: 830 });
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer });
+  await expect(page.locator("pre")).toContainText("Redis", { timeout: 80000 });
+  await expect(page.getByText("开始评测")).toBeInViewport();
+  await page.getByText("开始评测").click();
+  await expect(page.getByText("先来填写api key吧")).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("mobile.png") });
+});

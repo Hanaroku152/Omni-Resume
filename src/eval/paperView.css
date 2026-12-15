@@ -86,8 +86,7 @@
   height: 100%;
   display: block;
 }
-.pin,
-.heat {
+.pin {
   position: absolute;
 }
 .pin,
@@ -130,17 +129,6 @@
 }
 .pin.chosen b {
   transform: translateY(-50%) scale(1.14);
-}
-.heat {
-  background: #ee8028;
-  pointer-events: none;
-  display: none;
-}
-#manuscript:not([data-view="0"]) .pin {
-  display: none;
-}
-#manuscript[data-view="2"] .heat {
-  display: block;
 }
 .marginNotes {
   position: sticky;
@@ -457,7 +445,6 @@
 .ink.current rect {
   fill-opacity: 0.26;
 }
-#manuscript:not([data-view="0"]) :is(.inkLayer, .reviewWire),
 #manuscript [hidden] {
   display: none;
 }

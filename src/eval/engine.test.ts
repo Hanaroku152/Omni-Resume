@@ -29,6 +29,16 @@ const f: Facts = {
   dateErrors: 0,
   stable: true,
 };
+it("单写链路能证明对应数据库的实践，不能替同句的其他技能作证", () => {
+  const requirements = {...target, needs: parseJD("掌握 MySQL 和 Redis")};
+  const check = (line:string) => evaluate(points(line),requirements).abilities;
+  const data = check("缓存一致性：业务请求只写 MySQL，通过 Canal 订阅 Binlog，异步更新 Redis。");
+  expect(data.find(a => a.name === "MySQL")?.level).toBeGreaterThanOrEqual(.75);
+  expect(data.find(a => a.name === "Redis")?.level).toBeGreaterThanOrEqual(.75);
+  const list = check("技术栈：MySQL、Redis。");
+  expect(list.find(a => a.name === "MySQL")?.level).toBeLessThan(.75);
+  expect(check("业务请求只写 MySQL，了解 Redis。").find(a=>a.name==="Redis")?.level).toBeLessThan(.75);
+});
 it("需求与个人动作独立判定，不假设项目来自团队交接", () => {
   const fact = points("为方便复习时查找公式上一页的符号定义，点击引用可跳转原页。");
   const r = evaluate(fact, {...target,stage:"日常实习"});

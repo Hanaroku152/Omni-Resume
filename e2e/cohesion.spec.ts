@@ -25,6 +25,7 @@ test("simple editing selects and replaces the whole document without deleting ro
   expect(selected).toContain("丙段内容");
   await page.keyboard.press("Backspace");
   await expect(page.locator("[data-simple]")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "撤销删除" })).toBeVisible();
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(editor).toContainText("丙段内容");
   await page.locator("[data-simple]").first().click();

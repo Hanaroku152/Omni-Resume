@@ -49,36 +49,11 @@ test("community contributions keep links through icon, brush and rich paste", as
   expect(md).toContain("- **Qwen：**新功能\n- [PR](https://example.com)");
 });
 
-test("one-page preview can be cancelled, applied and undone", async ({
-  page,
-}) => {
-  const source = Array(64).fill("- **工程建设：**开发").join("\n");
-  await edit(page, source);
-  const papers = page.locator(".paper-workspace .resume-paper");
-  const fit = page.getByRole("button", { name: "优化至一页" });
-  await expect(papers).toHaveCount(2);
-  await fit.click();
-  await expect(papers).toHaveCount(1);
-  await expect(fit.locator(".merge-paper")).toHaveAttribute("data-fitting","true");
-  await expect(page.locator(".page-success")).toHaveCount(0);
-  await page.locator(".preview-banner").getByText("取消").click();
-  await expect(papers).toHaveCount(2);
-  await fit.click();
-  await page.getByRole("button", { name: "确认应用" }).click();
-  await expect(papers).toHaveCount(1);
-  await expect(page.locator(".page-success")).toHaveText("✦ 刚好一页");
-  await page.getByRole("button", { name: "撤销", exact: true }).click();
-  await expect(papers).toHaveCount(2);
-  await expect(page.locator(".page-success")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Markdown", exact: true }).click();
-  await expect(page.locator(".markdown-editor")).toHaveValue(source);
-});
-
-test("short spill can be located and previewed without rewriting content", async({page})=>{
+test("short spill can be located without rewriting content", async({page})=>{
   const source=Array.from({length:51},(_,i)=>"- 第 "+(i+1)+" 项").join("\n");
   await edit(page,source);
   await page.getByRole("button",{name:"定位跨页内容"}).click();
   await expect(page.locator(".edit-field.active")).toHaveCount(1);
-  await page.getByRole("button",{name:"预览单页排版"}).click();
-  await expect(page.locator(".preview-banner")).toContainText("一页预览");
+  await expect(page.getByRole("button",{name:/优化至一页|预览单页排版/})).toHaveCount(0);
+  await expect(page.locator(".paper-workspace .resume-paper")).toHaveCount(2);
 });

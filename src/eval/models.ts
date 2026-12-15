@@ -8,51 +8,24 @@ export type Settings = {
   shared: boolean;
 };
 let memory: Settings | undefined;
+let lastMode: string | undefined;
+export function sessionMode() { return lastMode; }
+export function clearSession() { memory = undefined; lastMode = undefined; }
+export const defaults = {
+  text: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash", apiKey: "" },
+  vision: { baseUrl: "https://api.minimax.cn/v1", model: "MiniMax-M4", apiKey: "" },
+};
+export function dualSettings(saved: Settings): Settings {
+  return saved.shared ? {text: saved.text, vision: defaults.vision, shared: false} : saved;
+}
 export function settings(): Settings {
-  const text =
-    import.meta.env.DEV &&
-    import.meta.env.VITE_LOCAL_M4 === "true" &&
-    window.location.hostname === "127.0.0.1"
-      ? {
-          baseUrl: window.location.origin + "/__local_eval/v1",
-          model: "MiniMax-M4",
-          apiKey: "",
-        }
-      : loadAgentConfig();
-  if (
-    import.meta.env.DEV &&
-    import.meta.env.VITE_LOCAL_DEEPSEEK === "true" &&
-    text.baseUrl === window.location.origin + "/__local_eval/v1"
-  )
-    return (
-      memory ?? {
-        text: {
-          baseUrl: window.location.origin + "/__local_text/v1",
-          model: "deepseek-flash",
-          apiKey: "",
-        },
-        vision: text,
-        shared: false,
-      }
-    );
-  return (
-    memory ?? {
-      text,
-      vision: { baseUrl: "", model: "", apiKey: "" },
-      shared: true,
-    }
-  );
+  if (memory) return memory;
+  loadAgentConfig(); // Migrate legacy storage without probing the assistant's credentials.
+  return {...defaults, shared:false};
 }
-export function remember(s: Settings) {
+export function remember(s: Settings, mode: string) {
   memory = s;
-}
-export function routeModels(s: Settings) {
-  return {
-    text: s.text,
-    vision: s.shared
-      ? { ...s.text, model: s.vision.model.trim() || s.text.model }
-      : s.vision,
-  };
+  lastMode = mode;
 }
 export async function probe(
   config: AgentConfig,

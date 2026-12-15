@@ -43,6 +43,23 @@ export function measure(region: Region, el: HTMLElement, page: DOMRect) {
   }
   index.set(region, glyphs);
 }
+// PDF text spans have bounds but no DOM ranges. Estimate glyph positions
+// inside each span, preserving separate boxes for wrapped lines.
+export function measureRuns(region: Region, runs: {text:string;box:Box}[]) {
+  const glyphs:Glyph[]=[];
+  for (const {text,box} of runs) {
+    const chars=Array.from(text);
+    const weight=(c:string)=>c.charCodeAt(0)<128?0.55:1;
+    const total=chars.reduce((n,c)=>n+weight(c),0);
+    let x=box.x;
+    for(const c of chars){
+      const w=box.w*weight(c)/total;
+      if(clean(c)) for(let i=0;i<c.length;i++)glyphs.push({char:c[i],box:{...box,x,w}});
+      x+=w;
+    }
+  }
+  index.set(region,glyphs);
+}
 export function uniqueSpan(text: string, ref: Anchor) {
   const exact = clean(ref.exact ?? "");
   if (!exact) return -1;

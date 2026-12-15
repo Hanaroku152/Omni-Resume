@@ -8,7 +8,7 @@
     background: var(--field-fill);
   }
   .studio[data-pointer] .preview-toolbar .source-toolbar .select-shell select:focus {
-    background: var(--surface);
+    background: var(--selected);
     box-shadow: none;
   }
 }
@@ -16,20 +16,31 @@
 /* Keep native select semantics and the OS picker on older browsers and touch screens. */
 @supports (appearance: base-select) {
   @media screen and (pointer: fine) and (forced-colors: none) {
-    .studio select:not([multiple], [size]),
+    :is(.studio, .oe-setup) select:not([multiple], [size]),
     .studio .source-toolbar .select-shell select,
-    .studio select:not([multiple], [size])::picker(select) {
+    :is(.studio, .oe-setup) select:not([multiple], [size])::picker(select) {
       appearance: base-select;
     }
+    :is(.studio, .oe-setup) select::picker-icon {
+      content: "";
+      width: 6px;
+      height: 6px;
+      margin: -3px 2px 0 6px;
+      border: solid var(--muted-ink);
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg);
+      flex: none;
+      align-self: center;
+    }
     .studio .select-shell select::picker-icon,
-    .studio select option::checkmark {
+    :is(.studio, .oe-setup) select option::checkmark {
       display: none;
     }
     .studio .source-toolbar .select-shell select {
       min-width: 80px;
       align-items: center;
     }
-    .studio select:not([multiple], [size])::picker(select) {
+    :is(.studio, .oe-setup) select:not([multiple], [size])::picker(select) {
       margin-block: 5px;
       padding: 4px;
       min-width: min(128px, 92vw);
@@ -39,7 +50,7 @@
       color: var(--text);
       box-shadow: var(--popover-shadow);
     }
-    .studio select:not([multiple], [size]) option {
+    :is(.studio, .oe-setup) select:not([multiple], [size]) option {
       padding: 7px 12px;
       border-radius: 8px;
       font-family: inherit;
@@ -47,10 +58,10 @@
       line-height: 1.5;
       cursor: pointer;
     }
-    .studio select option:enabled:hover {
+    :is(.studio, .oe-setup) select option:enabled:hover {
       background: var(--subtle);
     }
-    .studio select option:checked {
+    :is(.studio, .oe-setup) select option:checked {
       background: var(--selected);
       color: var(--accent-text);
       font-weight: 600;
@@ -95,19 +106,9 @@
     color: var(--muted-ink);
   }
   .studio .preview-toolbar .icon-picker nav button[aria-pressed="true"] {
-    background: var(--brand-fill);
-    color: white;
-    box-shadow: inset 0 -2px var(--gold);
-  }
-  .icon-picker header strong::before {
-    content: "";
-    display: inline-block;
-    width: 4px;
-    height: 0.9em;
-    background: var(--gold);
-    border-radius: 3px;
-    margin-right: 8px;
-    vertical-align: -0.04em;
+    background: var(--selected);
+    color: var(--text);
+    box-shadow: none;
   }
   .studio .preview-toolbar .icon-picker .icon-grid button {
     padding: 6px;
@@ -150,7 +151,7 @@
     background: var(--brand-hover);
   }
   .studio .source-toolbar [data-hint]::after {
-    background: #1d304c;
+    background: #292929;
     color: #fff;
     border-color: #ffffff28;
     padding: 6px 10px;
@@ -283,5 +284,107 @@
   .color-popover,
   .color-popover button {
     transition: none;
+  }
+}
+
+@media screen {
+  .studio .backup-reminder {
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding: 5px 12px;
+  }
+  .studio .backup-reminder button {
+    min-height: 30px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .studio .backup-reminder button:first-of-type {
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media screen {
+  .studio .icon-picker {
+    width:min(696px,94vw);
+    max-height:94dvh;
+    border:0;
+    border-radius:18px;
+    background:var(--panel);
+    box-shadow:0 20px 70px #14243b26,0 2px 8px #14243b12;
+  }
+  .icon-picker > div {
+    display:flex;
+    flex-direction:column;
+    max-height:94dvh;
+    padding:20px 24px 16px;
+  }
+  .icon-picker header {justify-content:flex-start;gap:10px;font-size:18px}
+  .icon-picker header button {margin-left:auto}
+  .icon-picker .mark-count {
+    font-size:12px;color:var(--muted-ink);background:var(--subtle);
+    padding:3px 9px;border-radius:12px;font-variant-numeric:tabular-nums;
+  }
+  .icon-picker header + p {margin:3px 0 16px;line-height:1.5}
+  .studio .icon-picker .mark-search {
+    flex:none;height:42px;border-radius:10px;padding-inline:13px;gap:10px;
+    background:var(--subtle);border:1px solid var(--fine);
+  }
+  .studio .icon-picker .mark-search input {font-size:14px}
+  .studio .icon-picker nav {
+    flex:none;gap:19px;flex-wrap:nowrap;overflow-x:auto;margin-top:9px;
+    border-bottom:1px solid var(--fine);scrollbar-width:thin
+  }
+  .studio .preview-toolbar .icon-picker nav button {
+    position:relative;flex:none;height:39px;padding:0 4px;font-size:13px;
+    border:0;border-radius:0;white-space:nowrap;
+  }
+  .studio .preview-toolbar .icon-picker nav button:is([aria-pressed=true],:hover) {
+    background:transparent;box-shadow:none;color:var(--text);
+  }
+  .studio .preview-toolbar .icon-picker nav button[aria-pressed=true] {font-weight:650}
+  .icon-picker nav button[aria-pressed=true]:after {
+    content:"";position:absolute;inset:auto 1px 0;height:2px;
+    border-radius:2px;background:currentColor
+  }
+  .studio .icon-picker .icon-grid {
+    height:386px;min-height:76px;padding:4px 0;margin-top:10px;
+    gap:7px;scrollbar-width:thin;
+  }
+  .studio .preview-toolbar .icon-picker .icon-grid > button {
+    height:70px;gap:6px;padding:5px 2px;border:0;border-radius:10px;
+    user-select:none;white-space:nowrap;
+  }
+  .studio .preview-toolbar .icon-picker .icon-grid > button:is(:hover,:focus-visible) {
+    background:light-dark(#edf2f8,#303d4c);box-shadow:none
+  }
+  .icon-picker .icon-grid button > span {
+    display:grid;place-items:center;width:34px;height:34px;
+    border-radius:9px;font-size:23px;background:light-dark(transparent,#fff)
+  }
+  .icon-picker .icon-grid small {font-size:12px;line-height:17px;max-width:100%;display:block}
+  .icon-picker .mark-tools {flex:none;gap:8px;margin-top:10px;padding-top:13px}
+  .studio .preview-toolbar .icon-picker .mark-tools button {
+    display:inline-flex;align-items:center;justify-content:center;
+    height:32px;padding:0 9px;gap:6px;font-size:12px;white-space:nowrap
+  }
+  .studio .preview-toolbar .icon-picker .mark-tools > button:first-of-type {
+    background:var(--subtle);color:var(--text);border:1px solid var(--fine)
+  }
+  .studio .preview-toolbar .icon-picker .mark-tools button[aria-pressed] {background:none;box-shadow:none}
+  .mark-switch {display:flex;align-items:center;padding:2px;width:26px;height:16px;background:var(--muted-ink);border-radius:12px}
+  .mark-switch:before {content:"";width:12px;height:12px;background:white;border-radius:50%}
+  [aria-pressed=true] .mark-switch {justify-content:flex-end;background:var(--brand-action)}
+  .mark-pages {display:flex;align-items:center;gap:6px;margin-left:auto;font-variant-numeric:tabular-nums}
+  .studio .preview-toolbar .icon-picker .mark-pages button {padding:0;width:30px}
+  .icon-picker .mark-pages button:disabled {opacity:.33}
+  @media (max-width:560px) {
+    .icon-picker > div {padding:14px}
+    .studio .icon-picker nav {gap:10px}
+    .studio .icon-picker .icon-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+    .icon-picker .mark-tools,.mark-pages {gap:2px}
+    .studio .preview-toolbar .icon-picker .mark-tools button {padding-inline:4px;gap:4px}
+    .studio .preview-toolbar .icon-picker .mark-pages button {width:24px}
   }
 }

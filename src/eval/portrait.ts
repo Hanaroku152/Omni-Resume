@@ -1,10 +1,9 @@
+import { entryEvidence, trackFor } from "./practice";
 import type { Evaluation, Facts } from "./engine";
-import { asserted } from "./claims";
 import { roleFamily } from "./competitionPolicy";
 
 import { educationRecord } from "./education";
 import { paperSignals } from "./research";
-import { pointRole } from "./structure";
 
 const focus: Record<string, string> = {
   首次实习:
@@ -26,6 +25,7 @@ export function reviewFocus(stage: string, role: string) {
   return [
     focus[stage] || "本人职责与可验证的交付",
     role && domain[roleFamily(role)],
+    trackFor(role)?.question,
   ]
     .filter(Boolean)
     .join("。");
@@ -38,7 +38,12 @@ type Evidence = {
   awards: string[];
 };
 
-export function portrait(r: Evaluation, f: Facts, evidence: Evidence) {
+export function portrait(
+  r: Evaluation,
+  f: Facts,
+  evidence: Evidence,
+  facts = f.entries.map((e) => entryEvidence(e, r.target.roles[0])),
+) {
   const { jobs, projects, awards } = evidence;
   const candidates: { label: string; strength: number; entries: number[] }[] =
     [];
@@ -91,15 +96,13 @@ export function portrait(r: Evaluation, f: Facts, evidence: Evidence) {
     嵌入式: /嵌入式|单片机|传感器|固件/,
   };
   f.entries.forEach((entry, i) => {
-    const text = entry.points
-      .filter((p) => pointRole(p) === "正文")
-      .map(asserted)
-      .join("。");
+    const fact = facts[i];
+    const text = fact.body;
     const action = r.checks.some(
       (c) => c.entry === i && c.id === "B1" && c.state === "pass",
     );
     const key = text.replace(/\s/g, "");
-    if (!action || !key || seen.has(key)) return;
+    if ((!action && !fact.verified.length) || !key || seen.has(key)) return;
     seen.add(key);
     actions.push(i);
     for (const [field, pattern] of Object.entries(domains)) {
@@ -112,20 +115,7 @@ export function portrait(r: Evaluation, f: Facts, evidence: Evidence) {
       if (parts[1][2] >= 20 && (parts[0][2] >= 18 || parts[3][2] >= 15))
         research.push(i);
     }
-    const community =
-      kind === "开源贡献" ||
-      /开源|github\.com/i.test(entry.heading || entry.title);
-    if (
-      community &&
-      /修复|实现|设计|重构|新增|优化|维护|适配|兼容|改进/.test(text) &&
-      /持续维护|长期维护|维护者|合入主干|已合并|被采纳|\bmerged\b/i.test(
-        text,
-      ) &&
-      !/未被采纳|未合并|未合入|未被合并|not merged|仅修改文档|错别字/i.test(
-        text,
-      )
-    )
-      open.push(i);
+    if (fact.open) open.push(i);
     if (
       /用户反馈|用户访谈|用户行为|真实用户|活跃用户/.test(text) &&
       /迭代|改进|优化|转化率|留存率/.test(text)
@@ -139,9 +129,39 @@ export function portrait(r: Evaluation, f: Facts, evidence: Evidence) {
   const projectIds = built.map((p) => p.entry!);
   if (built.length) offer("实干派", strong.length ? 74 : 52, projectIds);
   if (research.length) offer("科研派", research.length > 1 ? 97 : 88, research);
-  if (open.length) offer("开源派", open.length > 1 ? 96 : 82, open);
+  // Only sustained, substantiated ownership takes precedence over a broad profile.
+  const leadingOpen = open.filter(
+    (i) =>
+      facts[i].verified.length && (facts[i].maintainer || facts[i].contributor),
+  );
+  const repositories = new Set(
+    leadingOpen.map((i) => facts[i].repository || f.entries[i].title),
+  );
+  const sustainedOpen =
+    leadingOpen.some((i) => facts[i].maintainer) || repositories.size >= 2;
+  if (open.length)
+    offer(
+      "开源派",
+      sustainedOpen
+        ? repositories.size >= 2
+          ? 98
+          : 95
+        : open.length > 1
+          ? 86
+          : 82,
+      sustainedOpen ? leadingOpen : open,
+    );
+  const tracks = new Map<string, number[]>();
+  for (const i of actions)
+    for (const name of new Set(
+      facts[i].verified.flatMap((task) => task.matches.map((t) => t.name)),
+    )) {
+      tracks.set(name, [...(tracks.get(name) || []), i]);
+    }
   if (product.length) offer("产品派", product.length > 1 ? 95 : 86, product);
-  const repeated = [...fields.values()].sort((a, b) => b.length - a.length)[0];
+  const repeated = [...tracks.values(), ...fields.values()].sort(
+    (a, b) => b.length - a.length,
+  )[0];
   if (repeated?.length >= 2)
     offer("深耕派", repeated.length >= 3 ? 89 : 70, repeated);
   const combined = actions.filter(
@@ -154,7 +174,7 @@ export function portrait(r: Evaluation, f: Facts, evidence: Evidence) {
     strong.length &&
     (graduate || academic || research.length || open.length || major)
   )
-    offer("全能派", 100, [proven[0].entry, strong[0].entry!]);
+    offer("全能派", 93, [proven[0].entry, strong[0].entry!]);
   if (fields.size >= 2 && actions.length >= 2) offer("探索派", 54, actions);
   if (f.entries.some((e) => e.points.some((p) => p.trim()))) offer("成长派", 1);
   const best = candidates.sort((a, b) => b.strength - a.strength)[0];

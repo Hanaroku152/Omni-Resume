@@ -1,0 +1,27 @@
+import {test,expect} from "@playwright/test";
+test("重新打开恢复编辑方式和评测选择，不保存 JD",async({page})=>{
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Markdown",exact:true}).click();
+  await page.locator(".editor-drawer").click();
+  const open=()=>page.getByRole("button",{name:"简历评测",exact:true}).click();
+  await open();
+  const dialog=page.locator(".oe-setup");
+  const stage=dialog.getByLabel("求职阶段",{exact:true});
+  const tone=dialog.getByRole("button",{name:"幼师",exact:true});
+  await stage.selectOption("社招");
+  await tone.click();
+  await dialog.getByText("前端",{exact:true}).click();
+  await dialog.getByRole("button",{name:"前端设为主方向"}).click();
+  await dialog.locator("textarea").fill("temporaryJD");
+  await page.reload();
+  await expect(page.locator(".editor-drawer")).toHaveAttribute("aria-expanded","false");
+  await page.locator(".editor-drawer").click();
+  await expect(page.locator(".markdown-editor")).toBeVisible();
+  await open();
+  await expect(stage).toHaveValue("社招");
+  await expect(tone).toHaveAttribute("aria-pressed","true");
+  await expect(dialog.locator("textarea")).toHaveValue("");
+  const stored=await page.evaluate(()=>Object.entries(localStorage).find(([k])=>k.startsWith("omni.preferences."))?.[1]);
+  expect(stored).not.toContain("temporaryJD");
+  expect(JSON.parse(stored!).roles[0]).toBe("前端开发");
+});

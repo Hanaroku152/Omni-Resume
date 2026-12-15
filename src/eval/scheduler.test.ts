@@ -1,0 +1,396 @@
+// @vitest-environment node
+import { expect, it } from "vitest";
+import { prepare, ProviderError } from "./judge";
+import { runReview } from "./scheduler";
+
+function setup() {
+  const model = {
+    baseUrl: "https://example.invalid",
+    apiKey: "",
+    model: "mock",
+  };
+  const entries = Array.from({ length: 7 }, (_, i) => ({
+    id: String(i),
+    title: "项目" + i,
+    group: "项目",
+    points: ["负责实现订单查询接口。"],
+  }));
+  return {
+    models: { text: model, vision: model },
+    data: {
+      text: prepare(entries, {
+        stage: "应届校招",
+        roles: ["后端开发"],
+        needs: [],
+      }),
+      visual: {
+        pages: [],
+        typography: undefined,
+        bodyPt: 10,
+        lineHeight: 1.5,
+        boldPercent: 12,
+      },
+    },
+    jd: "熟悉 Redis",
+    visual: false,
+    sheets: [],
+    cache: new Map(),
+    signal: new AbortController().signal,
+    timeout: 5000,
+    progress: () => {},
+  };
+}
+
+it("岗位解析只阻塞岗位匹配，完成后工作槽继续审阅，结果保持原顺序", async () => {
+  let ready = false,
+    peak = 0,
+    points = 0;
+  let release!: () => void;
+  const fourPoints = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const dependencies: boolean[] = [];
+  const review = await runReview({
+    ...setup(),
+    progress(tasks) {
+      const active = tasks.filter((t) => t.state === "执行中");
+      peak = Math.max(peak, active.length);
+      points = Math.max(
+        points,
+        active.filter((t) => t.id.startsWith("P:")).length,
+      );
+      if (points === 4) release();
+    },
+    async request(_, __, input) {
+      const body = JSON.parse(String(input));
+      if (body.jobEvidence)
+        dependencies.push(ready && body.jobEvidence[0]?.label === "Redis");
+      if (body.pointReview) await fourPoints;
+      if (body.jd) {
+        ready = true;
+        return { requirements: [{ label: "Redis", bonus: false }] };
+      }
+      return { checked: [0], findings: [] };
+    },
+  });
+  expect(dependencies).toEqual([true]);
+  expect(peak).toBe(4);
+  expect(points).toBe(4);
+  expect(review.tasks.slice(-7).map((t) => t.id)).toEqual([
+    "P:0",
+    "P:1",
+    "P:2",
+    "P:3",
+    "P:4",
+    "P:5",
+    "P:6",
+  ]);
+});
+
+it("无 JD 直接评估方向，限流后剩余队列收敛到两路", async () => {
+  let peak = 0;
+  let limited!: () => void;
+  const throttle = new Promise<void>((resolve) => {
+    limited = resolve;
+  });
+  let release!: () => void;
+  const pair = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const review = await runReview({
+    ...setup(),
+    jd: "",
+    progress(tasks) {
+      if (tasks.some((t) => t.id === "M5" && t.state === "失败")) limited();
+      peak = Math.max(
+        peak,
+        tasks.filter((t) => t.state === "执行中" && t.id.startsWith("P:"))
+          .length,
+      );
+      if (peak === 2) release();
+    },
+    async request(_, __, input) {
+      const body = JSON.parse(String(input));
+      if (body.jobEvidence) throw new ProviderError(429);
+      await throttle;
+      if (body.pointReview) await pair;
+      return { checked: [0], findings: [] };
+    },
+  });
+  expect(review.tasks.find((t) => t.id === "M5")?.reason).toContain("请求受限");
+  expect(peak).toBe(2);
+  expect(review.tasks.slice(-7).every((t) => t.state === "完成")).toBe(true);
+});
+
+it("独立视觉服务不占文本并发，使用同一服务时共享限额", async () => {
+  for (const separate of [true, false]) {
+    const options = setup();
+    let peak = 0;
+    const vision = {
+      ...options.models.vision,
+      baseUrl: separate
+        ? "https://vision.invalid"
+        : options.models.text.baseUrl,
+    };
+    await runReview({
+      ...options,
+      visual: true,
+      models: { ...options.models, vision },
+      progress(ts) {
+        peak = Math.max(peak, ts.filter((t) => t.state === "执行中").length);
+      },
+      async request() {
+        return { checked: [0], findings: [] };
+      },
+    });
+    expect(peak).toBe(separate ? 5 : 4);
+  }
+});
+
+it("调换经历顺序后复用逐段结果，并按新顺序定位", async () => {
+  const options = {
+    ...setup(),
+    entryIds: Array.from({ length: 7 }, (_, i) => String(i)),
+  };
+  options.data.text.entries.forEach((e, i) => (e.points[0] += "第" + i + "组"));
+  let count = 0;
+  const request = async (_: unknown, __: unknown, payload: unknown) => {
+    const data = JSON.parse(String(payload));
+    if (data.pointReview) count++;
+    return {
+      checked: [0],
+      findings: data.pointReview
+        ? [
+            {
+              dimension: "语言表达",
+              title: "需要精简",
+              body: "删去重复的描述",
+              refs: [{ entry: 0, point: 0, quote: data.entries[0].points[0] }],
+            },
+          ]
+        : [],
+    };
+  };
+  await runReview({ ...options, request });
+  expect(count).toBe(7);
+  options.data.text.entries.reverse();
+  options.entryIds.reverse();
+  options.data.text.entries.forEach((entry, i) => (entry.entry = i));
+  const repeated = await runReview({ ...options, request });
+  expect(count).toBe(7);
+  expect(repeated.findings).toHaveLength(7);
+  for (const finding of repeated.findings) {
+    const ref = finding.refs[0];
+    expect(ref.quote).toBe(
+      options.data.text.entries[ref.entry].points[ref.point],
+    );
+  }
+  expect(
+    repeated.tasks
+      .filter((t) => t.id.startsWith("P:"))
+      .every((t) => t.state === "复用"),
+  ).toBe(true);
+  options.data.text.entries[1].points[0] = "实现一项不同的工作。";
+  await runReview({ ...options, request });
+  expect(count).toBe(8);
+  expect(
+    [...options.cache.keys()].filter((k) => k.startsWith("point:")),
+  ).toHaveLength(7);
+});
+
+it("仅在开启重试后对服务不可用重试一次", async () => {
+  for (const enabled of [false, true]) {
+    let attempts = 0;
+    const result = await runReview({
+      ...setup(),
+      retryTransient: enabled,
+      async request(_, __, input) {
+        if (JSON.parse(String(input)).jd) {
+          attempts++;
+          if (attempts === 1) throw new ProviderError(503);
+          return { requirements: [{ label: "Redis", bonus: false }] };
+        }
+        return { checked: [0], findings: [] };
+      },
+    });
+    expect(attempts).toBe(enabled ? 2 : 1);
+    expect(result.tasks[0].state).toBe(enabled ? "完成" : "失败");
+  }
+});
+
+// Comparative transport fixture. Both schedulers receive identical judgments.
+function fixture() {
+  const base = setup();
+  base.data.text.entries.forEach((e, i) => (e.points[0] += "分组" + i));
+  const sizes: number[] = [];
+  let bad = -1;
+  const request = async (
+    _: unknown,
+    prompt: string,
+    payload: unknown,
+    _signal: AbortSignal,
+    usage?: (n: number) => void,
+  ) => {
+    const x = JSON.parse(String(payload));
+    sizes.push(prompt.length + String(payload).length);
+    usage?.(12);
+    if (x.pointReview) return { checked: [0], findings: [] };
+    return {
+      reviews: x.entries.map((e: { points: string[] }, entry: number) => {
+        const quote = e.points[0];
+        const r = { state: "pass", note: "能核对具体职责", quote, point: 0 };
+        return x.batchReview
+          ? {
+              entry,
+              M1: r,
+              M2: r,
+              M4: r,
+              M6: quote.includes("分组" + bad)
+                ? { ...r, quote: "未出现的引文" }
+                : r,
+              checked: [0],
+              findings: [
+                {
+                  dimension: "语言表达",
+                  title: "精简",
+                  body: "删掉重复的铺垫",
+                  refs: [{ point: 0, quote }],
+                },
+              ],
+            }
+          : { ...r, index: entry };
+      }),
+    };
+  };
+  return {
+    opts: { ...base, jd: "", combined: true, request },
+    sizes,
+    corrupt: (index: number) => (bad = index),
+  };
+}
+it("分批和原路径逐维证据相同，七段文字审阅从十二次降至四次", async () => {
+  const { opts, sizes } = fixture();
+  const legacy = await runReview({
+    ...opts,
+    combined: false,
+    cache: new Map(),
+  });
+  const old = sizes.splice(0);
+  const current = await runReview(opts);
+  const facts = (r: typeof current) =>
+    r.rows
+      .map((row) => [row.id, row.entry, row.state, row.quote].join("/"))
+      .sort();
+  expect(facts(current)).toEqual(facts(legacy));
+  expect(current.rows).toHaveLength(35);
+  expect(
+    current.tasks.every(
+      (t) =>
+        t.state === "完成" &&
+        t.tokens === 12 &&
+        t.queueMs != null &&
+        t.requestMs != null,
+    ),
+  ).toBe(true);
+  expect([old.length, sizes.length]).toEqual([12, 4]);
+  const sum = (input: number[]) => input.reduce((a, b) => a + b, 0);
+  console.info(
+    "7 entries, text only, request characters",
+    sum(old),
+    sum(sizes),
+  );
+  expect(sum(sizes)).toBeLessThan(sum(old));
+  sizes.length = 0;
+  await runReview(opts);
+  expect(sizes).toHaveLength(0);
+  opts.data.text.entries[3].points[0] += "修复错误。";
+  await runReview(opts);
+  expect(sizes.splice(0)).toHaveLength(2);
+  opts.data.text.entries.reverse().forEach((e, i) => (e.entry = i));
+  const moved = await runReview(opts);
+  expect(sizes.splice(0)).toHaveLength(1);
+  expect(moved.findings).toHaveLength(7);
+  for (const r of moved.findings.flatMap((f) => f.refs))
+    expect(r.quote).toBe(opts.data.text.entries[r.entry].points[r.point]);
+  opts.data.text.roles = ["前端开发"];
+  await runReview(opts);
+  expect(sizes).toHaveLength(1);
+});
+it("一条假引文使判定待补，重试只发受影响的经历", async () => {
+  const { opts, corrupt, sizes } = fixture();
+  corrupt(1);
+  const first = await runReview(opts);
+  expect(first.rows.filter((r) => r.state === "unknown")).toHaveLength(1);
+  expect(first.tasks.find((t) => t.id === "B:0")?.state).toBe("部分完成");
+  sizes.length = 0;
+  corrupt(-1);
+  const retried = await runReview(opts);
+  expect(
+    retried.tasks.every((t) => t.state === "完成" || t.state === "复用"),
+  ).toBe(true);
+  expect(sizes).toHaveLength(1);
+  expect(retried.tasks.find((t) => t.id === "B:0")?.reuse).toBe(2);
+});
+it("批次限流保留其他经历，缺失判定不能算通过", async () => {
+  const { opts } = fixture();
+  const r = await runReview({
+    ...opts,
+    request: async (...args) => {
+      if (
+        String(args[2]).includes("分组0") &&
+        String(args[2]).includes("batchReview")
+      )
+        throw new ProviderError(429);
+      return opts.request(...args);
+    },
+  });
+  expect(r.tasks.find((t) => t.id === "B:0")?.reason).toContain("请求受限");
+  expect(r.rows.filter((row) => row.state === "unknown")).toHaveLength(12);
+  expect(r.rows.filter((row) => row.state === "pass")).toHaveLength(23);
+});
+
+it("仅漏审正文时保留分数，重试校验该段，不把遗漏当成没有问题", async () => {
+  const { opts } = fixture();
+  const partial = await runReview({
+    ...opts,
+    request: async (...args) => {
+      const response = await opts.request(...args);
+      if (String(args[2]).includes("batchReview"))
+        response.reviews[0].checked = [];
+      return response;
+    },
+  });
+  const missing = partial.tasks.filter((t) => t.state === "部分完成");
+  expect(missing).toHaveLength(3);
+  expect(missing.every((t) => t.notesOnly)).toBe(true);
+  const fixed = await runReview(opts);
+  expect(
+    fixed.tasks.every((t) => t.state === "复用" || t.state === "完成"),
+  ).toBe(true);
+});
+it("不同风格不重算证据；不同服务不可共享判断", async () => {
+  const { opts, sizes } = fixture();
+  await runReview(opts);
+  sizes.length = 0;
+  await runReview({
+    ...opts,
+    data: { ...opts.data, text: { ...opts.data.text, tone: "mean" } },
+  });
+  expect(sizes).toHaveLength(0);
+  opts.models.text.baseUrl = "https://other.invalid";
+  await runReview(opts);
+  expect(sizes).toHaveLength(4);
+});
+it("跨段复核只合并同一证据同一问题", async () => {
+  const { mergeFindings } = await import("./workflow");
+  const item = {
+    title: "缺少基线",
+    dimension: "成果说服力",
+    body: "请补充对照基线",
+    refs: [{ entry: 0, point: 0, quote: "耗时降低" }],
+  };
+  const second = { ...item, refs: [{ ...item.refs[0], point: 1 }] };
+  expect(mergeFindings([item, { ...item, title: "比较基准" }, second])).toEqual(
+    [item, second],
+  );
+});

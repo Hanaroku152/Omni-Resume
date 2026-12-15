@@ -62,6 +62,10 @@ test("preview navigates multiple pages and locates an incomplete paragraph", asy
     .filter({ hasText: "填写" })
     .getByText("查看位置")
     .click();
+  await expect(review.locator("[data-pdf-focus]")).toBeInViewport();
+  await expect(review.locator("[data-pdf-focus]")).toContainText("填写项目名称");
+  await review.getByText("去修改").click();
+  await expect(page.locator("[data-pdf-focus]")).toHaveCount(0);
   await expect(
     page.locator(".paper-workspace .row-section").last(),
   ).toBeInViewport();
@@ -72,6 +76,8 @@ test("mobile export closes back to the editor", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "编辑", exact: true }).click();
   const review = await open(page);
+  await expect(review.getByLabel("关闭导出预览")).toBeInViewport({ ratio: 1 });
+  await expect(review.getByRole("button", {name:"仍然导出 PDF"})).toBeInViewport({ ratio: 1 });
   await expect(review.getByText("返回修改")).toBeInViewport({ ratio: 1 });
   await expect(review.locator(".pdf-page")).toBeInViewport();
   await page.keyboard.press("Escape");
@@ -97,7 +103,7 @@ test("完成简历后轻提示，继续输入即消失，导出前可直接评�
   await editor.fill(content);
   const invite=page.locator(".review-invite");
   await expect(invite).toBeVisible({timeout:8000});
-  await expect(invite).toContainText("完成得差不多了？让我来评审一下你的简历吧~");
+  await expect(invite).toContainText("写得差不多了？一起看看哪里还能改");
   await expect(editor).toBeFocused();
   await editor.fill(content+"已上线。");
   await expect(invite).toBeHidden();

@@ -1,5 +1,6 @@
 import { useEffect, type RefObject, useState } from "react";
-import { LayoutTemplate, Paintbrush, Shapes, FileDown, X } from "lucide-react";
+import { LayoutTiles, SymbolTiles } from "./design/MotionIcons";
+import { Paintbrush, X } from "lucide-react";
 import type { Line, Resume } from "./flow";
 import { MarkPicker } from "./MarkPicker";
 import type { Selection } from "./marks";
@@ -14,8 +15,6 @@ export function QuickActions({
   doc,
   selected,
   apply,
-  fit,
-  fitting,
   templatesOpen,
   onToggleTemplates,
   disabled,
@@ -24,8 +23,6 @@ export function QuickActions({
   doc: Resume;
   selected: string;
   apply: (doc: Resume) => void;
-  fit: () => void;
-  fitting: boolean;
   templatesOpen: boolean;
   onToggleTemplates: () => void;
   disabled: boolean;
@@ -158,21 +155,8 @@ export function QuickActions({
           setTarget(selected);
         }}
       >
-        <Shapes />
+        <SymbolTiles/>
         <span>图标库</span>
-      </button>
-      <button
-        type="button"
-        aria-label="优化至一页"
-        title="预览一页排版"
-        disabled={disabled}
-        onClick={() => {
-          setAction(null);
-          fit();
-        }}
-      >
-        <i className="merge-paper" data-fitting={fitting} aria-hidden="true"><FileDown /><FileDown /></i>
-        <span>优化至一页</span>
       </button>
       <button
         type="button"
@@ -186,7 +170,7 @@ export function QuickActions({
           onToggleTemplates();
         }}
       >
-        <LayoutTemplate />
+        <LayoutTiles/>
         <span>模板</span>
       </button>
       {action && (

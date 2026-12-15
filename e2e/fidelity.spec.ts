@@ -1,3 +1,4 @@
+import { readLibrary, replaceLibrary } from "./library";
 import { seedExtended } from "./extended";
 import { test, expect } from "@playwright/test";
 
@@ -46,10 +47,8 @@ test("A4 preview drops empty trailing canvases and keeps decorated pages", async
   page,
 }) => {
   await expect(page.getByRole("status").first()).toContainText("已保存");
-  await page.addInitScript(() => {
-    const decorate = new URLSearchParams(location.search).has("decorated");
-    const key = "diyjobresume.docs.v1";
-    const library = JSON.parse(localStorage.getItem(key)!);
+  const decoratePages = async (decorate: boolean) => {
+    const library = await readLibrary(page);
     const entry = library.items.find(
       (item: { id: string }) => item.id === library.activeId,
     );
@@ -68,8 +67,9 @@ test("A4 preview drops empty trailing canvases and keeps decorated pages", async
         canvas: { objects: decorate && index === 2 ? [shape] : [] },
       })),
     };
-    localStorage.setItem(key, JSON.stringify(library));
-  });
+    await replaceLibrary(page, library);
+  };
+  await decoratePages(false);
   const pages = page.locator(".paper-workspace .page-frame");
   await page.reload();
   await expect(pages).toHaveCount(1);
@@ -79,6 +79,7 @@ test("A4 preview drops empty trailing canvases and keeps decorated pages", async
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(pages).toHaveCount(1);
   await page.setViewportSize({ width: 1800, height: 1200 });
+  await decoratePages(true);
   await page.goto("/?decorated");
   await expect(pages).toHaveCount(3);
   await expect(pages.nth(2).locator(".free-layer-foreground svg")).toBeVisible();
@@ -528,8 +529,8 @@ test("upgrading a previous free draft keeps an accessible editable archive", asy
   page,
 }, testInfo) => {
   await expect(page.getByRole("status").first()).toContainText("已保存");
-  const fixture = await page.evaluate(() => {
-    const library = JSON.parse(localStorage.getItem("diyjobresume.docs.v1")!);
+  const library = await readLibrary(page);
+  {
     library.items[0].doc.freeform = {
       version: 1,
       source: "legacy",
@@ -554,12 +555,8 @@ test("upgrading a previous free draft keeps an accessible editable archive", asy
         },
       ],
     };
-    return JSON.stringify(library);
-  });
-  await page.addInitScript(
-    (value) => localStorage.setItem("diyjobresume.docs.v1", value),
-    fixture,
-  );
+    await replaceLibrary(page, library);
+  }
   await page.reload();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();

@@ -1,4 +1,8 @@
-import { pointRole, contradictsBaseline, unsupportedDivision } from "./structure";
+import {
+  pointRole,
+  contradictsBaseline,
+  unsupportedDivision,
+} from "./structure";
 import { observing, beginCall } from "./loop";
 import { placeholder, tonePrompt } from "./tone";
 import { quickReview, groups } from "./skills";
@@ -23,7 +27,7 @@ export interface Judge {
 export function mask(s: string) {
   return s.replace(
     /https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9](?:[ -]?\d){9}|(?:sk-|ghp_)[\w-]{10,}/gi,
-    "[隐藏]",
+    match => /^(?:Recall|Precision|NDCG|MRR|MAP|HitRate|Hits?|Top|Pass)@(?:[1-9]\d{0,4}|k)$/i.test(match) ? match : "[隐藏]",
   );
 }
 import { entryKind } from "./engine";
@@ -50,7 +54,7 @@ export type Packet = Omit<Prepared, "entries"> & {
 export function verify(packet: Packet, raw: unknown): Comment[] {
   if (!Array.isArray(raw)) throw Error("模型结果格式异常");
   return packet.entries.map((item) => {
-    const {entry, points} = item;
+    const { entry, points } = item;
     const rows = raw.filter((x) => x?.entry === entry);
     const row = rows[0];
     if (
@@ -65,7 +69,10 @@ export function verify(packet: Packet, raw: unknown): Comment[] {
       placeholder(row.note) ||
       row.note.length > 400 ||
       (item.kind === "项目" && unsupportedDivision(row.note, [item])) ||
-      contradictsBaseline(row.note, points.find(p => p.includes(row.quote)) ?? "")
+      contradictsBaseline(
+        row.note,
+        points.find((p) => p.includes(row.quote)) ?? "",
+      )
     )
       return {
         entry,
@@ -92,13 +99,14 @@ export const compatible: Judge = {
   async run(config, packet, signal) {
     const raw = await requestJudge(
       config,
-      prompt + tonePrompt(),
-      JSON.stringify({ ...packet, tone: "经典" }),
+      prompt + tonePrompt(packet.tone),
+      JSON.stringify({ ...packet, tone: packet.tone ?? "经典" }),
       signal,
     );
     return verify(packet, raw.comments);
   },
 };
+export class OutputLimitError extends Error {}
 export class ProviderError extends Error {
   constructor(public code: number) {
     super("请求失败 " + code);
@@ -111,12 +119,31 @@ export function usesThinking(config: AgentConfig) {
       /^http:\/\/127\.0\.0\.1:\d+\/__local_text\/v1$/.test(config.baseUrl))
   );
 }
-export async function requestJudge(
+export function requestJudge(
   config: AgentConfig,
   instruction: string,
   input: unknown,
   signal: AbortSignal,
   usage?: (tokens: number) => void,
+) {
+  return requestModel(config, instruction, input, signal, usage, false);
+}
+export function requestSummary(
+  config: AgentConfig,
+  instruction: string,
+  input: unknown,
+  signal: AbortSignal,
+  usage?: (tokens: number) => void,
+) {
+  return requestModel(config, instruction, input, signal, usage, true);
+}
+async function requestModel(
+  config: AgentConfig,
+  instruction: string,
+  input: unknown,
+  signal: AbortSignal,
+  usage?: (tokens: number) => void,
+  summarize = false,
 ) {
   const base = new URL(config.baseUrl);
   if (
@@ -154,8 +181,12 @@ export async function requestJudge(
           model: config.model,
           ...(usesThinking(config)
             ? {
-                thinking: { type: "enabled" },
-                reasoning_effort: "high",
+                ...(summarize
+                  ? { thinking: { type: "disabled" }, temperature: 0 }
+                  : {
+                      thinking: { type: "enabled" },
+                      reasoning_effort: "high",
+                    }),
                 max_tokens: 16384,
                 response_format: { type: "json_object" },
               }
@@ -179,7 +210,7 @@ export async function requestJudge(
     if (Number.isSafeInteger(result.usage?.total_tokens))
       usage?.(result.usage.total_tokens);
     if (result.choices?.[0]?.finish_reason === "length")
-      throw new ProviderError(413);
+      throw new OutputLimitError();
     if (typeof content !== "string") throw Error("缺少回复");
     const parsed = JSON.parse(
       content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),

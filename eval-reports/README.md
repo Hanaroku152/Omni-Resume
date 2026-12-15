@@ -58,3 +58,34 @@ ID 替换为 list 输出的完整 id。replay 使用当前代码和已保存的�
 ## 隐私
 
 仅在自己信任的本地工作区开启。归档不采集请求头、接口配置、图片或推理过程。文本会遮盖常见邮箱、手机号、链接及部分密钥格式，仍可能含姓名、学校、公司和业务细节。不要将密钥写进简历。记录明文保存在本机，不自动清理，避免同步该目录。授权 Codex 阅读时内容会进入当前会话。分享问题请使用合成样例。清理时关闭开发服务器，移除 runs 和 latest.json，保留本说明。
+
+## 按模块离线复测
+
+日常改动先跑相关模块，再跑通用回归。以下命令不读取 API Key，也不调用模型。
+
+```bash
+npm run eval:check -- -t "qa|llm"
+npm run eval:check -- -t "archive|layout|summary"
+npm run eval:check
+npm test
+```
+
+岗位筛选词为 agent、backend、frontend、infra、ranking、qa、llm。用例位于 `src/eval/moduleReplay.test.ts` 和 `src/eval/qualityGuard.test.ts`。新增问题时同时添加应拦截的建议和应保留的反例。只提交虚构样本。七方向样本保留了旧实验的分项输出，搜广推使用复测结果，Agent 缺少综合评价，只有边界测试。离线结果不用于计算模型生成成功率或耗时。
+
+### 从开发模式归档回放
+
+用 `npm run dev:loop` 生成报告会产生正常模型费用。仅使用虚构测试简历，遮盖联系方式仍可能保留姓名、公司与项目。不要提交 runs。已有归档可直接执行以下命令，将 latest 替换成具体运行 ID 可固定输入。
+
+```bash
+npm run eval:loop -- list
+npm run eval:loop -- modules latest batch
+npm run eval:loop -- modules latest match
+npm run eval:loop -- modules latest layout
+npm run eval:loop -- modules latest summary
+npm run eval:loop -- replay latest
+```
+
+- batch 重验分段审阅的 M1、M2、M4、M6 和逐点批注，match 重验 M5 岗位匹配，layout 用原页文字复核 M3 引用，不重做图像识别。
+- summary 重验综合评价、维度解读、改写和批注。narrative 表示综合评价通过核验，其余数字为保留数量。
+- modules 按请求编号配对，仅输出状态和数量。没有匹配请求、回复缺失或解析出错时返回非零退出码。unknown、incomplete 和 narrative 为 false 需人工检查。缓存命中时该次运行可能没有对应请求，请使用最初生成结果的归档。
+- replay 以原归档的评分输入重算分数。各模块独立核验，不把变更自动串到下游。改 Prompt 后需要另行验证模型新输出，发布前再用全新样本盲测。

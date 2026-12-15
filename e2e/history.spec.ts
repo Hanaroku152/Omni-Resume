@@ -1,11 +1,8 @@
+import { readLibrary } from "./library";
 import { test, expect, type Page } from "@playwright/test";
 const title = (p: Page) => p.getByLabel("简历名称", { exact: true });
 const names = (p: Page) =>
-  p.evaluate(() =>
-    JSON.parse(localStorage.getItem("diyjobresume.docs.v1")!).items.map(
-      (d: { name: string }) => d.name,
-    ),
-  );
+  readLibrary(p).then(lib => lib.items.map(item => item.name));
 async function history(p: Page) {
   await p.locator(".file-wrap>button").click();
   await p.getByRole("button", { name: "历史版本" }).click();
@@ -42,10 +39,7 @@ test("stale tab can keep both edits", async ({ page, context }) => {
 test("external disk change preserves dirty draft", async ({ page }) => {
   await page.goto("/");
   await title(page).waitFor();
-  const doc = await page.evaluate(
-    () =>
-      JSON.parse(localStorage.getItem("diyjobresume.docs.v1")!).items[0].doc,
-  );
+  const doc = (await readLibrary(page)).items[0].doc;
   let version = "a";
   await page.route("**/__resume-folder**", (r) =>
     r.fulfill({
@@ -78,7 +72,7 @@ test("search drafts and switch with keyboard", async ({ page }) => {
   await toggle.click();
   const search = page.getByRole("searchbox");
   await search.fill("没有这个名字");
-  await expect(page.getByText("没有匹配的简历，试试其他名称")).toBeVisible();
+  await expect(page.getByText("没找到这份简历，试试只搜几个字")).toBeVisible();
   await search.fill(original);
   await expect(page.getByRole("menuitemradio")).toHaveCount(1);
   await search.press("ArrowDown");

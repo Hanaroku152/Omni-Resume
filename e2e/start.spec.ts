@@ -1,3 +1,4 @@
+import { readLibrary } from "./library";
 import { test, expect } from "@playwright/test";
 
 test("maintainer links and creating from a template preserve the original", async ({
@@ -58,11 +59,7 @@ test("opens the A4 demo as a separate document", async ({ page }) => {
   await page.getByRole("button", { name: "模板", exact: true }).click();
   await page.getByRole("button", { name: "打开示例副本" }).click();
   await expect(name).toHaveValue(/后端与 Agent 开发/);
-  await expect.poll(() => page.evaluate(() =>
-    JSON.parse(localStorage.getItem("diyjobresume.docs.v1")!).items.map(
-      (item: { name: string }) => item.name,
-    ),
-  )).toContain("原稿");
+  await expect.poll(() => readLibrary(page).then(lib => lib.items.map(item => item.name))).toContain("原稿");
 });
 
 test("intro is optional and can be reopened without changing the draft",async({page})=>{

@@ -46,6 +46,12 @@ nav a.active:after,
 #read {
   background: var(--gold);
 }
+nav a.active:after {
+  bottom: 12px;
+  width: 24px;
+  margin-inline: auto;
+  border-radius: 2px;
+}
 nav a.active {
   color: var(--ink);
   font-weight: 600;
@@ -84,12 +90,29 @@ nav a.active {
   background: var(--gold);
   flex: none;
 }
+#overview .brief h1,
+#overview .brief .reportTitle {
+  margin: 17px 0 28px;
+}
+.brief .reportTitle {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.brief .reportTitle time {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+#overview .brief .reportTitle h1 { margin: 0; }
 #overview .brief h1 {
   font-size: clamp(42px, 5.25vw, 76px);
   font-weight: 900;
   letter-spacing: -0.055em;
   line-height: 1.23;
-  margin: 17px 0 28px;
 }
 .brief h1 span {
   position: relative;
@@ -342,10 +365,10 @@ li::marker {
   .brief p {
     font-size: 15px;
   }
-  #overview .brief h1 {
-    font-size: clamp(36px, 10.8vw, 58px);
+  #overview .brief h1, #overview .brief .reportTitle {
     margin: 14px 0 22px;
   }
+  #overview .brief h1 { font-size: clamp(36px, 10.8vw, 58px); }
   .quality {
     gap: 6px 12px;
   }
@@ -546,6 +569,43 @@ li::marker {
   font-size: 14px;
   margin: 6px 0;
 }
+.careerPlan {margin:24px 0 44px; color:#1d304c; break-inside:avoid}
+.careerPlan .careerMeta {font-size:14px;line-height:1.7;color:#596c81}
+.careerPlan h3 {margin:12px 0;font-size:clamp(20px,2vw,26px)}
+.careerPlan p {font-size:16px;line-height:1.8;color:#435b77;margin:6px 0;max-width:54em}
+
+.jobGuide {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(32px,6vw,84px);margin:30px 0}
+.jobGuide:not(:has(.jobTimeline)),.jobGuide:has(.roleReading:empty){grid-template-columns:1fr}
+.jobGuide .roleReading {display:block;margin:0;min-width:0}
+.jobGuide .roleReading:empty {display:none}
+.jobGuide details,.jobMatrix {border-top:1px solid #d9e1ea;break-inside:avoid}
+.jobGuide details[open]{padding-bottom:20px}
+#assessment :is(.jobGuide,.jobMatrix) summary {display:flex;align-items:center;flex-wrap:wrap;cursor:pointer;gap:10px;padding:18px 0;color:var(--ink);font-size:18px;font-weight:600;list-style:none}
+#assessment summary::-webkit-details-marker{display:none}
+#assessment :is(.jobGuide,.jobMatrix) summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 4px 2px;color:#64758b}
+#assessment :is(.jobGuide details,.jobMatrix)[open]>summary:after{transform:rotate(225deg);margin-bottom:-4px}
+#assessment .jobGuide summary strong {font-size:clamp(17px,2vw,21px);flex:1 1 0;min-width:0;order:0}
+#assessment .jobGuide .roleReading p {font-size:16px;line-height:1.75}
+#assessment .jobGuide details {border-bottom:0}
+#assessment .careerPlan h3 {text-wrap:balance}
+#assessment .careerPlan p {text-wrap:pretty;max-width:62em}
+#assessment .jobGuide summary {flex-wrap:nowrap}
+#assessment .jobGuide summary span {white-space:nowrap}
+.jobGuide summary small {font-size:13px;font-weight:600}
+.jobGuide .roleReading details:not(:first-child) summary small,.jobGuide summary span,.jobTimeline small {color:#526781;font-size:14px;font-weight:400}
+.jobTimeline {border-top:1px solid #d9e1ea}
+.jobTimeline h3 {margin:18px 0 24px;font-size:21px}
+.jobTimeline ol {list-style:none;padding:0;margin:0}
+.jobTimeline li {position:relative;padding:0 0 24px 25px;break-inside:avoid}
+.jobTimeline li:not(:last-child):before {content:"";position:absolute;left:5px;top:13px;bottom:-12px;border-left:1px solid #d4dce5}
+.jobTimeline li:after {content:"";position:absolute;left:0;top:7px;width:7px;height:7px;border:2px solid #c0ccda;background:var(--paper,#faf9f6);border-radius:50%}
+.jobTimeline li:first-child:after {background:var(--gold);border-color:var(--gold)}
+.jobTimeline p {margin:6px 0 0;font-size:16px;line-height:1.75;color:#435b77}
+.jobTimeline small {display:block;margin-left:25px}
+#assessment .jobMatrix summary {justify-content:space-between}
+.jobMatrix .comparison {margin-top:0}
+@media(max-width:820px){.jobGuide{grid-template-columns:1fr;gap:16px}#assessment .jobGuide .roleReading summary{gap:6px}#assessment .jobGuide summary span{font-size:12px;padding:2px 4px}#assessment .careerMeta{font-size:13px;text-wrap:balance}}
+@media print{.jobGuide{display:block}#assessment :is(.jobGuide,.jobMatrix) summary:after{display:none}.jobMatrix{break-inside:auto}}
 #assessment {
   overflow-wrap: anywhere;
 }
@@ -805,14 +865,9 @@ li::marker {
   margin: 12px 0 0;
 }
 
-.roleReading > div > h3 {
-  font-size: 24px;
-  line-height: 1.35;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
+.roleReading summary + h4 {margin-top:0}
 .roleReading h4 {
-  margin: 18px 0 6px;
+  margin: 14px 0 4px;
   font-size: 16px;
   color: #206b61;
 }
@@ -1503,7 +1558,8 @@ li::marker {
   font-size: 15px;
   color: #46607b;
 }
-.visualVerdict strong {
+.scoreHero .visualVerdict strong {
+  font-weight: 400;
   color: var(--ink);
 }
 .readingPoint + .visualVerdict {
@@ -1786,7 +1842,21 @@ main .questions li strong.keyPhrase {
 
 .scoreHero .visualVerdict small{display:block;font-size:12px;color:#30716b;font-weight:500}
 .scoreHero .visualVerdict.flagged small{color:#935509;font-weight:700}
-.scoreHero .measurements h4{font-size:15px;margin:16px 0 8px}
+.scoreHero .measurements h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  margin: 22px 0 8px;
+}
+.scoreHero .measurements h4 small {
+  font-size: 13px;
+  font-weight: 400;
+  color: #46607b;
+}
 .scoreHero .scoreReason .nextStep{padding:12px 0 0}
 .scoreHero .nextStep:empty{display:none}
 .prepEvidence{border-left:2px solid #d6a140;padding-left:12px}
@@ -1843,7 +1913,17 @@ main .questions li strong.keyPhrase {
 .writingGrid dd{margin:0;color:#226962}
 .writingGrid .needsWork{color:#945800;font-weight:600}
 .educationFacts{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
-.educationFacts span{background:#f5eddb;color:#80520b;padding:4px 10px;border-radius:4px;font-size:14px}
+.educationFacts span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5eddb;
+  color: #80520b;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
 @media(max-width:1050px){.scoreHero .writingGrid{grid-template-columns:1fr}}
 
 .scoreHero .unratedFit{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
@@ -1931,3 +2011,7 @@ main .questions li strong.keyPhrase {
 
 .scoreHero .jdCheck .jdCaption { color:var(--muted); font-size:13px }
 .scoreHero .jdCheck .jdCaption + small { margin-left:0 }
+
+.forecastRoutes:not([hidden]){display:flex;gap:3px;padding:4px;margin-top:14px;background:#20395809;border-radius:12px}
+.forecastRoutes button{flex:1;border:0;border-radius:9px;padding:9px 2px;background:none;color:inherit;font:inherit;cursor:pointer}
+.forecastRoutes button[aria-pressed=true]{background:white;color:#1c304b;font-weight:600;box-shadow:0 1px 4px #20395816}

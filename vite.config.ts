@@ -1,3 +1,4 @@
+import { readerAssets } from "./vite.reader";
 import { localEval } from "./vite.localEval";
 import { evalLoop } from "./vite.evalLoop";
 import { marks } from "./vite.marks";
@@ -8,7 +9,7 @@ import { resumeFolder } from "./vite.resumeFolder";
 
 const folder = resolve(process.env.RESUME_FOLDER || "resumes");
 export default defineConfig({
-  plugins: [evalLoop(), localEval(), react(), marks(), resumeFolder(folder)],
+  plugins: [readerAssets(), evalLoop(), localEval(), react(), marks(), resumeFolder(folder)],
   server: {
     // Editors can truncate a file before rewriting it. Don't cache that empty module.
     watch: {
@@ -22,6 +23,7 @@ export default defineConfig({
   optimizeDeps: { include: ["html-to-image", "react-moveable", "fabric"] },
   build: {
     rollupOptions: {
+      input: { editor: resolve("index.html"), evaluation: resolve("eval/index.html") },
       output: {
         manualChunks(id) {
           if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "react";

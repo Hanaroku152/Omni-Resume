@@ -2,11 +2,10 @@
 import { describe, expect, it } from "vitest";
 import {
   clipboardSource,
-  compactSettings,
   paintRow,
   pasteRows,
 } from "./editingActions";
-import { defaultSettings, initialResume, parseMarkdown } from "./flow";
+import { initialResume, parseMarkdown } from "./flow";
 import { companyIcons, editableText, lineHtml } from "./render";
 
 describe("editing quick actions", () => {
@@ -70,14 +69,5 @@ describe("editing quick actions", () => {
       ).toBe(key);
       expect(editableText(el)).toBe(line.text);
     }
-  });
-  it("preserves font sizes and never increases tight margins", () => {
-    const base = { ...defaultSettings(), left: 12, bodyLineHeight: 1.25 };
-    const next = compactSettings(base, 1);
-    expect(next.left).toBe(12);
-    expect(next.bodyLineHeight).toBe(1.25);
-    expect(next.lineHeight).toBeGreaterThanOrEqual(1.3);
-    expect(next.types.name.size).toBe(base.types.name.size);
-    expect(base.types.name.after).toBe(2);
   });
 });

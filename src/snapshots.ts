@@ -82,3 +82,17 @@ export function clearSnapshots(docId: string) {
     rows.forEach((row) => store.delete(row.id)),
   );
 }
+
+// Imported versions always have fresh IDs. add() rejects collisions without replacing anything.
+export async function addVersions(rows: Snapshot[]) {
+  if (!rows.length) return;
+  const db = await database();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    const store = tx.objectStore(storeName);
+    try { for (const row of rows) store.add(row); }
+    catch (error) { tx.abort(); reject(error); }
+  });
+}
