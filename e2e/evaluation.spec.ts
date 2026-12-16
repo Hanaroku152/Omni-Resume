@@ -169,16 +169,20 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(insight.locator("h3")).toContainText("表达质量");
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("2");
+  await expect(insight.locator("h3")).toContainText("方向匹配度");
+  await first.locator(".scores button").nth(axes.indexOf("项目质量")).click();
   await expect(insight.locator("h3")).toContainText("项目质量");
-  await expect(insight.locator(".nextStep")).toContainText("比较两种方案");
+  await expect(insight.locator(".nextStep")).toContainText("分别调整召回和排序");
+  await expect(insight.locator(".nextStep")).toContainText("未参与调试的独立题集复测");
   await first.locator(".timeLabels button").last().click();
   await expect(slider).toHaveValue("3");
   await expect(outline).toBeVisible();
   await expect(insight.locator(".nextStep")).toHaveCount(1);
   await expect(first.locator(".timeSummary")).toContainText("数月");
+  await first.locator(".scores button").nth(axes.indexOf("实习与工作")).click();
   await expect.poll(()=>first.locator(".scores b").allTextContents()).not.toEqual(current);
   await expect(first.locator(".splitScore")).not.toHaveText(initial!);
-  await expect(insight.locator(".nextStep")).toContainText("可复核的结果");
+  await expect(insight.locator(".nextStep")).toContainText("实习分保持不变");
   await expect(scene.locator(".center b")).toHaveText(coverScore!);
   await slider.press("Home");
   await expect(first.locator(".splitScore")).toHaveText(initial!);
@@ -223,16 +227,17 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       }
     if (axes[i] === "视觉排版") {
       await expect(insight).not.toContainText(/偏小|可精简/);
-      await expect(insight).toContainText("3 行以内");
+      await expect(insight).toContainText(/实测 12 \/ 12 条，0 条至少三行，其中 0 条超过三行/);
       await expect(insight.locator(".visualVerdict")).toHaveCount(6);
-      await expect(insight.locator(".visualVerdict small")).toHaveCount(6);
+      await expect(insight).toContainText("6 组均正常");
+      await expect(insight.locator(".visualVerdict small")).toHaveCount(0);
       await expect(insight.locator(".currentValue")).toContainText("/ 100");
       await expect(insight.locator(".scoreBasis")).toHaveCount(0);
       await expect(insight.locator(".visualVerdict").last()).toBeVisible();
       await expect(insight.locator("details,summary")).toHaveCount(0);
     }
     if (axes[i] === "教育背景") {
-      await expect(insight.locator(".goldTag")).toHaveText("名校背景");
+      await expect(insight.locator(".educationFacts")).toContainText("名校背景");
       await expect(insight).toContainText("985");
       await expect(insight.locator(".quickTake")).toContainText("院校背景很强");
       await expect(insight).not.toContainText("字节跳动");
@@ -243,14 +248,20 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       await expect(insight.locator(".quickTake")).toContainText("主投职位仍有必备项待确认");
       await expect(insight).toContainText("Redis");
       await expect(insight.locator(".fitTitle strong")).toHaveText(["后端开发 ★","Agent 开发"]);
-      await expect(insight.locator(".fitTitle b")).toHaveText(["83%","70%"]);
+      const scores = await first.evaluate(() => {
+        const payload = document.querySelector("script")!.textContent!.split("const report=")[1].split("\n")[0].replace(/;$/,"");
+        return JSON.parse(payload).score.directions.map((d:{scores:number[]})=>d.scores) as number[][];
+      });
+      expect(scores[0][0]).toBeGreaterThan(scores[1][0]);
+      expect(scores[0][3]).toBeGreaterThan(scores[0][0]);
+      await expect(insight.locator(".fitTitle b")).toHaveText(scores.map(s=>s[0]+"%"));
       await expect(insight.locator(".fitLine").first()).toContainText("可靠性有结果验证");
       await expect(insight.locator(".jdCheck")).toContainText("必备项中 0 / 1 项有实践依据");
       await expect(insight.locator(".jdCheck")).toContainText("Java 或 Go（必备）待确认");
       await expect(insight.locator(".jdCheck")).toContainText("Redis（优先）有实践");
       await first.locator(".timeLabels button").last().click();
       await expect(insight.locator(".nextStep .fitLine")).toHaveCount(2);
-      await expect(insight.locator(".nextStep .fitTitle b")).toHaveText(["83% → 92%","70%"]);
+      await expect(insight.locator(".nextStep .fitTitle b")).toHaveText(scores.map(s=>s[0]===s[3]?s[0]+"%":s[0]+"% → "+s[3]+"%"));
       await expect(insight.locator(".nextStep")).toContainText("固定输入");
       await expect(insight.locator(".scoreReason")).toBeHidden();
       await slider.press("Home");
@@ -373,23 +384,23 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await first.locator(".marginCard").first().click();
   await expect(first.locator(".pin.chosen b")).toHaveText("1");
 
-  await expect(first.locator("#assessment .roleReading h3")).toHaveText([
+  await expect(first.locator("#assessment .roleReading summary strong")).toHaveText([
     "后端开发",
     "Agent 开发",
     "岗位要求",
   ]);
-  await expect(first.locator(".comparison table")).toHaveCount(2);
-  await expect(first.locator("#assessment .roleReading h3").first()).toHaveCSS("font-size","24px");
+  await expect(first.locator('.comparison table[aria-label="岗位要求逐项核对"]')).toBeVisible();
+  await expect(first.locator("#assessment .roleReading details[open]")).toHaveCount(2);
   await expect(first.locator(".roleGap")).toHaveCount(3);
   await expect(
-    first.locator("#assessment details, #assessment button"),
+    first.locator("#assessment button"),
   ).toHaveCount(0);
   await expect(
     first.locator(
       ".methodBranch,.methodTree,.gradeHelp,.scoreEvidence,.diagnostics",
     ),
   ).toHaveCount(0);
-  await expect(first.locator(".comparison").last()).toContainText("Redis");
+  await expect(first.locator('.comparison table[aria-label="岗位要求逐项核对"]')).toContainText("Redis");
   await expect(first.locator("#manuscript")).not.toContainText(
     "截图含原始个人信息",
   );
@@ -719,7 +730,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
     page.waitForEvent("popup"),
     d.locator(".oe-main").click(),
   ]);
-  await expect(tab.locator(".standing")).toHaveText(/^预估(前|第|低于)/);
+  await expect(tab.locator(".brief")).not.toContainText(/(?:预估|约)前\s*[\d.]+%|百分位/);
   await expect(tab.locator(".brief")).not.toContainText("非真实排名");
   await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
   await expect(tab.locator(".coverAdvice")).toHaveCount(0);

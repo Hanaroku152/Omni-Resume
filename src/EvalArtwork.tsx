@@ -1,4 +1,5 @@
 // The illustration uses the same fictitious résumé as the linked sample report.
+declare const __EVAL_SAMPLE_SCORE__:number;
 export function EvalArtwork() {
   return (
     <svg
@@ -159,7 +160,7 @@ export function EvalArtwork() {
           stroke="#ffd269"
           strokeWidth="5"
           pathLength="100"
-          strokeDasharray="87.7 100"
+          strokeDasharray={(__EVAL_SAMPLE_SCORE__/112*100)+" 100"}
           transform="rotate(-90 460 145)"
           strokeLinecap="round"
         />
@@ -172,7 +173,7 @@ export function EvalArtwork() {
           textAnchor="middle"
           fill="white"
         >
-          87.7
+          {__EVAL_SAMPLE_SCORE__}
         </text>
         <text x="460" y="178" fill="#ffda7a" fontSize="14" textAnchor="middle">
           示例评分

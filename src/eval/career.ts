@@ -58,7 +58,7 @@ export function careerPlan(
         d.abilities.some((a) => a.name === "可靠性" && a.level >= 0.75),
     );
   const focus = bridge ? "Agent 工程（工具执行、失败恢复与评测）" : role;
-  const route = stronger
+  const route = !roles.length ? "选一份准备投递的职位描述，对照核心职责，先讲最能证明你独立解决问题的经历。" : stronger
     ? alternate.name +
       "的现有证据更充分（" +
       alternate.coverage +
@@ -87,7 +87,12 @@ export function careerPlan(
     campus &&
     (internships.filter((j) => direct.includes(j)).length >= 2 ||
       (internships.length >= 3 && demonstrated.length > 0));
-  const room = timeAvailable && !depth;
+  const active = direct.find(j=>j.ongoing);
+  const room = timeAvailable && !depth && !active && (!campus || !!graduation);
+  // Finishing a placement before applications and delivering during summer are separate horizons.
+  const summerPlacement = !active && !room && campus && !limited && !!graduation &&
+    jobs.length === 1 && internships.length === 1 && !!roles[0] &&
+    ["暑期实习准备期","暑期集中投递期"].includes(schedule.label);
   const anchor = [...demonstrated].sort(
     (a, b) =>
       Number(!!skill && !!b.skills?.includes(skill)) -
@@ -163,7 +168,9 @@ export function careerPlan(
         : "") + preparation,
     focusExisting && schedule.label === "日常实习"
       ? "按目标岗位分别准备实例，结合面试反馈调整投递顺序。"
-      : schedule.later,
+      : schedule.later + (summerPlacement
+        ? " 暑期优先争取大厂核心团队的" + role + "实习，面试时确认能否独立负责一项新任务，以及如何验收。"
+        : ""),
   ];
   return {
     asOf,
@@ -171,11 +178,14 @@ export function careerPlan(
     manual,
     campus,
     label: schedule.label,
-    title,
+    title: active ? "在当前岗位补齐交付证据，同步准备投递" : campus && !graduation && !focusExisting ? "先确认毕业时间和投递批次" : title,
     route,
-    decision,
-    steps,
+    decision: active ? "围绕「"+ active.title +"」正在负责的任务，与团队确认验收范围，保留上线前后的可比记录。"+schedule.later : campus && !graduation && !focusExisting
+      ? "毕业时间尚未确认。若已临近目标批次，优先准备投递。能留出完整交付周期时，再考虑新实习。"
+      : decision,
+    steps: active ? [steps[0],trial,steps[2]] : campus && !graduation && !focusExisting ? ["核对预计毕业月份和目标岗位面向的毕业届别。",preparation,"以实际开放批次为准，预留笔试和面试时间。"] : steps,
     room,
+    summerPlacement,
     limited,
     depth: focusExisting,
   };

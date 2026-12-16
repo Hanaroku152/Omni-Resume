@@ -244,7 +244,7 @@ export function scoreMedals(
         s,
       );
     if (
-      rare ||
+      rare || /(?:CCPC|ICPC|中国大学生程序设计竞赛).*(?:金|银|铜)(?:牌|奖)/i.test(s) ||
       /省一等奖|(?:国家级|全国|国赛|国家一等).*(?:奖|冠军|亚军|牌)|(?:省级|省赛|区域赛).*(?:一等奖|特等奖|冠军|金奖|金牌)/.test(
         s,
       )
@@ -453,23 +453,10 @@ export function scoreMedals(
   // share one point, even if their roles are different.
   const repos = [...contributions.values()].sort((a, b) => b.max - a.max);
   const lines = [...winners.values()].filter((m) => m.symbol !== "code");
-  const byRole = new Map<boolean, Medal>();
   repos.forEach((m, i) => {
     const points = i === 0 ? m.max : i <= 2 ? 0.5 : 0;
-    const prior = byRole.get(m.rare);
-    if (!prior)
-      byRole.set(m.rare, {
-        ...m,
-        max: points,
-        sourceEntries: m.entry == null ? [] : [m.entry],
-      });
-    else {
-      prior.max += points;
-      if (m.entry != null) prior.sourceEntries?.push(m.entry);
-      (prior.occurrences ??= [prior.reason]).push(m.reason);
-    }
+    lines.push({...m, max:points, sourceEntries:m.entry==null?[]:[m.entry]});
   });
-  lines.push(...byRole.values());
   lines.sort((a, b) => Number(b.rare) - Number(a.rare) || b.max - a.max);
   const available = Math.max(0, 12 - lines.reduce((sum, x) => sum + x.max, 0));
   let earned = 0;

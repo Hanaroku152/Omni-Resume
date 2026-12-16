@@ -43,6 +43,11 @@ export async function reviewAnswer(route: Route) {
   const payload = route.request().postDataJSON().messages[1].content;
   const image = Array.isArray(payload);
   const data = JSON.parse(image ? payload[0].text : payload);
+  if(data.portfolio===true||data.strategy===true){
+    const ref={entry:0,point:0,quote:data.entries[0].points[0].slice(0,10)};
+    const info=data.portfolio===true?{lead:ref}:{ref,action:"准备讲清分页漏读的复现路径。",defer:"暂缓扩充工具清单，把时间留给故障复盘。",question:"同一时间戳下如何避免漏读？"};
+    return route.fulfill({json:{choices:[{message:{content:JSON.stringify(info)}}]}});
+  }
   if(data.batchReview)return answerBatch(route,data);
   const answer = data.pointReview
     ? { checked: data.entries[0].points.map((_:string,i:number)=>i), findings:[] }

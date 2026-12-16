@@ -14,7 +14,6 @@ if (report.score) {
   const toneLabel = ev.target.tone || "经典";
   const contextLabel = [ev.target.stage, roles, toneLabel].filter(Boolean).join(" · ");
   add(metaLine, "small", contextLabel);
-  if(report.sourceKind==="pdf") add(metaLine,"small",report.run?.mode==="local" ? "PDF · 本地规则检查" : "PDF · AI 审阅");
   if(report.score.layoutBasis) add(metaLine,"small",report.score.layoutBasis);
   renderCover(intro, metaLine, ev);
   const previousScore = report.run?.previous;
@@ -25,10 +24,6 @@ if (report.score) {
     const summary = change ? "较上次 " + (change > 0 ? "+" : "−") + Math.abs(change) + " 分" : "与上次同分";
     add(intro, "div", summary + (passed ? " · " + passed + " 项已通过复查" : ""),
       "scoreChange" + (change > 0 ? " improved" : ""));
-  }
-  if(report.sourceKind==="pdf") {
-    const measured = ev.checks.filter(c => /^D[123]$/.test(c.id) && ["pass","partial","fail"].includes(c.state)).map(c => c.title);
-    add(metaLine,"small",measured.length ? "原稿可测项 · "+measured.join("、")+"，裁切与缺图请人工核对" : "原稿字体和间距无法可靠测量，请人工核对版面");
   }
   if(ev.localLayout) add(metaLine,"small","排版含本地检查，视觉审阅未覆盖全部页面");
 
@@ -176,6 +171,8 @@ if (report.score) {
   }
   if (total == null)
     add(splitScore, "p", "还没有足够的依据给出总分，可以先看看逐段批注。");
+  if (total != null && !groups[1]?.weight && groups[0]?.weight && report.score.splitReason)
+    add(splitScore, "p", report.score.splitReason, "footnote");
   const numbers = add(hero, "div", "", "scores");
   dimensions.forEach((d, i) => {
     const row = add(numbers, "button", "", "gradeLine");
@@ -419,7 +416,7 @@ if (report.score) {
     const heading=add(next,"strong",workPlan?"数月 · "+career.label:immediate?"当天可调整":period+(improved?" · 完成后预估":isFit?" · 方向匹配度":" · 可尝试"));
     if(!isFit && series[phase][index]!==d.score) add(heading,"span",d.score+" → "+series[phase][index]+" 分");
     if(workPlan){
-      add(next,"b",career.title);
+      add(next,"b",improved && career.summerPlacement ? "争取第二段实习，优先看大厂核心团队" : career.title);
       if(!improved) add(next,"p","没有新增可验证的工作成果，实习分保持不变。投递安排见第四章。");
       if(improved) {
         add(next,"p",action.steps.join(" "));
@@ -629,10 +626,11 @@ if (report.sheets) {
   progress.setAttribute("role","status");
   const live = add(side, "small", "", "position");
   live.setAttribute("aria-live", "polite");
-  const liveEditor =
-    !report.historicalAt && report.sourceKind !== "pdf" && location.protocol === "blob:" && typeof BroadcastChannel !== "undefined"
+  const syncChannel =
+    !report.historicalAt && location.protocol === "blob:" && typeof BroadcastChannel !== "undefined"
       ? new BroadcastChannel(location.href.split("#")[0])
       : null;
+  const liveEditor=report.sourceKind==="pdf"?null:syncChannel;
   const cards = add(side, "div", "", "noteList");
   const controls = add(side, "div", "", "row noteControl");
   controls.append(live);
@@ -739,6 +737,12 @@ if (report.sheets) {
   const actionable = notes.map(n => n.type !== "亮点");
   const taskCount = actionable.filter(Boolean).length;
   const ignored=new Set();
+  (report.decisions||[]).forEach((v,i)=>{
+    if(!actionable[i])return;
+    if(v==="verified")resolved.add(i);
+    if(v==="ignored")ignored.add(i);
+  });
+  snapshotDecisions=()=>notes.map((_,i)=>resolved.has(i)?"verified":ignored.has(i)?"ignored":"pending");
   let changed=new Set();
   const state=k=>changed.has(k)?3:ignored.has(k)?2:resolved.has(k)?1:0;
   const states=["待处理","已核对","已忽略","原文已修改"];
@@ -792,7 +796,9 @@ if (report.sheets) {
         3000,
       );
     };
-    liveEditor.onmessage = (e) => {
+  }
+  if(syncChannel){
+    syncChannel.onmessage = (e) => {
       if(Array.isArray(e.data?.changed)){
         resolved.clear();
         ignored.clear();
@@ -803,7 +809,7 @@ if (report.sheets) {
         changed=new Set(e.data.changed);
         refresh();return;
       }
-      if (e.data?.index !== selected || e.data?.target !== active) return;
+      if (!liveEditor || e.data?.index !== selected || e.data?.target !== active) return;
       clearTimeout(timer);
       const result = e.data.result;
       if (result === "ok" || result === "changed") {
@@ -820,7 +826,7 @@ if (report.sheets) {
         expired: "已有新评测，请打开最新报告",
       })[result] || "重新定位";
     };
-    liveEditor.postMessage({kind:"ready"});
+    syncChannel.postMessage({kind:"ready"});
   }
   const done = add(controls, "button", "标为已核对");
   controls.insertBefore(done, next);
@@ -832,7 +838,7 @@ if (report.sheets) {
     const undo=set.has(selected),pos=visible.indexOf(selected);
     resolved.delete(selected);ignored.delete(selected);
     if(!undo)set.add(selected);
-    liveEditor?.postMessage({kind:"decide",index:selected,value:undo?"pending":set===resolved?"verified":"ignored"});
+    syncChannel?.postMessage({kind:"decide",index:selected,value:undo?"pending":set===resolved?"verified":"ignored"});
     const ahead=visible.slice(pos+1).concat(visible.slice(0,pos)).find(k=>actionable[k] && !state(k));
     if(!undo && ahead!=null)selected=ahead;
     refresh(!undo);

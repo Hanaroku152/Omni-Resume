@@ -1,9 +1,11 @@
+import { pathToFileURL } from "node:url";
 import { requestStubReview } from "./reviewStub";
 import { test, expect } from "@playwright/test";
 test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   page,
   context,
 }, info) => {
+  test.setTimeout(110000);
   await page.goto("/");
   await page.waitForSelector(".resume-paper");
   await page.evaluate(() => document.fonts.ready.then(() => true));
@@ -42,29 +44,78 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   await expect(review.locator("pre")).toContainText("实习经历");
   await expect(review.locator(".eval-original img")).toBeVisible();
   await expect(review.locator(".eval-art")).toHaveCount(0);
+  await review.locator(".pdf-consent input").check();
+  await review.locator(".pdf-card summary").click();
+  const first = review.locator(".pdf-line select").first();
+  const original = await first.inputValue();
+  await first.selectOption("text");
+  await expect(first).toHaveValue("text");
+  await first.selectOption(original);
+  await review.locator(".pdf-card summary").click();
   await review.getByText("开始评测", { exact: true }).click();
   await expect(review.locator(".oe-head")).toHaveText("简历评测");
+  const backend=review.getByRole("button",{name:"后端",exact:true});
+  if(await backend.getAttribute("aria-pressed")!=="true")await backend.click();
   const next = context.waitForEvent("page");
   await requestStubReview(review);
-  await review.getByRole("dialog").getByRole("button",{name:"查看报告"}).click();
+  await review
+    .getByRole("dialog")
+    .getByRole("button", { name: "查看报告" })
+    .click();
   const report = await next;
+  await expect(report.locator(".careerPlan")).toContainText("同一时间戳下如何避免漏读");
   await expect(report.locator(".scoreParts")).toContainText("基础分");
-  await expect(report.locator(".coverMeta")).toContainText("PDF · AI 审阅");
+  await expect(report.locator(".coverMeta")).not.toContainText("PDF · AI 审阅");
+  await expect(report.locator(".coverMeta")).not.toContainText("原稿可测项");
+  await expect(report.locator("#printReport")).toHaveCount(0);
   await expect(report.locator(".marginNotes")).toContainText("核对");
   await expect(report.locator(".editOrigin")).toHaveCount(0);
   await expect(
     report.locator('img[src^="data:image/jpeg"]').first(),
   ).toBeVisible();
-  await picker.setInputFiles({ ...file, name: "updated.pdf" });
+  await report.getByText("标为已核对", { exact: true }).click();
+  await expect(report.locator(".proofProgress")).toContainText("已处理 1");
+  const saving = report.waitForEvent("download");
+  report.once("dialog", (d) => d.accept());
+  await report.locator("#save").click();
+  const filePath = info.outputPath("offline.html");
+  await (await saving).saveAs(filePath);
+  const offline = await context.newPage();
+  await offline.goto(pathToFileURL(filePath).href);
+  await expect(offline.locator(".careerPlan")).toContainText("同一时间戳下如何避免漏读");
+  await expect(offline.locator(".proofProgress")).toContainText("已处理 1");
+  await review.reload();
+  await review.locator(".pdf-records summary").click();
+  await review.locator("button.pdf-row").first().click();
+  const restored = review.waitForEvent("popup");
+  await review.locator(".pdf-go").click();
+  await expect((await restored).locator(".proofProgress")).toContainText(
+    "已处理 1",
+  );
+  const choose = review.waitForEvent("filechooser");
+  await review.getByRole("button", { name: "上传新版复评" }).click();
+  await (await choose).setFiles({ ...file, name: "updated.pdf" });
   await expect(review.locator(".pdf-summary")).toContainText("updated.pdf");
   await expect(review.getByText("上次报告")).toBeVisible();
   await review.getByText("开始评测", { exact: true }).click();
   const updated = context.waitForEvent("page");
   await requestStubReview(review);
-  await review.getByRole("dialog").getByRole("button",{name:"查看报告"}).click();
+  await review
+    .getByRole("dialog")
+    .getByRole("button", { name: "查看报告" })
+    .click();
   await expect((await updated).locator(".marginNotes")).toContainText(
     "复制意见",
   );
+  await expect(review.locator(".pdf-records summary")).toContainText("2 次");
+  await picker.setInputFiles({ ...file, name: "different.pdf" });
+  await expect(review.locator(".pdf-summary")).toContainText("different.pdf");
+  await expect(review.getByText("上次报告")).toHaveCount(0);
+  await expect(review.locator(".pdf-consent input")).not.toBeChecked();
+  await review.locator(".pdf-records summary").click();
+  review.once("dialog", (d) => d.accept());
+  await review.getByRole("button", { name: "删除全部记录" }).click();
+  await expect(review.locator(".pdf-records")).toHaveCount(0);
   await page.reload();
   await page.getByRole("button", { name: "我的简历", exact: true }).click();
   await expect(page.getByRole("menuitemradio")).toHaveCount(1);

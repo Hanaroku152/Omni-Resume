@@ -8,7 +8,7 @@ import { profiles, specialties, vocabulary, blend } from "./profiles";
 import { placement } from "./research";
 
 const titles: Record<string, RegExp> = {
-  后端开发: /后端|服务端|backend|server.side|Java开发/i,
+  后端开发: /后端|后台开发|后台研发|服务端|backend|server.side|Java开发/i,
   "Agent 开发": /agent|智能体|AI应用|大模型应用/i,
   大模型应用: /大模型|LLM|AI应用|智能体/i,
   前端开发: /前端|web开发|front.end/i,
@@ -110,6 +110,10 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
         t,
       ),
   );
+  const transferable = !relevant && !!best?.matches.length && owned && measured && evidence.engineering > 0;
+  const comparison = bullets.some(t=>/(?:由|从)\s*\d[^。；]{0,28}(?:提高|提升|增长|缩短|降低|下降|减少|降|升)?(?:到|至)\s*\d/.test(t));
+  const transferCredit = transferable ? 3 + Number(evidence.constraints>0) +
+    (comparison && evidence.engineering>=.5 ? 3 : 0) : 0;
   const core =
     scope?.[1] === "核心系统" ||
     /核心研发|核心团队/i.test(header);
@@ -130,8 +134,10 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
   const placementLift =
     relevant && owned && quality >= 20 && /暑期|转正导向/.test(type) ? 3 : 0;
   // Verified deliveries can still reach 100 regardless of employer.
+  const integrated = evidence.verified.some(t=>t.measured &&
+    /上线|投产|日活|日均|团队使用|生产环境|落地|交付|部署/.test(t.text));
   const delivery = verified && owned && live && measured
-    ? detail?.observational ? 4 : 9
+    ? integrated ? detail?.observational ? 4 : 9 : 3
     : validated && relevant ? 3 : 0;
   const raw = baseline + delivery + team + match + quality + placementLift;
   const cap = !bullets.length
@@ -156,13 +162,17 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
           (best.exact ? "直接对应" : "可以迁移到") +
           role +
           "方向。"
-        : jdHits
+        : transferable ? "「"+best.matches.join("、")+"」有可迁移的工程实践，仍需区分原任务和目标岗位的使用场景。" : jdHits
           ? "你的具体任务与目标岗位的要求有交集。"
           : best?.exact
             ? "岗位名称与目标方向一致，具体任务对核心能力的支撑较少。"
             : "这段实践与目标岗位的直接联系较弱。";
   return {
     title,
+    transferable,
+    transferCredit,
+    delivery,
+    ongoing: /至今|至现在|在职中|\bpresent\b/i.test(header),
     type,
     summary,
     merit,
@@ -184,8 +194,8 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
 }
 export type WorkRecord = Omit<
   ReturnType<typeof assessWork>,
-  "ownership" | "skills" | "output"
-> & { entry: number; output?:number; ownership?: number; skills?: string[] };
+  "ownership" | "skills" | "output" | "ongoing" | "transferable" | "transferCredit" | "delivery"
+> & { entry: number; ongoing?: boolean; transferable?: boolean; transferCredit?: number; delivery?: number; output?:number; ownership?: number; skills?: string[] };
 export function workScore(records: WorkRecord[], stage: string) {
   const [best, ...rest] = records;
   if (!best?.merit) return 0;
@@ -201,7 +211,7 @@ export function workScore(records: WorkRecord[], stage: string) {
     Math.max(0, (stage === "暑期实习" ? 5 : stage === "应届校招" ? 10 : 0) - 3 * proven);
   const covered = new Set(best.skills);
   const additional = rest.reduce((sum, w, i) => {
-    if (!w.relevant) return sum;
+    if (!w.relevant) return sum + (best.relevant && w.transferable ? Math.round((w.transferCredit ?? 0) / (i+1)) : 0);
     // Avoid a cliff just below the strong-work threshold.
     const evidence = Math.min(1, w.match / 14, w.quality / 30, w.merit / 75);
     const repeated = w.skills?.length && w.skills.every((s) => covered.has(s));
@@ -212,8 +222,12 @@ export function workScore(records: WorkRecord[], stage: string) {
       (repeated && !w.depth && !w.measured && !w.live ? 0.5 : 1);
     return sum + Math.round((i ? 15 : 21) * (w.merit / 100) * factor);
   }, 0);
+  // This tier is earned only after the technical threshold. A proven live
+  // delivery can substitute for platform recognition, never stack with it.
+  const backed = best.platform === "S+" || best.platform === "S";
   const peak =
-    (excellent(best) ? 10 : strong(best) && best.depth >= 10 ? 5 : 0) +
+    (excellent(best) ? 10 : strong(best) && best.depth >= 10
+      ? best.live || backed ? 5 : 1 : 0) +
     (excellent(best) && best.merit === 100 && /暑期|转正导向/.test(best.type)
       ? 2
       : 0);

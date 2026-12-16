@@ -149,3 +149,20 @@ it("院校名称中的专业词不覆盖实际专业，跨方向时主方向决�
   expect(school.lines[0].reason).toContain("211");
   expect(school.lines[1].reason).toBe("统计学");
 });
+
+it.each(pairs)("%s 暑期投递前与实际交付分开，视觉建议当天可调整", (role, major) => {
+  const { facts, target } = fixture(role,major);
+  facts.entries=facts.entries.slice(0,1);
+  facts.boldRatio=48;
+  const r=evaluate(facts,target);
+  r.checks.push({...r.checks[0],id:"M3",state:"partial",note:"精简加粗"});
+  const day=new Date(2026,11,16);
+  const s=scoreReport(r,facts,false,{},day);
+  expect(s.career?.room).toBe(false);
+  expect(s.career?.summerPlacement).toBe(true);
+  expect(s.scenarios[1].scores[0]).toEqual(s.scenarios[0].scores[0]);
+  expect(s.scenarios[3].scores[0]).toBeGreaterThan(s.scenarios[0].scores[0]!);
+  expect(s.scenarios[1].scores[6]).toBeGreaterThan(s.scenarios[0].scores[6]!);
+  expect(s.scenarios[1].scores[6]).toBe(100);
+  expect(scoreReport(r,facts,false,{availability:"limited"},day).career?.summerPlacement).toBe(false);
+});

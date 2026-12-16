@@ -254,6 +254,8 @@ export function entryEvidence(entry: Source, role = "") {
     );
     const track = matches.find((t) => t === preferred) || matches[0];
     const mechanism =
+      /(?:构建|设计|实现|引入|采用|增加|增加了|改为|补齐|完善|复用|封装|建立|优化)[^。；]{0,50}(?:协议适配|适配层|事件翻译|动态路由|分层.{0,6}索引|向量化|多路召回|状态构造|状态清理|回退|重试|断点续传|异常路径|关键帧抽取|兼容旧|虚拟列表|懒加载|显存池|负采样|语料清洗|自动断言)/.test(s) ||
+      /(?:实现|设计|采用|通过|基于|引入|改为|支持|提供)[^。；]{0,50}(?:条件更新|带条件的并发更新|多版本存储|版本回退|令牌桶|延迟队列|分片路由|联合达标|动态路由|分层.{0,4}索引|Checkpoint|状态清理|回退机制|失败分流)/i.test(s) ||
       !!track ||
       /(?:使用|通过|引入|基于|设计|实现|将|改为|利用|采用|构建|拆分|解耦|优化|搭建)[^。；]{0,42}(?:解耦|原子操作|批量写入|异步投递|降级|分桶|合并请求|预加载|分片|延迟加载|多任务|蒸馏|重试|隔离|剪枝|调度|并行|缓存复用|状态机|去重|失败回放|增量更新|故障注入|梯度累积|参数校验)/.test(
         s,
@@ -308,22 +310,25 @@ export function entryEvidence(entry: Source, role = "") {
             s,
           )));
     const scoped = measured && bounded && !leakage;
+    // Operational acceptance verifies delivery, not a claimed performance gain.
+    const accepted = /(?:联调|安全复测|兼容性测试|集成测试|验收)(?:已)?通过|通过(?:安全复测|联调验收|兼容性测试)|已上线[，,]存量调用不受影响/.test(s)
+      && !/待联调|未通过|计划|预计|有望|尚未|未上线|目标是/.test(raw);
     const verified =
       mechanism &&
       !invalid &&
       !leakage &&
       (scoped ||
         fieldResult ||
-        observed.test(text) ||
+        accepted || observed.test(text) ||
         (/(?:模拟|复现|重放|乱序|断网|并发|回放|故障注入)/.test(text) &&
           /(?:通过\s*[1-9]\d*\s*[组条个项]回归(?:用例|测试)|[1-9]\d*\s*[组条个项]回归(?:用例|测试)(?:全部|均)?通过)/.test(
             text,
           )));
-    const trade = mechanism && decision.test(s);
+    const trade = mechanism && (decision.test(s) || /(?:避免|防止|平衡|权衡|降低|减少).{1,24}(?:重复执行|重复调用|成本|开销|冲突|重算|延迟)/.test(s));
     const boundary = /持平|代价|退化|单流|仅在|上限|下降约|不适用/.test(text);
     const depth = verified
       ? Math.min(
-          fieldResult && !scoped ? (paired ? 9 : 7) : 15,
+          accepted && !scoped && !fieldResult ? 6 : fieldResult && !scoped ? (paired ? 9 : 7) : 15,
           8 +
             (trade ? 3 : 0) +
             (pair || comparable ? 4 : scoped ? 2 : 1) +
@@ -365,6 +370,18 @@ export function entryEvidence(entry: Source, role = "") {
   );
   const best = ordered[0];
   const verified = ordered.filter((c) => c.verified);
+  // Credit implementation constraints once per family. A long feature list
+  // cannot substitute for an observed outcome or a controlled experiment.
+  const mechanisms = ordered.filter(t=>t.mechanism);
+  const constraints = [
+    /幂等|去重|冲突|原子|并发控制|竞态|隔离|数据泄漏/,
+    /回退|降级|重试|熔断|恢复|重启|续传|回滚|兼容|接管/,
+    /显存|带宽|内存占用|资源预算|渲染开销|首屏|限流|成本|延迟预算|吞吐瓶颈/,
+    /误差|偏差|误召回|召回率|精度|过拟合|长尾|样本不均衡|可复现|误报|漏报/,
+  ].filter(re=>mechanisms.some(t=>re.test(t.text))).length;
+  const engineering = mechanisms.length ? Math.min(.8,
+    .4 + .1*Math.min(2,new Set(mechanisms.map(t=>t.text.replace(/[\s\d，。；、]/g,""))).size-1)
+      + .1*Math.min(2,constraints) + (mechanisms.some(t=>t.trade) ? .1 : 0)) : 0;
   const independent = new Set(
     verified.map((c) => c.text.replace(/[\s，。；、]/g, "")),
   );
@@ -382,6 +399,8 @@ export function entryEvidence(entry: Source, role = "") {
     depth,
     verified,
     tasks: ordered,
+    engineering,
+    constraints,
   };
 }
 export type EntryEvidence = ReturnType<typeof entryEvidence>;

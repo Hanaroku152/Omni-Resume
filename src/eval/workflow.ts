@@ -1,6 +1,8 @@
+import {perspectives} from "./perspective";
 import type { Finding } from "./proofIssues";
 import { distribute } from "./editorial";
 import { issueCode } from "./proofAdvice";
+import { curate } from "./curate";
 import { prepareProof } from "./proofReading";
 import { sourceOrder } from "./proofIssues";
 import { resolveAnchor } from "./anchors";
@@ -84,12 +86,22 @@ export async function reviewDocument(
   const started=performance.now();
   const { assess, profile } = beginEvaluation(context);
   const { signal, progress } = options;
+  const optionalSignal=skipSummary ? AbortSignal.any([signal,skipSummary]) : signal;
+  let primary:Task[]=[];
+  const notify=()=>{if(!signal.aborted)progress([...primary,...extra.tasks].map(t=>({...t})))};
+  const extra=perspectives(options.data.text,options.models.text,options.cache,optionalSignal,notify);
+  const reading=extra.analyze();
   const result = await runReview({
     ...options,
+    parallelReading:reading,
+    progress:tasks=>{primary=tasks;notify()},
     combined: true,
     entryIds: context.facts.entries.map((e) => e.id),
   });
   signal.throwIfAborted();
+  const analysis=await reading;
+  signal.throwIfAborted();
+  if(analysis?.finding)result.findings=mergeFindings([...result.findings,analysis.finding]);
   const reviewed=performance.now();
   const assessment = assess(result.rows, result.tasks, true);
   const scored=performance.now();
@@ -102,7 +114,10 @@ export async function reviewDocument(
       ms: 0,
       reuse: 0,
     };
-    progress([...result.tasks, { ...task }]);
+    primary=[...result.tasks,task];
+    notify();
+    const advice=assessment.score.career && options.data.text.roles.length
+      ? extra.plan(assessment.score.career,analysis?.profile) : undefined;
     try {
       synthesis = await synthesize(
         options.models.text,
@@ -116,6 +131,7 @@ export async function reviewDocument(
         result.findings,
         assessment.score.career?.room ?? profile.room,
         result.ledger,
+        analysis?.profile,
       );
     } catch (error) {
       if (!skipSummary?.aborted) throw error;
@@ -123,8 +139,12 @@ export async function reviewDocument(
       task.title = "综合解读（已跳过）";
     }
     signal.throwIfAborted();
+    const strategy=await advice;
+    signal.throwIfAborted();
+    if(strategy)synthesis={...(synthesis??{key:"",dimensions:[]}),advice:strategy};
     result.tasks.push(task);
   }
+  result.tasks.push(...extra.tasks);
   if (result.findings.length)
     synthesis = {
       ...(synthesis ?? { key: "", dimensions: [] }),
@@ -253,7 +273,7 @@ export function assembleReport({
       }
     });
   notes = prepareProof(notes, facts.entries, input.originals, target.tone);
-  notes = distribute(notes, facts.entries).notes;
+  notes = curate(distribute(notes, facts.entries).notes, target.roles, sheets?.length,input.originals);
   sourceOrder(notes);
   if (!deep) last.key += ai ? "comment" : "local";
   const diff = compare(previous?.last, last);
@@ -279,6 +299,7 @@ export function assembleReport({
           )),
       readings: deep ? synthesis?.dimensions : undefined,
       narrative: deep ? synthesis?.value : undefined,
+      advice:deep?synthesis?.advice:undefined,
       diff,
       comments: ai && comments ? comments : [],
       source: ai && comments ? config.model : "",

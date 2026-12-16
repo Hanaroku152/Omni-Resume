@@ -118,7 +118,7 @@ export function alternatives(
   basis: Basis,
   groups: Group[],
   role: string,
-  options: { room: boolean; campus: boolean; limited: boolean; depth: boolean },
+  options: { summerPlacement?: boolean; room: boolean; campus: boolean; limited: boolean; depth: boolean },
   skills: string[],
   verified?: string,
 ) {
@@ -149,7 +149,7 @@ export function alternatives(
     fit = groups[4];
   if (
     options.campus &&
-    options.room &&
+    (options.room || options.summerPlacement) &&
     !options.depth &&
     work.score != null &&
     role

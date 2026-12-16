@@ -6,7 +6,7 @@ type Saved = Omit<Live, "progress" | "cache" | "synthesis" | "notes">;
 
 // String keys hold the latest report (including legacy records) or a pointer.
 // Compound keys scope each immutable assessment to its own resume.
-async function access<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, finish: (value:T)=>void)=>void) {
+export async function access<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, finish: (value:T)=>void)=>void) {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("omni.editor.reports", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("latest");

@@ -11,6 +11,9 @@ export function grade(r: Evaluation, incomplete = false) {
       items: { index: number; points: number; weight: number }[];
     }[] = [];
     for (const id of ids) {
+      // Screenshot judgments provide annotations only. They must not alter
+      // the measured denominator, including on PDFs with few available checks.
+      if (id === "M3") continue;
       const [units, standard] = standards[id];
       if (id === "coverage") {
         if (r.coverage !== null)
@@ -64,7 +67,7 @@ export function grade(r: Evaluation, incomplete = false) {
   const sufficient =
     !incomplete &&
     (!r.pdfSource || r.checks.some(c => c.id === "B1" && c.state !== "unknown" && c.state !== "na")) &&
-    !r.checks.some((c) => c.id.startsWith("M") && c.state === "unknown") &&
+    !r.checks.some((c) => c.id !== "M3" && c.id.startsWith("M") && c.state === "unknown") &&
     known.length >= 4 &&
     dimensions
       .filter((d) => !d.ids.includes("coverage") && !d.ids.includes("B3") && !(r.pdfSource && d.ids.includes("L1")))

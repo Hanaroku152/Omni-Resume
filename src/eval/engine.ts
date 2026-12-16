@@ -543,8 +543,10 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
               : substantiated(sentence);
             const shallow = a.name === "模型系统" && /vLLM|SGLang|TensorRT/i.test(practice) && fit === 0 ||
               a.name === "模型训练" && /跑通|运行.{0,12}脚本/.test(practice) && !/数据配比|偏好对|损失函数|消融|对照组/.test(practice);
-            const value = applied && !shallow ? (verified ? 1 : 0.75) : policy.partial;
-            const strength = (value >= .75 ? 10 : 0) + fit + value;
+            const overview = /^(?:[•·-]s*)?(?:个人职责|岗位职责|工作概述|职责概述|负责.{0,20}(?:研发|开发)[，,]参与)/.test(c.quote.trim()) &&
+              !/通过|采用|基于|实现|改为|修复|测试通过|实测/.test(sentence);
+            const value = applied && !shallow ? (verified && !overview ? 1 : 0.75) : policy.partial;
+            const strength = (value >= .75 ? 10 : 0) + fit + value - (overview ? 3 : 0) + (a.name==="可靠性" && target.roles[0]==="后端开发" && /并发|回退|幂等|跨机房|熔断|重放/.test(sentence) ? .2 : 0);
             if (strength > rank) {
               // Keep a verbatim window containing the skill, even in long bullets.
               const clause = sentence
@@ -574,10 +576,13 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
             x.rank >= (evidence[0]?.rank ?? 0),
         );
       const hit = selected || evidence.find((x) => x.level > 0);
+      const corroborated = new Set(evidence.filter(x=>x.level>=.75)
+        .map(x=>x.quote.replace(/[\s，。；、\d]/g,""))).size > 1;
       const level = hit?.level ?? 0;
       return {
         ...a,
         ...hit,
+        corroborated,
         modelSelected: !!selected,
         level,
         label:
@@ -612,7 +617,8 @@ type Abilities = ReturnType<typeof assessAbilities>;
 export function directionLevels(abilities: Abilities, byJD: boolean) {
   const core = abilities.filter(a => a.weight > 0);
   const complete = !byJD && core.length >= 3 && core.every(a => a.level >= .75);
-  return abilities.map(a => complete && a.level === .75 && a.entry != null &&
+  return abilities.map(a => !byJD && a.level === .75 && a.corroborated ? .88 :
+    complete && a.level === .75 && a.entry != null &&
     core.some(b => b.level === 1 && b.entry === a.entry && b.point !== a.point) ? .85 : a.level);
 }
 export function directionCoverage(abilities: Abilities, byJD = false) {
@@ -680,6 +686,16 @@ export type Snapshot = {
   coverage: number | null;
 };
 export function snapshot(f: Facts, r: Evaluation): Snapshot {
+  // PDF line IDs are positional and can move when a page is reflowed.
+  const entryKey=(e:Entry)=>f.pdfSource?JSON.stringify([e.group,e.heading||e.title]):e.id;
+  const pointKey=(id?:string)=>{
+    if(!f.pdfSource||!id)return id;
+    for(const entry of f.entries){
+      const index=entry.pointIds?.indexOf(id)??-1;
+      if(index>=0)return entry.points[index];
+    }
+    return id;
+  };
   return {
     key: JSON.stringify([r.version, r.target, r.weights]),
     coverage: r.coverage,
@@ -687,8 +703,8 @@ export function snapshot(f: Facts, r: Evaluation): Snapshot {
     results: r.checks.map((c) => ({
       key: JSON.stringify([
         c.id,
-        c.entry == null ? null : f.entries[c.entry].id,
-        c.lineId,
+        c.entry == null ? null : entryKey(f.entries[c.entry]),
+        pointKey(c.lineId),
       ]),
       title:
         c.title + (c.entry == null ? "" : " · " + f.entries[c.entry].title),
@@ -703,7 +719,7 @@ export function snapshot(f: Facts, r: Evaluation): Snapshot {
           (c.entry === undefined ? "" : " · " + f.entries[c.entry].title),
       ),
     entries: f.entries.map((e) => ({
-      id: e.id,
+      id: entryKey(e),
       content: JSON.stringify([e.heading || e.title, e.points]),
     })),
   };

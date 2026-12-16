@@ -1,9 +1,11 @@
 import { entryEvidence, trackFor } from "./practice";
 import type { Evaluation, Facts } from "./engine";
+import {workScore} from "./experience";
 import {projectedDelivery} from "./simulation";
 import { type WorkRecord } from "./experience";
 import { profiles, policy } from "./profiles";
 import { taskGroups } from "./structure";
+import { scanLoad } from "./scanLoad";
 import { grade } from "./grade";
 
 type Item = {
@@ -22,7 +24,7 @@ type Dimension = { label: string; score: number | null; lines: Item[] };
 
 type Phase = { title: string; steps: string[]; target: number };
 
-export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacement = true) {
+export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacement = true, summerPlacement = false) {
   const current = d.score;
   const ceiling = ["视觉排版","表达质量","方向覆盖","岗位匹配"].includes(d.label) ? 100 : 150;
   if (current == null || current >= ceiling) return;
@@ -82,6 +84,22 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     const jobs = d.lines.flatMap((l) => (l.work ? [l.work] : []));
     const campus = stage.endsWith("实习") || stage === "应届校招";
     const relevant = jobs.find(j=>j.relevant && j.owned && j.match >= 14);
+    const active = jobs.find(j=>j.ongoing && j.relevant && j.owned && j.match>=14 && (!j.live || !j.measured));
+    if (active) {
+      const gain = (active.live ? 0 : 7) + (active.measured ? 0 : 4);
+      const next = jobs.map(j=>j!==active ? j : {...j,live:true, measured:true,
+        quality:j.quality+gain,merit:Math.min(100,j.merit+gain)}).sort((a,b)=>b.merit-a.merit);
+      return timeline(undefined,plan(active.title,[trackFor(role)?.trial ?? "整理验收条件和可复核的对照结果。"]),
+        plan("深化当前实习",["以当前任务实际上线并完成同条件验证为前提，不重复计算实习段数。"],workScore(next,stage)));
+    }
+    if (summerPlacement && allowPlacement && campus && roles[0]) {
+      const projected = projectedDelivery(jobs,stage,role,true);
+      if (projected > current) return timeline(undefined,undefined,plan("暑期实习",[
+        "先投暑期岗，不必在投递前再赶一段日常实习。优先看能独立负责"+role+"核心任务的团队。",
+        trackFor(role)?.trial ?? "保留任务验收记录和同条件下的对比结果。",
+        "预计分数以完成一项不同于现有经历的线上交付并验证结果为前提。仅获得录用不加分。"
+      ],projected));
+    }
     if (relevant) {
       const projected = campus && allowPlacement && roles[0]
         ? projectedDelivery(jobs, stage, role, true) : current;
@@ -163,7 +181,10 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       "回到「" + f.entries[applied.entry!].title + "」中的“" + applied.excerpt +
       "”，"+(trackFor(role)?.trial ?? "固定输入和验收标准，对照改动前后的表现。")+"只有取得可复核的结果并写明验证条件，才按「应用与结果」估算。",
     ],target(true));
-    return {...timeline(undefined,weeks,months), skills, verifiedSkill: applied?.name};
+    // With no new skill to build, verifying an existing implementation can
+    // happen in weeks. Do not count the same result again in the last phase.
+    const early = !weeks && applied?.corroborated;
+    return {...timeline(undefined,early ? months : weeks,early ? undefined : months), skills, verifiedSkill: applied?.name};
   }
   if (d.label === "项目质量") {
     if (d.lines.length) {
@@ -221,13 +242,13 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       "选择一个具体需求，独立交付可演示的版本。比较两种方案，用同一批案例记录效果和失败条件。";
     return timeline(
       undefined,
-      plan(project, [task], 85),
+      plan(project, [task], Math.min(60,current+12)),
       plan(
         "让实际用户试用",
         [
           "跟踪真实使用情况，针对一类失败场景迭代并复测，保留用户反馈和前后对照。",
         ],
-        90,
+        Math.min(75,current+22),
       ),
     );
   }
@@ -278,6 +299,8 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
   }
   if (d.label !== "视觉排版") return;
   const actions = new Map<string, string>();
+  const measuredScan = scanLoad(f);
+  if (measuredScan?.emphasis) actions.set("emphasis","减少连续加粗，每个要点优先突出一个关键结果。重新预览后检查阅读顺序。");
   const issue = (id: string) =>
     r.checks.find(
       (c) => c.id === id && (c.state === "partial" || c.state === "fail"),
@@ -308,7 +331,8 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           policy.minLineRatio +
           " 倍，复查最长段落是否串行。",
       );
-    if (issue("D3"))
+    if (issue("D3")) {
+      actions.delete("emphasis");
       actions.set(
         "D3",
         "正文约 " +
@@ -317,6 +341,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           policy.maxBold +
           "% 以内。",
       );
+    }
     if (issue("L3"))
       actions.set(
         "L3",
@@ -325,13 +350,19 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           " 页内容较少。试着将最后一个完整板块移到末页，或精简重复说明后合并，保持正文字号。",
       );
   }
+  const visual = issue("M3");
+  if (visual) actions.set("M3",visual.note || "按原稿批注调整视觉层次，复查标题、正文和关键结果的阅读顺序。");
   if (!actions.size) return;
   const checks = r.checks.map((c) =>
     actions.has(c.id) && issue(c.id) === c
       ? { ...c, state: "pass" as const }
       : c,
   );
-  const projected = grade({ ...r, checks }).dimensions[5].score;
+  // A qualitative suggestion alone cannot create a projected gain.
+  if (actions.size === 1 && actions.has("M3")) return timeline(plan("复核版面", [...actions.values()]));
+  const estimate = grade({...r,checks}).dimensions[5].score ?? current;
+  const scan = measuredScan?.emphasis ? scanLoad({...f,boldRatio:20}) : measuredScan;
+  const projected = scan ? .8*estimate + .2*Math.min(estimate,100*(1-scan.load)) : estimate;
   return timeline(
     plan("版面调整", [...actions.values()], projected ?? current),
   );

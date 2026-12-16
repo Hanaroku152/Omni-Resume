@@ -4,6 +4,7 @@ import type { Comment } from "./judge";
 import type { scoreReport } from "./competition";
 export type ReviewData = {
   historicalAt?: number;
+  decisions?: import("./reviewState").DecisionState[];
   sourceKind?: "pdf";
   run?: {
     mode: "deep" | "local" | "comment";
@@ -21,6 +22,7 @@ export type ReviewData = {
   evaluation?: Evaluation & {
     localLayout?: boolean;
     readings?: import("./synthesis").Synthesis["dimensions"];
+    advice?:import("./perspective").Advice;
     narrative?: import("./synthesis").Narrative;
     diff: ReturnType<typeof compare>;
     comments: Comment[];
@@ -76,6 +78,8 @@ export function describeLines(lines: DocumentLine[]) {
         pointIds: [],
       };
       if (
+        (!/教育|学历|求学|院校|荣誉|竞赛|获奖|奖项|技能|education|honou?rs?|awards?|skills?/i.test(group) ||
+          /开源项目|项目经历|研发项目|研究项目|实习经历|工程实践|projects?/i.test(group)) &&
         /项目|实习|工作|开源|实践|经历|experience|projects?|科研|论文|发表|学术研究|publications|research/i.test(
           group,
         )
@@ -109,7 +113,7 @@ export function describeLines(lines: DocumentLine[]) {
       });
     }
     if (line.kind !== "section") {
-      if (/教育|学历|education/i.test(group)) education.push(line.text);
+      if (/教育|学历|求学|院校|education/i.test(group)) education.push(line.text);
       if (/教育|竞赛|奖项|荣誉|获奖|奖学金|奖励|awards|education|scholarship/i.test(group))
         awards.push(line.text);
       if (

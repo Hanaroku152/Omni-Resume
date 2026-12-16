@@ -64,7 +64,7 @@ it("同一份简历在暑期准备期与集中投递期得到不同安排", () =
   expect(plan(12, "暑期实习", "2028-06", [work], true).room).toBe(false);
   expect(plan(12, "暑期实习", "2027-06").label).toContain("在校");
   expect(plan(12, "暑期实习", "").graduation).toBe("");
-  expect(plan(9, "暑期实习", "", []).title).toContain("第一段");
+  expect(plan(9, "暑期实习", "", []).title).toContain("确认毕业时间");
   expect(plan(12, "暑期实习", "", [work, work]).title).toContain("深挖");
 });
 it("区分校招批次、毕业后及社招", () => {

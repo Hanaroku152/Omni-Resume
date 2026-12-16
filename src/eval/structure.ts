@@ -57,6 +57,14 @@ export function taskGroups(points: string[]) {
 }
 
 export function contradictsBaseline(comment: string, source: string) {
+  const reference = source.match(/(?:相比|相较于|对比基线为|对照组为|相对于|对照版本为)([^，。；]{2,42})/);
+  if (reference && !/未对比|尚未|计划|拟对比|待验证|不确定/.test(source)) {
+    const norm = (s:string) => s.replace(/\s/g,"").toLowerCase();
+    const named = comment.match(/(?:未说明|未交代|缺少|没写明)(?:对照组?|基线|比较对象)(?:是|为|是否为)([^，。；？]{2,40}?)(?:还是|或|[，。；？]|$)/);
+    if (named && norm(reference[1]).includes(norm(named[1]))) return true;
+    if (/未说明对照组[。，]|未给出对照基线[。，]|没有对照对象[。，]/.test(comment) &&
+        !/负载|环境|版本号|统计|口径|样本|具体范围/.test(comment)) return true;
+  }
   const evidence = comparisonEvidence(source);
   const asks = /(?:补充|补上|补齐|缺少|未(?:写明|说明|给出|交代)|没有|缺乏|交代一下|请注明|需说明)(?:基本|具体|实验的|相同的|相应的|本次)?/;
   if (singleWriteSync(source) && /(?:消除|减少|避免).{0,8}双写/.test(comment) &&

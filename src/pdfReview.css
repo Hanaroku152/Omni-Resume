@@ -492,3 +492,64 @@ footer a:hover {
     display: none;
   }
 }
+
+.pdf-line,
+.pdf-consent,
+.pdf-row,
+.eval-original figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pdf-line {
+  align-items: start;
+  padding: 6px 0;
+  white-space: pre-wrap;
+}
+.pdf-line select {
+  flex: none;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: white;
+}
+.pdf-consent,
+.pdf-records {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 16px 0;
+}
+.pdf-records summary {
+  cursor: pointer;
+}
+.pdf-records > div {
+  border-top: 1px solid var(--rule);
+  padding: 8px 0;
+  margin-top: 10px;
+}
+.pdf-records .pdf-row {
+  width: 100%;
+  justify-content: space-between;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.pdf-row button,
+.pdf-row b {
+  flex: none;
+}
+.pdf-records button:hover {
+  color: var(--brand-deep);
+  text-decoration: underline;
+}
+.eval-original figcaption {
+  justify-content: center;
+}
+.pdf-review-page .eval-original {
+  display: block;
+}
+@media (max-width: 760px) {
+  .pdf-review-page .eval-original {
+    margin: 24px 0 0;
+  }
+}

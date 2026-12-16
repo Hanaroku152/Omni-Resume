@@ -11,6 +11,9 @@ const lines = {
   M5: ["看看哪些经历最对口", "正在比对岗位要求", "换我来筛，会留下哪些经历？"],
   M6: ["找找你在团队里的贡献", "正在梳理你的个人贡献", "团队做的和你做的，分开看"],
   detail: ["看看这段里藏着哪些亮点", "正在逐句读这段经历", "看看这段经历哪里还能写得更准"],
+  portfolio:["梳理几段经历之间的联系","在看你的技术主线","看看几段经历有没有重复"],
+  conflict:["再核对两处原文","再核对两处原文","两处表述需要再看一眼"],
+  strategy:["帮你准备面试","正在整理投递建议","看看面试官会追问什么"],
   synthesis: ["正在整理给你的建议", "把几段经历放在一起看看", "在想哪些话可以说得委婉一点"],
   done: ["看完啦，我们慢慢改", "看完啦，聊聊你的简历", "看完了，准备好接招了吗？"],
 } as const;
@@ -20,7 +23,7 @@ export function reviewCopy(tone: Tone, tasks: Pick<Task,"id"|"state">[], kinds: 
   const section = active?.startsWith("P:") ? Number(active.slice(2)) : -1;
   const key = done ? "done" : active?.startsWith("B:") ? "M1" : section >= 0 ? "detail" :
     active && Object.hasOwn(lines, active) ? active as keyof typeof lines : "start";
-  const phase = key==="M3" ? "layout" : key==="synthesis" ? "summary" :
+  const phase = key==="M3" ? "layout" : (key==="synthesis" || key==="strategy") ? "summary" :
     key==="start" || key==="JD" ? "read" : "inspect";
   const title = lines[key][tone==="幼师"?0:tone==="mean"?2:1];
   const kind = kinds[section];

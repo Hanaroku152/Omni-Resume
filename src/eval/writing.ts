@@ -130,7 +130,7 @@ export function writing(r: Evaluation, f: Facts) {
     const logic = weak("M4");
     const loads = points.map(readingLoad).sort((a,b)=>b.cost-a.cost);
     const dense = loads[0];
-    const cost = .4*dense.cost + .6*loads.reduce((n,l)=>n+l.cost,0)/loads.length;
+    const cost = Math.min(1, .4*dense.cost + .6*loads.reduce((n,l)=>n+l.cost,0)/loads.length + .25*loads.filter(l=>l.cost>=.5).length/loads.length);
     function check(value: number, reason = "", quote = points[0]) {
       return { value, reason, quote, entry };
     }

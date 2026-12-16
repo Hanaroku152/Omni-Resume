@@ -29,7 +29,12 @@
 
 </main>
 <script>
-const original="<!doctype html>"+document.documentElement.outerHTML;
+const original=(()=>{
+ const root=document.documentElement.cloneNode(true);
+ root.querySelectorAll("script[src],script[type=module]").forEach(el=>el.remove());
+ return "<!doctype html>"+root.outerHTML;
+})();
+let snapshotDecisions=()=>[];
 const report=/*REPORT_DATA*/null;
 const $=id=>document.getElementById(id);
 function add(parent,tag,text='',cls=''){
@@ -49,10 +54,15 @@ function scrollState(){
  links.forEach((a,i)=>a.classList.toggle('active',i===idx))
 }
 addEventListener('scroll',scrollState,{passive:true});addEventListener('resize',scrollState);scrollState();
-if(location.protocol==='file:') $('save').remove();
-else $('save').onclick=()=>{
+if(report.sourceKind==="pdf"){
+ document.title=(report.name||"简历")+" · Omni-Eval";
+ document.querySelector(".brand").lastChild.textContent="Omni-Eval";
+}
+$('save').onclick=()=>{
  if(!confirm('报告含完整简历截图和原文，将保存到本机。请谨慎分享。'))return;
- const url=URL.createObjectURL(new Blob([original],{type:'text/html;charset=utf-8'}));
- const a=document.createElement('a');a.href=url;a.download='Omni-Resume-评测报告.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ const payload=JSON.stringify({...report,decisions:snapshotDecisions()}).replaceAll("<","\\u003c");
+ const html=original.replace(/^const report=.*;$/m,()=>"const report="+payload+";");
+ const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=(report.sourceKind==="pdf"?"Omni-Eval":"Omni-Resume")+"-"+(report.name||"简历").replace(/\.pdf$/i,"").replace(/[\\/:*?"<>|\x00-\x1f]/g,"_").slice(0,48)+"-评测报告-"+new Date().toISOString().replace(/\D/g,"").slice(0,17)+".html";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 };
 </script></html>

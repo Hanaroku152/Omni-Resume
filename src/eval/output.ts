@@ -34,14 +34,15 @@ export function openReview(
   destination?: Window,
 ) {
   const url = URL.createObjectURL(
-    new Blob([reviewHtml(data)], { type: "text/html;charset=utf-8" }),
+    new Blob([reviewHtml(progress ? {...data, decisions:progress.snapshot()} : data)], { type: "text/html;charset=utf-8" }),
   );
   const tab = destination ?? window.open("about:blank", "_blank");
   if (!tab) {
     URL.revokeObjectURL(url);
     return false;
   }
-  if (!onLocate || typeof BroadcastChannel === "undefined") tab.opener = null;
+  if (!onLocate) tab.opener = null;
+  if ((!onLocate && !progress) || typeof BroadcastChannel === "undefined") tab.opener = null;
   else {
     const channel = new BroadcastChannel(url);
     const notes = data.notes ?? [];
@@ -60,7 +61,7 @@ export function openReview(
       const note = notes[msg.index],
         ref = note?.targets?.[msg.target];
       const result =
-        ref?.id && ref.boxes.length
+        onLocate && ref?.id && ref.boxes.length
           ? onLocate(ref.id, note, msg.target)
           : "deleted";
       channel.postMessage({ result, index: msg.index, target: msg.target });

@@ -110,6 +110,12 @@ export function entryReview(
       "，能看出方案调整带来的实际收益。"
     );
   if (!text) return prefix + "项目的实现和验证过程尚不清楚。";
+  if (/\bPR\s*#?\d+/i.test(text) && /修复|提交|新增|改进|实现/.test(text)) {
+    const anchor = text.match(/\bPR\s*#?\d+/i)?.[0];
+    return prefix + anchor + (/已合并|已采纳|已合入/.test(text)
+      ? " 等改动有上游采纳记录，贡献范围可以追溯。"
+      : " 等提交提供了具体修改线索，尚不能据此确认上游采纳情况。");
+  }
   const focus = subject || "这项实践";
   if (extra)
     return (

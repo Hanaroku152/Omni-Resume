@@ -211,11 +211,7 @@ function renderCover(intro, meta, ev) {
   }
   if (missing) perspective = "岗位明确要求的「"+missing+"」还缺少具体任务支撑。仅凭现有材料，难以判断你能否独立完成这部分工作。";
   else if (mismatch) perspective = "「"+jobs[0].title+"」体现了原岗位的交付经验，但没有写明你在工作中承担过哪些"+field+"任务。"+(hasProject?"目前招聘方主要得从项目中判断你与这个方向的匹配度。":"");
-  if (result) {
-    const position = add(intro, "div", "", "standing");
-    add(position, "strong", "预估" + result.position.replace(/^约/, ""));
-    position.title = "根据评分模型估算，未使用真实投递排名";
-  }
+  if (result && !profile) add(intro,"strong",result.level,"standing");
   const traits = [
     covers("可靠性") && "系统可靠性",
     covers("效果评测") && "效果验证",
@@ -329,6 +325,13 @@ function roleReading(host, r) {
         .sort((a,b)=>b.rank-a.rank)[0];
       return best && {name:d.name,entry:best.entry,skill:best.name};
     }).filter(Boolean);
+    const advice=r.advice;
+    if(advice && entries[advice.ref.entry]?.points[advice.ref.point]?.includes(advice.ref.quote)){
+      add(block,"h3","面试前，先准备「"+short(entries[advice.ref.entry])+"」");
+      add(block,"p",advice.action);
+      add(block,"p","可以暂缓 · "+advice.defer);
+      add(block,"p","试着回答 · "+advice.question);
+    }
     const separate = leads.length>1 && new Set(leads.map(x=>x.entry)).size>1;
     if(separate) add(block,"p","可以准备两版简历，保留相同的事实和数据。"+leads.slice(0,2).map(x=>x.name+"版先写「"+short(entries[x.entry])+"」的"+x.skill).join("，")+"。");
     const timeline = add(layout,"aside","","jobTimeline");
@@ -750,7 +753,7 @@ function renderCompetition(root, d) {
   if (kind === "教育背景") {
     const field = (name) =>
       lines.find((l) => l.name === name && l.earned)?.reason;
-    const degree = field("学历"),
+    const degree = field("学历")?.startsWith("学历待确认") ? "" : field("学历"),
       subject = d.lines.find(l=>l.name==="专业相关性"),
       major = subject?.majorLabel,
       band = d.lines.find(l=>l.name==="院校背景" && l.reason.endsWith(" · 参考档位"))?.reason.split(" · ")[0];
@@ -759,6 +762,7 @@ function renderCompetition(root, d) {
     const evidence = [band, major, degree, rank].filter(Boolean);
     quickTake(host,subject?.summary || "教育信息有限，暂时看不出专业匹配度");
     const profile = add(host,"div","","educationFacts");
+    if(!degree && d.lines.some(l=>l.name==="学历")) add(host,"p","学历待确认，暂按基础分计算。");
     if(d.ceiling===100) add(host,"p",d.lines.filter(l=>l.max>0).map(l=>l.name+" "+l.earned+"/"+l.max).join(" · ")+"（综合分）");
     const labels = new Set([...honors.map(m => m.name), ...evidence]);
     for (const label of labels) add(profile,"span",label);
@@ -772,7 +776,7 @@ function renderCompetition(root, d) {
     const typography = ["D1","D2","D4","D5","D6","D7","D8"].some(issue);
     const structure = ["D3","D9"].some(issue);
     const scan = d.lines.find(l=>l.name==="扫读负担");
-    const flow = (scan && scan.earned < scan.max) || ["L1","L2","L3","M3"].some(issue);
+    const flow = (scan && scan.earned < scan.max) || ["L1","L2","L3"].some(issue);
     const comfortable = ["D1","D2"].every(id=>status(id)?.state==="pass");
     quickTake(host, [typography,structure,flow].filter(Boolean).length>=2
       ? "版面有几处影响阅读的细节，扫读时容易分散注意力"
@@ -828,7 +832,7 @@ function renderCompetition(root, d) {
     ];
     if (scan || status("L2")) rows.push(["扫读密度",[scan?.reason || status("L2").note]]);
     const groups=[["D1","D5","D6"],["D2","D7","D4"],["D3","D9"],["D8"],["L1","L3"],["L2"]];
-    if (model("M3") && (!scan || scan.earned === scan.max || issue("M3"))) item("",model("M3"));
+    if (issue("M3")) item("截图建议 · 不计分",model("M3") || status("M3").note);
     if(!rows.some(([,values])=>values.some(Boolean)))return;
     const measurements = add(host,"div","","measurements");
     measurements.setAttribute("role","group");

@@ -11,7 +11,7 @@ export function clearDecisions(id: string) {
 
 // One instance belongs to one report. Neither the report nor its source text
 // is stored in localStorage. Restore only an identical, ordered issue set.
-export function createReviewState(id: string, notes: Note[], originals: Map<string,string>, context: unknown) {
+export function createReviewState(id: string, notes: Note[], originals: Map<string,string>, context: unknown, persist=true) {
   const listeners = new Set<() => void>();
   let decisions: DecisionState[] = notes.map(() => "pending");
   let changed: number[] = [];
@@ -20,7 +20,7 @@ export function createReviewState(id: string, notes: Note[], originals: Map<stri
   const touched = new Set<number>();
   function emit() { listeners.forEach(listener => listener()); }
   function save() {
-    if (!digest || retired) return;
+    if (!persist || !digest || retired) return;
     try {
       localStorage.setItem(key(id), JSON.stringify({ digest, decisions }));
     } catch { /* Keep the live session usable without storage. */ }
@@ -32,7 +32,7 @@ export function createReviewState(id: string, notes: Note[], originals: Map<stri
   const ready = fingerprint([context, [...originals], notes.map(n => [
     n.type, n.rule, n.title, n.body, n.lineId, n.targets?.map(t => [t.id,t.exact,t.prefix,t.suffix]),
   ])]).then(hash => {
-    if (retired) return;
+    if (retired || !persist) return;
     digest = hash;
     try {
       const saved = JSON.parse(localStorage.getItem(key(id)) ?? "null");

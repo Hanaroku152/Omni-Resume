@@ -117,3 +117,11 @@ it("只在单段经历缺少对应评价时请求补充解读",()=>{
   score.entryReviews.push({...score.entryReviews[0],entry:1});
   expect(requestedDimensions(two,[],score)).toEqual([]);
 });
+
+it("首页只压缩同一要点内原样出现的指标，保留权衡，不替虚假数字兜底",()=>{
+ const input={...packet,entries:[{...packet.entries[0],points:["固定资源下吞吐提升12%，尾延迟增加8%。"]}]};
+ const strength="在相同负载下，你用缓存回收实现吞吐提升12%，同时保留尾延迟增加8%的代价。";
+ expect(readNarrative({...data,strength},input)?.strength).toContain("吞吐提升，同时保留尾延迟增加的代价");
+ for(const change of [strength.replace("12%","13%"),strength.replace("增加","降低")])
+ expect(readNarrative({...data,strength:change},input)).toBeUndefined();
+});

@@ -106,7 +106,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const levels = directionLevels(abilities, byJD);
     if (coverage != null) coverage = directionCoverage(abilities, byJD);
     const parts = abilities.map((a,i)=>row(a.name, a.weight * 100, levels[i] * a.weight * 100,
-      levels[i] > a.level ? "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
+      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
     const fit = parts.length ? [row(byJD ? "必备要求" : "方向实践", sum(parts,"max"),
       sum(parts,"earned"), byJD ? "自定义岗位按必备要求评估" : "按方向核心实践评估", undefined, parts)] : [];
     return { name, abilities, fit, coverage, available: !!parts.length, byJD };
@@ -200,12 +200,12 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const sample = (...ids: string[]) =>
       signals(ids).find((c) => c.quote)?.quote;
     const agency = rate("B1", "M6"),
-      method = rate("B3", "B4", "M1"),
       result = rate("C1", "C2", "C3", "C4", "M2");
     const solo = kind === "项目" && projectScope(e) === "solo";
     const lead = solo || /主导|牵头|负责人|独立(?:设计|开发|完成)/.test(text);
     const detail = fact.best;
-    const trade = detail?.trade ?? false;
+    const tradeTask = fact.tasks.find(t=>t.trade || (t.mechanism && /(?:平衡|权衡|取舍|避免重复执行|避免重复调用)/.test(t.text)));
+    const trade = !!tradeTask;
     const tested =
       /压测|同房间.{0,24}连接|回归测试|故障注入|验收|对照组|实测|测试集|逐题标注|A\s*\/\s*B/i.test(
         text,
@@ -218,7 +218,9 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const context = rate("B2") === 1;
     const owned = lead || (action && decision && context);
     const responsibility = solo && rate("B1") === 1 ? 1 : agency * (owned ? 1 : action ? 0.8 : 0.5);
-    const complexity = fact.depth/15;
+    const mechanisms = new Set(fact.tasks.filter(t=>t.mechanism).map(t=>t.index)).size;
+    // Give credit for a concrete implementation, keeping the upper tier for verified work.
+    const complexity = Math.max(fact.depth/15, fact.engineering);
     const comparison = e.points.some(p=>pointRole(p)==="正文" && comparisonEvidence(p).comparable) ||
       /(?:由|从).{0,18}\d.{0,10}(?:降至|提升至|提高至|缩短至|到)|对照组|故障注入|回归用例|基准测试|A\s*\/\s*B/i.test(
         text,
@@ -256,7 +258,20 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     } else if (community) {
       // Adoption is rewarded only by medals. Assess the actual upstream change here.
       const verified = fact.verified[0];
-      if (!verified) return;
+      if (!verified) {
+        // A traceable change can show implementation without proving adoption or impact.
+        if (!fact.hasPR || !fact.implementation || !mechanisms) return;
+        const quote = fact.tasks.find(t=>t.mechanism)?.text;
+        const parts = [
+          row("贡献范围",3,2,"原文有修改线索和提交编号，未核验合并状态",quote),
+          row("技术难度",5,5*fact.engineering,"仅计具体实现",quote),
+          row("架构取舍",4,trade?2:0,"按已描述的约束与取舍评估",quote),
+          row("测试验证",3,0,"尚缺可复核的回归结果"),
+          row("工程价值",5,0,"未确认实际影响与使用范围"),
+        ];
+        projects.push({...row(title,20,sum(parts,"earned"),"开源贡献 · 实现待验证",undefined,parts),entry:i});
+        return;
+      }
       const quote = e.points[verified.index];
       const change = verified.text;
       const issue = hasConcreteNeed(change) || /缺陷|不兼容|异常|失败|误报|瓶颈|回归|泄漏|崩溃|阻塞|逐条|冲突|冗余|重复/.test(change);
@@ -289,27 +304,27 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
           "技术难度",
           5,
           5 * complexity,
-          detail?.observational ? "有实现与实际指标，缺少同条件对照" : detail?.verified ? "有实现与验证依据" : "结合具体机制和验证条件判断",
-          detail?.depth ? e.points[detail.index] : undefined,
+          detail?.observational ? "有实现与实际指标，缺少同条件对照" : detail?.verified ? "有实现与验证依据" : mechanisms ? "仅计具体实现，技术效果仍待验证" : "尚缺具体实现依据",
+          detail?.mechanism ? e.points[detail.index] : undefined,
         ),
         row(
           "架构取舍",
           4,
-          4 * Math.max(method, benchmark ? .9 : 0) * (trade ? 1 : detail?.mechanism ? 0.5 : 0),
+          4 * (trade ? (benchmark ? 1 : .85) : mechanisms ? .5 : 0),
           trade ? "有方案变更或约束" : "可以补充为什么选择当前方案",
-          sample("M1", "B4"),
+          tradeTask ? e.points[tradeTask.index] : sample("M1", "B4"),
         ),
         row(
           "独立完成度",
           3,
-          3 * responsibility,
+          3 * (mechanisms && !lead && !/协助|配合|导师主导|团队主导/.test(text) ? .7 : responsibility),
           solo && action ? "个人项目有具体实现记录" : owned ? "明确说明责任范围" : "看具体做法和方案选择",
           sample("B1"),
         ),
         row(
           "测试验证",
           3,
-          3 * Math.max(delivery,benchmark ? .95 : 0),
+          3 * Math.max(tested || comparison || live ? delivery : 0,benchmark ? .95 : 0),
           benchmark ? "有测试条件与实测指标" : tested ? "有实际验证场景" : "保留可复核的输入与结果",
           benchmark ? e.points[benchmark.index] : sample("C1", "C3"),
         ),
@@ -332,8 +347,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       );
       const project = projects[projects.length - 1];
       project.entry = i;
-      // Hold method quality fixed. Only remove the missing trade-off penalty.
-      if (!trade) project.tradeGain = round(4 * method) - parts[2].earned;
+      // Project the same explicit design rationale used in current scoring.
+      if (!trade) project.tradeGain = round(4 * .85) - parts[2].earned;
     }
   });
 
@@ -377,34 +392,19 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   }
   const pool = weights[0] + weights[1];
   const stageWeight = weights[0];
-  // Transfer only toward demonstrated work. Freeze this split across all scenarios.
-  const strength = records.reduce(
-    (sum, w) =>
-      sum +
-      (w.relevant && w.match >= 14 && w.quality >= 25
-        ? (Number(w.owned) + Number(w.measured) + Number(w.live)) / 3
-        : 0),
-    0,
-  );
-  const projectLevel = (best[0]?.earned ?? 0) / 20;
-  const workLevel = workScore(records, r.target.stage);
-  if (
-    stageWeight &&
-    strength &&
-    conversion("实习与工作", workLevel, 150) > projectLevel * 100
-  ) {
-    // Keep the original split for one role. Two and three full deliveries unlock more room.
-    const second = Math.min(1, Math.max(0, strength - 1));
-    const third = Math.max(0, strength - 2);
-    const share = 2 / 3 + second / 12 + third / 20;
-    const room = Math.max(0, Math.round(pool * share) - stageWeight);
-    const shift = Math.round(
-      room * Math.min(1, strength / 2) * Math.min(1, (1 - projectLevel) * 4),
-    );
-    weights[0] += shift;
-    weights[1] -= shift;
+  // Use portfolio structure only. Never let the grade of a project set its weight.
+  const direct = records.filter(w => w.relevant && w.match >= 14 && w.hasWorkEvidence);
+  const delivered = direct.filter(w => w.owned && (w.live || w.measured || w.depth >= 9));
+  const established = delivered.length > 0 && (primary.coverage == null || primary.coverage>=50);
+  const workOnly = established && !projects.some(p=>evidence[p.entry!].tasks.some(t=>t.mechanism) || evidence[p.entry!].upstream || /实现|设计|开发|构建|搭建|测试|验证/.test(evidence[p.entry!].body));
+  const upstream = projects.some(p=>p.entry!=null && evidence[p.entry].upstream);
+  if (workOnly) weights[0] = pool;
+  else if (direct.length && best.length && !upstream) {
+    const share = !delivered.length ? .5 : delivered.length === 1 ? .63 : delivered.length === 2 ? .75 : .83;
+    weights[0] = Math.max(stageWeight, Math.round(pool * share));
   }
-  const splitReason =
+  weights[1] = pool - weights[0];
+  const splitReason = workOnly ? "项目质量未单独计分，实践能力按已有对口实习与工作评估。" :
     firstPlacement ? "未识别到实习或工作内容，按项目评估实践经历。" : weights[0] === stageWeight
       ? "按求职阶段和方向分配。"
       : "根据对口职责、验证和实际交付，工作权重从 " +
@@ -452,7 +452,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     row("院校背景",ratedSchool?40:0,ratedSchool?schoolScore:0,
       !ratedSchool?"已关闭":band?band+" · 参考档位":"未定档，按中性基准计分"),
     row("专业相关性",fit.rated?35:0,fit.points,fit.rated?fit.majorLabel||"未识别专业，暂按基础分计算":"当前方向不推断专业相关性"),
-    row("学历",25,degreeScore,degree||"未识别学历"),
+    row("学历",25,degree ? degreeScore : 14,degree||"学历待确认，暂按基础分计算"),
   ];
   Object.assign(edu[1],{majorLabel:fit.majorLabel,summary:fit.summary});
   group("教育背景",edu,"按同一段教育经历评估。院校徽章仅展示，关闭院校评价后按其余项目折算。",[],!education.trim() || (!degree&&!fit.majorLabel&&!band));
@@ -466,9 +466,9 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     !primary.available,
   );
   const scanEvidence = scanLoad(f);
-  const hasImageReview = r.checks.some(c=>c.id==="M3" && ["pass","partial","fail"].includes(c.state));
-  const lacksLayout = !scanEvidence && !hasImageReview &&
-    (f.entries.reduce((n,e)=>n+e.points.length,0)>=3 || f.bodyPt==null || !f.stable);
+  const lacksLayout = !f.stable || (!scanEvidence && (
+    f.entries.reduce((n,e)=>n+e.points.length,0)>=3 ||
+    [f.bodyPt,f.lineRatio,f.boldRatio].filter(n=>n!=null && Number.isFinite(n)).length < 2));
   for (const idx of [4, 5]) {
     const d = base.dimensions[idx];
     const lines: Line[] =
@@ -547,7 +547,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     ...g,
     plan: base.total == null ? undefined : improvement(
       g === groups[4] ? {...g, lines:primary.fit} : g, mainReview, f,
-      !career?.campus || (career.room && !career.depth),
+      !career?.campus || ((career.room || career.summerPlacement) && !career.depth),
+      career?.summerPlacement,
     ),
   }));
   const basis={denominator,available:base.total!=null,blocked:!!r.blockers.length,extraPoints};
@@ -557,7 +558,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   return {
     career,
     specialtySummary,
-    layoutBasis: lacksLayout ? "排版依据不足，未计入综合分。请确认原稿预览加载完整后复评。" : !scanEvidence && hasImageReview ? "换行数据不足，扫读体验依据截图判断。" : "",
+    layoutBasis: lacksLayout ? "排版依据不足，未计入综合分。请确认原稿预览加载完整后复评。" : "",
     ...base,
     dimensions: base.dimensions.map(({ label, ids }) => ({ label, ids })),
     splitReason,

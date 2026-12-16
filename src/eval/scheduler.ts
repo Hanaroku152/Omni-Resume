@@ -53,6 +53,7 @@ export function blocksScore(t: Task) {
 }
 type Goal = { label: string; bonus: boolean };
 type Memo = {
+  optional?: unknown;
   findings?: Finding[];
   key: string;
   rows: Decision[];
@@ -156,6 +157,7 @@ export async function runReview(options: {
   timeout: number;
   progress: (tasks: Task[]) => void;
   request?: typeof requestJudge;
+  parallelReading?:Promise<unknown>;
 }) {
   const { models, data, sheets, cache, signal, timeout, progress } = options;
   const queued = performance.now();
@@ -668,7 +670,10 @@ export async function runReview(options: {
       if (task === job && alignment) queue.unshift(alignment);
     }
   };
-  const workers = Array.from({ length: concurrency }, (_, i) => worker(i));
+  // The portfolio request occupies one text slot only while it is running.
+  const workers = Array.from({ length: concurrency }, (_, i) =>
+    i === 3 && options.parallelReading && queue.length
+      ? options.parallelReading.then(()=>worker(i)) : worker(i));
   if (vision) workers.push(run(vision));
   await Promise.all(workers);
   signal.throwIfAborted();

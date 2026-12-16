@@ -235,7 +235,8 @@ it("论文不重复计分，额外成果只加不减且共用上限", () => {
     distinctions: ["获得发明专利授权", "技术大会受邀主讲"],
   });
   expect(rich.extra?.earned).toBeLessThan(12);
-  expect(rich.extra?.lines.map(m=>m.symbol).sort()).toEqual(["code","cup","paper","school","share","work"]);
+  expect(rich.extra?.lines.map(m=>m.symbol).sort()).toEqual(["code","code","cup","paper","school","share","work"]);
+  expect(rich.extra?.lines.filter(m=>m.symbol==="code").map(m=>m.earned)).toEqual([2.5,.5]);
   expect(rich.raw).toBe(compositeScore(rich.core!, rich.extra!.earned));
   expect(rich.total).toBe(rich.raw);
   expect(
@@ -249,14 +250,7 @@ it("论文不重复计分，额外成果只加不减且共用上限", () => {
 
 it("定位只读取最终分，缺分不估算，不能输出前零", () => {
   expect(standing(null)).toBeNull();
-  expect(standing(65)?.percentile).toBe(50);
-  expect(standing(77)?.percentile).toBeCloseTo(84.13, 2);
-  expect(standing(93)?.position).toBe("约前 1%");
-  expect(standing(100)?.position).toBe("约前 0.2%");
-  for (let i = 1; i <= 100; i++)
-    expect(standing(i)!.percentile).toBeGreaterThanOrEqual(
-      standing(i - 1)!.percentile,
-    );
+  expect(Object.keys(standing(65)!)).toEqual(["level"]);
   const result = run({ placeholders: 2 });
   expect(result.standing).toEqual(standing(result.total));
 });
@@ -275,7 +269,7 @@ it("八档竞争力按最终分数划分，独立于预估排名", () => {
     expect(standing(score)?.level).toBe(level);
     expect(standing(score - 0.1)?.level).not.toBe(level);
   }
-  expect(standing(81)?.position).toBe("约前 9%");
+  expect(standing(81)?.level).toBe("竞争力较强");
 });
 it("画像只认实际任务，附加分不进入主维度", () => {
   const sample = run({
@@ -481,8 +475,7 @@ it("综合评分保留附加分，突破百分后仍有排名", () => {
   expect(compositeScore(89.4,12)).toBe(101.4);
   expect(compositeScore(89.4,0)).toBe(89.4);
   expect(compositeScore(100,12)).toBe(112);
-  expect(standing(112)?.position).not.toContain("前 0%");
-  expect(standing(112)!.percentile).toBeGreaterThan(standing(101.4)!.percentile);
+  expect(standing(112)).toEqual({level:"极具竞争力"});
   expect(standing(112.1)).toBeNull();
 });
 it("按阶段与证据选择行动，不给投递本身加分",()=>{
@@ -538,7 +531,7 @@ it("教育按最高阶段取同段学校与成绩，区分硕士在读与毕业"
 });
 it("跨方向时需要新项目和实际交付，三个阶段累计且不改变基础分",()=>{
   for(const role of ["推荐算法","前端开发","计算机视觉"]) {
-    const result=run({}, {stage:"日常实习",roles:[role],needs:[]});
+    const result=run({education:"计算机科学 本科 2025.09 - 2029.06"}, {stage:"日常实习",roles:[role],needs:[]});
     const [job,project,,,fit]=result.groups;
     expect(job.plan?.stages[1].target).toBe(job.score);
     expect(job.plan?.stages[2].target).toBeGreaterThan(job.score!);
@@ -755,7 +748,8 @@ it("对口实习和已有个人项目优先复用，按具体任务验证",()=>{
   expect(projects.plan?.stages[1].steps.join("")).toContain("发送队列");
   expect(projects.plan?.stages[0].target).toBe(projects.score);
   expect(projects.plan?.stages[1].steps.join("")).toContain("比较两种方案");
-  expect(projects.plan?.target).toBe(projects.score! + 10);
+  // 有取舍证据但没有受控基准测试，架构项从 2 提至 3.4（满分 4）。
+  expect(projects.plan?.target).toBe(projects.score! + 7);
   expect(projects.lines[0].parts?.find(p=>p.name==="独立完成度")?.earned).toBe(3);
   expect(run({entries:[project]}).groups[5].lines[0].reason).not.toContain("个人任务");
   const weak=run({entries:[{...project,points:["技术栈：Redis、Go"]}]});

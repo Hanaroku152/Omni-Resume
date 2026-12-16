@@ -25,6 +25,7 @@ export function overview(
     if (!owned.length) return "有对口经历，个人承担的工作还不够清楚";
     if (outcomes.length === work.length)
       return "各段经历都很对口，个人职责和成果也交代得很清楚";
+    if (work.some(w=>w.transferable)) return "有直接对口的交付，其他岗位中也有可迁移的工程经验";
     if (related.length < work.length)
       return "有对口经历，其他经历与目标岗位的关联稍弱";
     if (owned.length < related.length)
@@ -35,7 +36,7 @@ export function overview(
   }
 
   function project() {
-    if (!projects.length) return "现有项目介绍还看不出具体实现";
+    if (!projects.length) return "未识别到独立项目";
     const verified = count(projects, "测试验证");
     const design = count(projects, "架构取舍");
     const difficult = count(projects, "技术难度");

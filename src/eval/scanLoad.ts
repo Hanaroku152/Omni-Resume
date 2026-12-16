@@ -11,13 +11,20 @@ export function scanLoad(f: Facts) {
   const compact = f.bodyPt != null && f.bodyPt > 0 && f.bodyPt < 9.5;
   const heavy = rows.filter((n) => n >= 3).length;
   const crowded = Math.max(0, (heavy / rows.length - 0.3) / 0.7);
+  // Tight leading matters most when multiple bullets wrap across several lines.
+  const tight = f.lineRatio != null && f.lineRatio > 0
+    ? Math.min(1, Math.max(0, (1.4 - f.lineRatio) / 0.25))
+    : 0;
+  const dense = tight * heavy / rows.length;
+  const emphasis = Math.min(.45, Math.max(0, ((f.boldRatio ?? 0) - 20) / 24));
   const load = Math.min(
     1,
-    crowded * (compact ? 0.8 : 0.4) +
+    emphasis + dense + crowded * (compact ? 0.8 : 0.4) +
       Math.min(0.5, (long / rows.length) * 1.6) +
       (rows.some((n) => n >= 6) ? 0.15 : 0),
   );
   return {
+    emphasis,
     load,
     reason:
       "实测 " +
@@ -30,6 +37,8 @@ export function scanLoad(f: Facts) {
       long +
       " 条超过三行。" +
       (compact && heavy ? "字号较紧凑。" : "") +
-      (load ? "优先拆开连续长段，保留结果和关键条件。" : "长段占比较低。"),
+      (dense ? "多行要点行距偏紧，可适当拉开行距。" : "") +
+      (emphasis ? "加粗较密，优先突出关键结果。" : "") +
+      (heavy ? "优先拆开连续长段，保留结果和关键条件。" : "长段占比较低。"),
   };
 }

@@ -1,0 +1,117 @@
+import type { Session } from "./ReviewPanel";
+import { access } from "./reportStore";
+import { createReviewState, clearDecisions } from "./reviewState";
+import { clearMedals, saveMedals } from "./medalStore";
+import type { PdfPage } from "../pdfLayout";
+import type { Kind } from "../flow";
+export type PdfSource = {
+  pages: PdfPage[];
+  groups?: Record<string, string>;
+  corrections: Record<string, Kind>;
+};
+export type RecordInfo = {
+  id: string;
+  family: string;
+  name: string;
+  time: number;
+  score: number | null;
+};
+type Stored = {
+  originals: Session["originals"];
+  source: PdfSource;
+  session: Omit<
+    Session,
+    "progress" | "originals" | "notes" | "cache" | "synthesis"
+  >;
+};
+const index = "pdf-index-v1",
+  key = "pdf-record-v1";
+const range = () => IDBKeyRange.bound([index], [index, []]);
+export const pdfHistory = () =>
+  access<RecordInfo[]>("readonly", (db, done) => {
+    const req = db.getAll(range());
+    req.onsuccess = () => done(req.result.sort((a, b) => b.time - a.time));
+  });
+export async function storePDF(
+  info: RecordInfo,
+  source: PdfSource,
+  s: Session,
+) {
+  const { report, mode, target, jd, last, score, scorePending, planning } = s;
+  const pages = source.pages.map((p, i) => ({
+    ...p,
+    image: report.sheets?.[i]?.image === p.image ? "" : p.image,
+  }));
+  const record: Stored = {
+    originals: s.originals,
+    source: { ...source, pages },
+    session: { report, mode, target, jd, last, score, scorePending, planning },
+  };
+  await access<void>("readwrite", (db) => {
+    db.put(info, [index, info.id]);
+    db.put(record, [key, info.id]);
+  });
+  if (info.score != null)
+    saveMedals(info.family, report.score?.extra?.lines ?? [], false);
+}
+export async function restorePDF(info: RecordInfo) {
+  const record = await access<Stored>("readonly", (db, done) => {
+    const req = db.get([key, info.id]);
+    req.onsuccess = () => done(req.result);
+  });
+  if (!record) throw Error("这份记录已被删除");
+  const { source, session } = record;
+  const { report, target, jd, mode } = session;
+  const notes = report.notes ?? [];
+  const originals = record.originals;
+  source.pages.forEach((p, i) => {
+    p.image ||= report.sheets?.[i]?.image ?? "";
+  });
+  const progress = createReviewState(info.id, notes, originals, [
+    target,
+    jd,
+    mode,
+  ]);
+  await progress.ready;
+  return { source, session: { ...session, progress, notes, originals } };
+}
+export async function forgetPDF(family: string) {
+  const ids = await access<string[]>("readwrite", (db, done) => {
+    const req = db.getAll(range());
+    req.onsuccess = () => {
+      const items: RecordInfo[] = req.result.filter(
+        (r: RecordInfo) => r.family === family,
+      );
+      for (const { id } of items) {
+        db.delete([index, id]);
+        db.delete([key, id]);
+      }
+      done(items.map((r) => r.id));
+    };
+  });
+  ids.forEach(clearDecisions);
+  clearMedals(family);
+}
+export function samePerson(
+  before: Map<string, string>,
+  after: Map<string, string>,
+  name?: string,
+  next?: string,
+) {
+  const head = (m: Map<string, string>) =>
+    [...m.values()].slice(0, 5).join(" ").toLowerCase();
+  const a = head(before),
+    b = head(after);
+  const normalize = (s?: string) => s?.replace(/\s/g, "").toLowerCase();
+  if (name && next && normalize(name) !== normalize(next)) return false;
+  let matched = !!(name && next);
+  for (const re of [/[\w.+-]+@[\w.-]+\.[a-z]+/i, /1[3-9]\d{9}/]) {
+    const left = a.match(re)?.[0],
+      right = b.match(re)?.[0];
+    if (left && right) {
+      if (left !== right) return false;
+      matched = true;
+    }
+  }
+  return matched;
+}

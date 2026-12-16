@@ -82,7 +82,7 @@ export function ReviewPanel({
   done,
   close,
 }: {
-  input: ResumeDocument & { documentId: string };
+  input: ResumeDocument & { documentId: string; rememberPDF?: boolean };
   previous?: Session;
   hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
   onLocate?: LocateReview;
@@ -203,8 +203,8 @@ export function ReviewPanel({
   const outbound = sheets && privateMode ? redacted : sheets;
   const bundle = evidence(packet, outbound ?? [], facts);
   const plan = taskPlan(jd, bundle, true,true);
-  const plannedRequests = plan.length + Number(packet.entries.length > 0);
-  const requestLimit=plannedRequests+(retryTransient?plan.length:0);
+  const plannedRequests = plan.length + Number(packet.entries.length > 0) + Number(packet.entries.length > 1) + Number(!!packet.entries.length && !!packet.roles.length);
+  const requestLimit=plannedRequests+Number(packet.entries.length>1)+(retryTransient?plan.length:0);
   const send = JSON.stringify(
     {
           ...bundle,
@@ -320,7 +320,7 @@ export function ReviewPanel({
   // Keep the comparison baseline stable even after publishing the new report.
   useLayoutEffect(() => {
     if (!result) { prepared.current = null; return; }
-    if (prefsId && !prepared.current && (!previous || !result.assessment.scorePending)) {
+    if (!prepared.current && (!previous || !result.assessment.scorePending)) {
       launch(true);
     }
   }, [result]);
@@ -333,14 +333,14 @@ export function ReviewPanel({
     const {r,pageFills,scorePending,score}=assessment;
     const current = prepared.current ?? (() => {
       const {report,notes,last}=assembleReport({assessment,input,models:{text:config,vision},mode,jd,goals,comments,previous,synthesis,privateMode,tasks,sheets,packet});
-      const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode]);
+      const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode], input.rememberPDF ?? true);
       return { planning, progress, report, originals:input.originals, mode, synthesis,
         target, jd, last, notes, score: score.total, scorePending, cache: cache.current };
     })();
     const { report, notes, progress } = current;
     if (saveOnly) {
       prepared.current = current;
-      previous?.progress.retire();
+      if(prefsId) previous?.progress.retire();
       const complete = !scorePending && score.total != null;
       done(current, complete ? {score:score.total!, medals:score.extra?.lines ?? []} : undefined);
       return;
@@ -368,7 +368,7 @@ export function ReviewPanel({
       tasks,
     }, mask);
     if (!prepared.current) {
-      previous?.progress.retire();
+      if(prefsId) previous?.progress.retire();
       done(current);
     }
     close();
