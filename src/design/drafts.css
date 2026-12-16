@@ -66,6 +66,7 @@
   .draft-picker .doc-list {
     min-height: 0;
     max-height: none;
+    padding-bottom: 2px;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;

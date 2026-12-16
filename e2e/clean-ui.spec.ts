@@ -112,14 +112,16 @@ test("document title aligns while the editor resizes, toolbar ordering and typog
   ]);
   await page.getByRole("button", { name: "间距与字号", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "间距与字号", exact: true });
-  // The settings panel now includes typography and entry style controls.
-  await expect(dialog.locator(".page-settings > *")).toHaveCount(12);
-  const rows = await dialog
-    .locator(".page-settings > *")
-    .evaluateAll((els) => [
-      ...new Set(els.map((el) => Math.round(el.getBoundingClientRect().top))),
-    ]);
-  expect(rows).toHaveLength(6);
+  await dialog.getByRole("button",{name:"页面与文字"}).click();
+  await expect(dialog.locator(".settings-caption")).toHaveText(["字体与样式", "行距与字距", "页边距"]);
+  const groups = dialog.locator(".page-settings");
+  await expect(groups).toHaveCount(3);
+  for (const [index, count] of [3, 5, 4].entries()) {
+    const fields = groups.nth(index).locator(":scope > *");
+    await expect(fields).toHaveCount(count);
+    const rows = await fields.evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(rows).size).toBe(Math.ceil(count / 2));
+  }
   await page.screenshot({ path: "../clean-typography.png" });
   await dialog.getByLabel("简历字体", { exact: true }).selectOption("serif");
   await expect(page.locator(".resume-paper").first()).toHaveCSS(

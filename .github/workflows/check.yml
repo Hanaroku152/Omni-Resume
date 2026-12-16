@@ -11,16 +11,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Detect README-only changes
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Missing or rewritten base commits always get full verification.
+          if [[ "$BASE" =~ ^[0-9a-f]{40}$ && ! "$BASE" =~ ^0+$ ]] &&
+             (git cat-file -e "$BASE^{commit}" || git fetch --no-tags --depth=1 origin "$BASE") &&
+             git diff --quiet "$BASE" HEAD -- . ':(exclude)README.md' ':(exclude)README.en.md' ':(exclude)docs/showcase/**'; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - run: node scripts/check-readme.mjs
       - run: npm ci
+        if: steps.scope.outputs.docs != 'true'
       - run: npm test
+        if: steps.scope.outputs.docs != 'true'
       - run: npx playwright install --with-deps chromium
+        if: steps.scope.outputs.docs != 'true'
       - run: npm run test:e2e
+        if: steps.scope.outputs.docs != 'true'
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.scope.outputs.docs != 'true'
         with:
           name: omni-resume-site
           path: dist/

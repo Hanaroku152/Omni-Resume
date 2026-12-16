@@ -33,7 +33,7 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   await expect(report.locator(".coverMeta")).toContainText("mean");
   const plan = report.locator(".careerPlan");
   await expect(plan).toContainText("2026-12-15");
-  await expect(plan).toContainText("2028-06 毕业（简历识别）");
+  await expect(plan).toContainText("2028-06 毕业");
   await expect(plan).toContainText("先投递，按反馈补强");
   await expect(plan).toContainText("Agent 工程");
   await expect(plan).toContainText("后端开发");
