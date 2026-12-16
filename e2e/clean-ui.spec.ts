@@ -40,6 +40,37 @@ test("pointer focus is quiet across document and toolbar fields, Tab stays visib
   }
 });
 
+test("preview toolbar centers both rows with even outer spacing", async ({page}) => {
+  // Start narrow so the initial editor pane leaves room for an unwrapped format row.
+  await page.setViewportSize({width: 1280, height: 920});
+  await page.goto("/");
+  for (const width of [1280, 1420, 1800]) {
+    await page.setViewportSize({width, height: 920});
+    const toolbar = page.locator(".preview-toolbar");
+    await expect(toolbar).toBeVisible();
+    await expect.poll(() => toolbar.evaluate(el => {
+      const center = (selector: string) => {
+        const rect = el.querySelector(selector)!.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      const first = center(".toolbar-actions");
+      const second = center(".quick-actions");
+      const zoom = center(".zoom-value");
+      const zoomOnFirst = getComputedStyle(el.querySelector(".zoom-control")!).display === "contents";
+      return Math.max(
+        Math.abs(first - center(".step-field")),
+        Math.abs(zoom - (zoomOnFirst ? first : second)),
+        Math.abs(first + second - 2 * el.getBoundingClientRect().top - el.clientHeight),
+      );
+    })).toBeLessThan(1);
+  }
+  await page.setViewportSize({width: 1024, height: 920});
+  await expect.poll(() => page.locator(".preview-toolbar").evaluate(el =>
+    el.querySelector(".quick-actions")!.getBoundingClientRect().top -
+    el.querySelector(".source-toolbar")!.getBoundingClientRect().bottom,
+  )).toBeGreaterThanOrEqual(0);
+});
+
 test("document title aligns while the editor resizes, toolbar ordering and typography settings", async ({
   page,
 }) => {
