@@ -45,6 +45,19 @@ export function abilityScale(
 
       return tasks[l.entry].map((task) => {
         const t = task.text;
+        const independent = /独立|主导|负责|设计|实现|构建|重构/.test(t) &&
+          !/导师主导|团队主导|仅协助|跟随团队/.test(t);
+        // Use the track's own validation conditions instead of requiring production traffic.
+        const rigorous = task.track && task.track.check.test(t) && independent &&
+          task.trade && (task.controlled || task.reproduced);
+        // Measured engineering can stand on its own. Require an explicit
+        // constraint and a verified result in the same task for each step.
+        const boundary = /兼容旧版|跨版本|退化|持平|代价|误报|漏报|资源上限|失败路径|边界条件|泛化/.test(t);
+        const external = /下游验证通过|独立复现成功|上游回归通过|跨团队验收通过/.test(t);
+        const technical = rigorous ? 10 + (task.depth>=12 ? 5 : 0) +
+          (task.accepted ? 5 : 0) + (task.reproduced && task.controlled ? 5 : 0) +
+          (boundary && task.depth>=12 ? 10 : 0) +
+          (external && boundary && task.depth>=12 ? 15 : 0) : 0;
         const bounded = task.controlled && task.depth>=12 && task.matches.length &&
           !/导师主导|团队主导|仅协助|跟随团队/.test(t) &&
           /本人|主导|负责|实现|重构|改用|分配|替代|设计|构建|拆分/.test(t);
@@ -58,10 +71,7 @@ export function abilityScale(
           /压测|回归测试|故障注入|对照组|实测|测试集|基准测试|消融实验|A\s*\/\s*B|同房间.{0,24}连接/i.test(
             t,
           );
-        const impact =
-          /上线(?!前|准备|计划)|投产|日活|日均|团队使用|真实用户|生产环境|落地至|团队日常使用/.test(
-            t,
-          );
+        const impact = task.live;
         const compare =
           /(?:从|由).{0,16}\d.{0,12}(?:降至|提升至|提高至|缩短至|到).{0,6}\d|对照组|基线.{0,15}\d/.test(
             t,
@@ -78,10 +88,10 @@ export function abilityScale(
           !(validate || compare) ||
           !(ownership || /实现|设计|构建|开发|重构/.test(t))
         )
-          return bounded ? 10 : 0;
-        if (!(ownership || change)) return bounded ? 10 : 0;
-        if (!impact) return validate && compare ? 20 : 10;
-        return (
+          return Math.max(technical, bounded ? 10 : 0);
+        if (!(ownership || change)) return Math.max(technical, bounded ? 10 : 0);
+        if (!impact) return Math.max(technical, validate && compare ? 20 : 10);
+        return Math.max(technical,
           10 +
           5 * Number(ownership) +
           5 * Number(change) +
@@ -95,8 +105,7 @@ export function abilityScale(
     const peak = Math.max(0, ...cases);
     if (!peak) return 0;
     // One well-evidenced project can reach the same ceiling as a portfolio.
-    const limit = peak >= 30 ? 50 : 20;
-    return Math.min(limit, peak);
+    return Math.min(50, peak);
   }
   return (label: string, base: number, lines: Evidence[]) => {
     let lift = 0;

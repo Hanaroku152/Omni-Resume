@@ -13,7 +13,7 @@ export function strategy(
   if (
     !primary ||
     r.blockers.length ||
-    r.abilities.some((a) => a.sources.includes("JD 要求") && a.level < 0.75)
+    r.abilities.some((a) => !a.language && a.sources.includes("JD 要求") && a.level < 0.75)
   )
     return;
   const skills = r.abilities.filter(

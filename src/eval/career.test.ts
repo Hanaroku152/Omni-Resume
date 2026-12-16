@@ -85,3 +85,32 @@ it("简历明确写出毕业时间和可实习时长才采用，既往经历不�
   expect(resumePlanning(["目前只能准备面试"]).availability).toBe("limited");
   expect(resumePlanning(["预计毕业：2027.06","预计毕业：2028.06"]).statedGraduation).toBeUndefined();
 });
+
+it.each([
+  ["本科 2024入学", "2028-06"],
+  ["2024 级 计算机科学与技术 本科", "2028-06"],
+  ["本科 2024.09 — 至今", "2028-06"],
+  ["本科 2024年9月入学", "2028-06"],
+  ["本科 五年制 2024级", "2029-06"],
+  ["硕士 2024级 学制：三年", "2027-06"],
+  ["本科 2024级 预计毕业：2029.07", "2029-07"],
+  ["本科 2024级 2029届", "2029-06"],
+  ["本科 2024年获奖", ""],
+  ["本科 2024级 2025级", ""],
+  ["硕士 2024.09至今", ""],
+  ["临床医学 本科 2024级", ""],
+])("教育记录按学制推算 %s",(source,expected)=>{
+  expect(graduationMonth(source)).toBe(expected);
+});
+
+it("入学年推算的校招时间跨年切换，明确日期优先",()=>{
+  const target={stage:"应届校招",roles:["后端开发"],needs:[]};
+  const source="示例大学 2024.09 至今\n软件工程 本科";
+  const winter=candidateProfile(target,source,{},new Date(2026,11,16));
+  expect(winter).toMatchObject({graduation:"2028-06",estimated:true});
+  expect(winter.schedule.later).toContain("2027 年");
+  expect(candidateProfile(target,source,{},new Date(2027,8,1)).schedule.label).toContain("集中投递");
+  expect(candidateProfile(target,source,{statedGraduation:"2029-01"}).graduation).toBe("2029-01");
+  expect(candidateProfile(target,"本科 2020级\n硕士 2025级").graduation).toBe("");
+  expect(candidateProfile({...target,stage:"社招"},source).graduation).toBe("");
+});

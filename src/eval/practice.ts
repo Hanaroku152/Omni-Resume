@@ -121,7 +121,7 @@ const observed =
 const metric =
   /(?:传输量|流量|包体积|ITL|吞吐|耗时|延迟|时延|带宽|成功率|准确率|错误率|失败率|误报率|命中率|命中参考段落的题数|召回率|覆盖率|帧率|成本|显存占用|长任务|LCP|CLS|INP|TTFT|TPOT|QPS|CTR|CVR|AUC|NDCG|Recall|Precision|MRR|MAP|GMV|P(?:50|95|99))[^，。；]{0,16}\d/i;
 type Source = Pick<Entry, "points"> &
-  Partial<Pick<Entry, "group" | "title" | "heading">>;
+  Partial<Pick<Entry, "group" | "title" | "heading" | "technicalProof">>;
 const responsibility =
   /^(?:我的职责|本人职责|个人职责|负责范围|团队分工|项目职责|主要职责|我的角色|角色|职责)[：:]/;
 const continuation =
@@ -246,14 +246,15 @@ export function entryEvidence(entry: Source, role = "") {
   const cases = taskUnits(points).flatMap(({ raw, index }) => {
     const text = asserted(raw).trim();
     const s = text;
-    if (!action.test(s) || /^(?:技术栈|熟悉|了解|掌握|学习)/.test(s)) return [];
+    const backed = entry.technicalProof?.some(p=>p.index===index && s.includes(p.method) && s.includes(p.quote)) ?? false;
+    if ((!backed && !action.test(s)) || /^(?:技术栈|熟悉|了解|掌握|学习)/.test(s)) return [];
     // Context can disambiguate a technique. It cannot supply the method, result or test.
     const matches = tracks.filter(
       (t) =>
         t.method.test(s) && (t.domain.test(text) || t.domain.test(background)),
     );
     const track = matches.find((t) => t === preferred) || matches[0];
-    const mechanism =
+    const mechanism = backed ||
       /(?:构建|设计|实现|引入|采用|增加|增加了|改为|补齐|完善|复用|封装|建立|优化)[^。；]{0,50}(?:协议适配|适配层|事件翻译|动态路由|分层.{0,6}索引|向量化|多路召回|状态构造|状态清理|回退|重试|断点续传|异常路径|关键帧抽取|兼容旧|虚拟列表|懒加载|显存池|负采样|语料清洗|自动断言)/.test(s) ||
       /(?:实现|设计|采用|通过|基于|引入|改为|支持|提供)[^。；]{0,50}(?:条件更新|带条件的并发更新|多版本存储|版本回退|令牌桶|延迟队列|分片路由|联合达标|动态路由|分层.{0,4}索引|Checkpoint|状态清理|回退机制|失败分流)/i.test(s) ||
       !!track ||
@@ -311,15 +312,19 @@ export function entryEvidence(entry: Source, role = "") {
           )));
     const scoped = measured && bounded && !leakage;
     // Operational acceptance verifies delivery, not a claimed performance gain.
-    const accepted = /(?:联调|安全复测|兼容性测试|集成测试|验收)(?:已)?通过|通过(?:安全复测|联调验收|兼容性测试)|已上线[，,]存量调用不受影响/.test(s)
-      && !/待联调|未通过|计划|预计|有望|尚未|未上线|目标是/.test(raw);
+    const accepted = /下游验证通过|独立复现成功|上游回归通过|(?:联调|安全复测|兼容性测试|集成测试|验收)(?:已)?通过|通过(?:团队验收|集成测试)|(?:上游|主分支)(?:已)?合并|已合入主分支|通过(?:安全复测|联调验收|兼容性测试)|已上线[，,]存量调用不受影响/.test(s)
+      && !/待联调|未通过|计划|预计|有望|尚未通过|未验收|待验收|未合并|未合入|目标是/.test(raw);
+    const reproduced = !invalid && !leakage && mechanism &&
+      /复现|故障注入|回放|回归测试|异常用例|重放|消融实验|独立测试集/.test(s) &&
+      /不再(?:出现|丢失|重复|触发|复发|泄漏|报错)|恢复(?:正常|一致)|结果一致|断言通过|回归通过|通过回归|未再复现|与预期一致|无重复|无遗漏/.test(s) &&
+      !/待验证|计划|预计|尚未|未通过|未执行|目标|期望/.test(raw);
     const verified =
       mechanism &&
       !invalid &&
       !leakage &&
-      (scoped ||
+      (backed || scoped ||
         fieldResult ||
-        accepted || observed.test(text) ||
+        accepted || reproduced || observed.test(text) ||
         (/(?:模拟|复现|重放|乱序|断网|并发|回放|故障注入)/.test(text) &&
           /(?:通过\s*[1-9]\d*\s*[组条个项]回归(?:用例|测试)|[1-9]\d*\s*[组条个项]回归(?:用例|测试)(?:全部|均)?通过)/.test(
             text,
@@ -328,7 +333,7 @@ export function entryEvidence(entry: Source, role = "") {
     const boundary = /持平|代价|退化|单流|仅在|上限|下降约|不适用/.test(text);
     const depth = verified
       ? Math.min(
-          accepted && !scoped && !fieldResult ? 6 : fieldResult && !scoped ? (paired ? 9 : 7) : 15,
+          accepted && !reproduced && !scoped && !fieldResult ? 6 : fieldResult && !scoped ? (paired ? 9 : 7) : 15,
           8 +
             (trade ? 3 : 0) +
             (pair || comparable ? 4 : scoped ? 2 : 1) +
@@ -340,6 +345,11 @@ export function entryEvidence(entry: Source, role = "") {
         index,
         depth,
         verified,
+        live: s.split(/[。；]/).some(part =>
+          !/(?:未|待|拟|计划|准备|预计|尚未|暂不).{0,6}(?:上线|发布|交付|部署|投产|落地|使用)/.test(part) &&
+          /上线(?!前|准备|计划|流程)|投产|日活|日均|团队使用|真实用户|生产环境|落地至|交付|部署/.test(part)),
+        accepted,
+        reproduced,
         trade,
         track,
         text,

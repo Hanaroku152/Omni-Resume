@@ -236,6 +236,12 @@ export interface Target {
   roles: string[];
   needs: Need[];
 }
+// A named language is a stack preference. JVM internals, CUDA kernels and
+// other specialist requirements remain independent competency checks.
+export function languageOnly(label: string) {
+  return label.split(/\s*(?:或|\/|、|\bor\b)\s*/i)
+    .every(term=>/^(?:Java|Go(?:lang)?|Python|JavaScript|TypeScript|JS|TS|C\+\+|C#|C|Rust|Kotlin|Swift|Scala|PHP|Ruby)$/i.test(term.trim()));
+}
 export function blend(target: Target, includeSpecialties = false) {
   const map = new Map<
     string,

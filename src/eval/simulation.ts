@@ -8,6 +8,8 @@ export function compositeScore(core: number, bonus: number) {
 // Leave room for additional deliveries above 100, including in projected scores.
 export function conversion(label: string, score: number, ceiling: number) {
   if (ceiling === 100) return score;
+  // Keep the normal range linear and reserve the final tenth for distinction.
+  if (label === "教育背景") return score <= 90 ? score : 90 + (score - 90) / 6;
   if (label !== "实习与工作" || score <= 110) return performanceScore(score);
   return Math.min(100, 96 + (score - 110) * 0.1);
 }

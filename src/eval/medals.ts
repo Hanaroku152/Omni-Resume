@@ -202,7 +202,7 @@ export function scoreMedals(
       !job.platform ||
       !["S+", "S", "A", "研究机构"].includes(job.platform) ||
       /外包|培训|校园大使|派遣/.test(header + e.group) ||
-      !/负责|开发|实现|优化|设计|构建|搭建|主导|上线|研究|部署|修复|推进|交付|分析|撰写|策划|维护|运营/.test(
+      !/执行.{0,20}(?:去重|训练|微调|验证|压测|测试)|负责|开发|实现|优化|设计|构建|搭建|主导|上线|研究|部署|修复|推进|交付|分析|撰写|策划|维护|运营/.test(
         body,
       )
     )
@@ -352,7 +352,7 @@ export function scoreMedals(
       !fact.upstream &&
       !/社区贡献|上游贡献|参与他人|fork\s+自/i.test(head);
     const starText = (valid(head) ? head : "") + "。" + text;
-    const stars = Math.round(quantity(starText, "stars?\\b|星标"));
+    const stars = Math.round(quantity(starText.replace(/⭐️?|★/g," Stars: ").replace(/颗星/g," Stars"), "stars?\\b|星标"));
     const lowerBound =
       /\+\s*stars?|stars?\s*[:：]?\s*[\d,.k]+\+|(?:超过|至少)\s*[\d,.k]+\s*stars?/i.test(
         starText,

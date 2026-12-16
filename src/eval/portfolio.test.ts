@@ -135,3 +135,64 @@ it("已写明对照时拦截错误建议，保留独立的采样问题",()=>{
  const ask={...n,body:"未说明采样时长。"};
  expect(curate([n,ask],[],1,source)).toEqual([ask]);
 });
+
+it.each(roleCases)("%s 复现与验收能证明交付，语言缺省不抹掉工程能力",(role,body)=>{
+  const review=(suffix:string, language="")=>{
+    const job={id:"e",group:"实习",title:"研发组 | "+role+"实习",points:["独立负责"+body+suffix]};
+    const target={roles:[role],stage:"日常实习",needs:language?[{label:language,bonus:false}]:[]};
+    const f={...defaults,entries:[job]};
+    const r=evaluate(f,target);
+    return {record:assessWork(job,r),score:scoreReport(r,f), evidence:entryEvidence(job,role)};
+  };
+  const done="，回放异常用例，修复后断言通过，团队验收通过。";
+  const baseline=review("，计划回放异常用例，尚未通过验收。");
+  const result=review(done);
+  expect(result.evidence.verified.some(t=>t.reproduced)).toBe(true);
+  expect(result.record.output).toBeGreaterThan(baseline.record.output);
+  expect(result.record.live).toBe(false);
+  const stack=review(done,"Java 或 Go");
+  expect(stack.record.match).toBe(result.record.match);
+  expect(stack.score.directions[0].jdMatch).toEqual({matched:0,required:1});
+  expect(stack.score.groups[4].score).toBe(result.score.groups[4].score);
+  expect(stack.score.groups[0].score).toBe(result.score.groups[0].score);
+});
+
+it.each(roleCases)("%s 教育突破不改变工程和项目评分",(role,body)=>{
+  const target={roles:[role],stage:"应届校招",needs:[]};
+  const educationScore=(education:string,school=true)=>{
+    const f={...defaults,education,entries:[{id:"p",title:"实践",group:"项目经历",points:[body]}]};
+    const t={...target,school};
+    return scoreReport(evaluate(f,t),f);
+  };
+  const [ug,ms,phd]=["本科","硕士","博士"].map(x=>educationScore("清华大学 计算机科学与技术 "+x));
+  expect(ug.groups[2].score).toBeGreaterThan(100);
+  expect(ms.groups[2].score).toBeGreaterThan(ug.groups[2].score!);
+  expect(phd.groups[2].score).toBe(150);
+  expect(phd.groups[2].earned).toBe(phd.groups[2].weight);
+  expect(ms.groups[1].score).toBe(ug.groups[1].score);
+  expect(ms.groups[4].score).toBe(ug.groups[4].score);
+  expect(educationScore("清华大学 软件工程 硕士",false).groups[2].score)
+    .toBe(educationScore("示例学院 软件工程 硕士",false).groups[2].score);
+});
+
+it.each(roleCases)("%s 企业全称与简称的实习分、勋章一致",(role,body)=>{
+  function review(title:string){
+    const job={id:"a",title,heading:title+" | "+role+"实习",group:"实习经历",points:["独立负责"+body+"，通过集成测试并上线。"]};
+    const f={...defaults,entries:[job]};
+    const ev=evaluate(f,{roles:[role],stage:"日常实习",needs:[]});
+    const result=scoreReport(ev,f);
+    return {platform:assessWork(job,ev).platform,score:result.groups[0].score,medal:result.extra?.lines.some(m=>m.symbol==="work")};
+  }
+  for(const [brand,short,legal,tier] of [
+    ["美团","三快","北京三快在线科技有限公司","S"],
+    ["字节跳动","字跳","北京字跳网络技术有限公司","S+"],
+  ]){
+    const baseline=review(brand);
+    expect(baseline).toMatchObject({platform:tier,medal:true});
+    expect(review(short)).toEqual(baseline);
+    expect(review(legal)).toEqual(baseline);
+  }
+  const full=review("滴滴出行 用户增长部");
+  expect(full).toMatchObject({platform:"S",medal:true});
+  expect(full).toEqual(review("滴滴 用户增长部"));
+});

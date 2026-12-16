@@ -1,3 +1,4 @@
+import { languageOnly } from "./profiles";
 import { entryEvidence as reviewEvidence, sourceFacts } from "./practice";
 import { riskScenario, prevention, mechanism, missingBenchmarkContext } from "./evidenceSignals";
 import { pointRole, contributionAction } from "./structure";
@@ -5,6 +6,9 @@ import { asserted, hasOutcome, substantiated, observableDelivery, singleWriteSyn
 import { dimensionFor } from "./rubric";
 import { blend, policy, profiles, type Target } from "./profiles";
 export type Entry = {
+  originalPoints?: string[];
+  technicalProof?: {index:number;method:string;quote:string}[];
+  employer?: string; // Validated heading span, never a generated company name.
   heading?: string;
   id: string;
   title: string;
@@ -505,6 +509,7 @@ function writesTo(text: string, test: (s: string) => boolean) {
 export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = []) {
   return blend(target, true)
     .map(({ test, ...a }) => {
+      const language = languageOnly(a.name);
       const choice = matches.find((m) => m.name === a.name);
       const candidates = f.entries.flatMap((e, entry) =>
         e.points
@@ -581,6 +586,7 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
       const level = hit?.level ?? 0;
       return {
         ...a,
+        language,
         ...hit,
         corroborated,
         modelSelected: !!selected,

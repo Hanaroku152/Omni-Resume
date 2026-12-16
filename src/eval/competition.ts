@@ -134,7 +134,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   ) {
     const max = skip ? 0 : weights[groups.length];
     const normalized = scale(lines, max);
-    const ceiling = groups.length >= 4 || label==="教育背景" ? 100 : 150;
+    const ceiling = groups.length >= 4 ? 100 : 150;
     const baseScore = max
       ? Math.round((sum(lines, "earned") * 100) / (sum(lines, "max") || 1))
       : 0;
@@ -145,13 +145,10 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
             lines.flatMap((l) => (l.work ? [l.work] : [])),
             r.target.stage,
           )
-        : groups.length === 4 ? primary.coverage : ability(label, baseScore, lines);
+        : groups.length === 4 ? primary.coverage
+        : label === "教育背景" ? educationScore : ability(label, baseScore, lines);
     const earned = score == null ? 0 : credit(max, score, ceiling, label);
-    if(label==="教育背景" && max){
-      const delta=round(earned-sum(normalized,"earned"));
-      const line=normalized.find(l=>l.earned>0 && l.earned+delta<=l.max && l.earned+delta>=0);
-      if(line) line.earned=round(line.earned+delta);
-    }
+    // Keep each component intact. The conversion difference belongs to the group.
     groups.push({
       label,
       ceiling,
@@ -210,9 +207,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       /压测|同房间.{0,24}连接|回归测试|故障注入|验收|对照组|实测|测试集|逐题标注|A\s*\/\s*B/i.test(
         text,
       );
-    const live = /上线(?!前|计划|准备|流程)|投产|日活|日均|团队使用|真实用户|生产环境|落地至/.test(
-      text,
-    );
+    const live = fact.tasks.some(t=>t.live);
     const action = rate("B1") === 1 || /负责|设计|实现|重构|开发/.test(text);
     const decision = /取舍|权衡|替代|放弃|改为|对比|相比|改用/.test(text);
     const context = rate("B2") === 1;
@@ -290,6 +285,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       projects.push({...row(title,20,sum(parts,"earned"),"开源贡献 · 按实际修改计分",undefined,parts),entry:i});
     } else {
       // Repository popularity and merge status belong to medals, not project complexity.
+      const reproduced = fact.verified.find(t=>t.reproduced);
       const benchmark = fact.verified.find(t=> t.measured && t.trade && /压测|对照组|基准测试|消融实验|固定负载|独立测试集/.test(t.text) &&
         /(?:并发|负载|连接|样本|用例|请求|数据集|单机|设备|测试集|硬件|批量|分辨率)/.test(t.text));
       const parts = [
@@ -324,15 +320,15 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
         row(
           "测试验证",
           3,
-          3 * Math.max(tested || comparison || live ? delivery : 0,benchmark ? .95 : 0),
-          benchmark ? "有测试条件与实测指标" : tested ? "有实际验证场景" : "保留可复核的输入与结果",
-          benchmark ? e.points[benchmark.index] : sample("C1", "C3"),
+          3 * Math.max(tested || comparison || live ? delivery : 0,benchmark ? .95 : reproduced ? .9 : 0),
+          benchmark ? "有测试条件与实测指标" : reproduced ? "给出了复现条件与修复后的结果" : tested ? "有实际验证场景" : "保留可复核的输入与结果",
+          benchmark ? e.points[benchmark.index] : reproduced ? e.points[reproduced.index] : sample("C1", "C3"),
         ),
         row(
           "使用价值",
           2,
-          live ? 2 : tested ? 1 : 0,
-          live ? "有实际使用线索" : "尚缺真实使用规模或用户反馈",
+          live || benchmark || reproduced ? 2 : tested ? 1 : 0,
+          live ? "有实际使用线索" : benchmark || reproduced ? "已验证方案解决了具体问题" : "可补充实际使用反馈或可复核的测试结果",
         ),
       ];
       projects.push(
@@ -444,18 +440,39 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     : honor ? local || (honor.basis.includes("QS")?"QS 前 200":"重点院校") : "";
   const primaryRole=r.target.roles[0];
   const fit=educationTake(education,degree,band,Object.hasOwn(profiles,primaryRole)?primaryRole:"");
+  // A prior relevant major can demonstrate training, never borrow its university
+  // prestige for the higher degree.
+  const prior = fit.rated && fit.points === 17 && /硕士|博士/.test(degree) &&
+    (f.education ?? "").split(/[\n；;]/).some(line=>{
+      const record=educationRecord(line);
+      return /本科|硕士/.test(record.degree) && !degree.startsWith(record.degree.slice(0,2)) &&
+        educationTake(record.source,record.degree,"",primaryRole).points === 35;
+    });
+  if(prior) {
+    fit.points = 27;
+    fit.summary += "。早期学位提供了相关专业训练。";
+  }
   const campus=profile.campus;
   const degreeScore=/博士/.test(degree)?(degree.includes("在读")?24:25):/硕士/.test(degree)?(degree.includes("在读")?23:24):/研究生/.test(degree)?22:/本科/.test(degree)?(campus?21:19):degree?14:0;
   const ratedSchool=r.target.school!==false;
-  const schoolScore=honor?.rare?40:band==="985"?38:band?33:24;
+  // Select the same record for degree, major and institution. Grades are separate medals.
+  const elite = honor?.rare && /清华大学|北京大学|Tsinghua University|Peking University/i.test(header);
+  const tier = !ratedSchool ? 0 : elite ? 4 : honor?.rare ? 3 : band==="985" ? 2 : band ? 1 : 0;
+  const schoolScore = [19,29,38,40,40][tier];
   const edu=[
     row("院校背景",ratedSchool?40:0,ratedSchool?schoolScore:0,
       !ratedSchool?"已关闭":band?band+" · 参考档位":"未定档，按中性基准计分"),
     row("专业相关性",fit.rated?35:0,fit.points,fit.rated?fit.majorLabel||"未识别专业，暂按基础分计算":"当前方向不推断专业相关性"),
     row("学历",25,degree ? degreeScore : 14,degree||"学历待确认，暂按基础分计算"),
   ];
+  const foundation = Math.round(100 * sum(edu,"earned") / sum(edu,"max"));
+  const postgraduate = /博士/.test(degree) ? [22,24,25,33,40] :
+    /硕士/.test(degree) ? [10,11,12,16,20] : [0,0,0,0,0];
+  const distinction = [0,0,0,9,16][tier];
+  const educationScore = Math.min(150, foundation + postgraduate[tier] +
+    (degreeScore >= 19 ? distinction : 0));
   Object.assign(edu[1],{majorLabel:fit.majorLabel,summary:fit.summary});
-  group("教育背景",edu,"按同一段教育经历评估。院校徽章仅展示，关闭院校评价后按其余项目折算。",[],!education.trim() || (!degree&&!fit.majorLabel&&!band));
+  group("教育背景",edu,"按最高学历对应的院校和专业评估，较早的对口专业可补充相关性。院校徽章仅展示。",[],!education.trim() || (!degree&&!fit.majorLabel&&!band));
   group("科研论文",topPaper ? [topPaper] : [],"按研究方法、实验与个人贡献评价，发表成果由勋章计分。");
   const {extra,extraPoints,possibleBonus,pending,awards,product,contribution,workAwards}=scoreMedals(f,r,evidence,work.flatMap(l=>l.work?[l.work]:[]));
   group(
@@ -465,7 +482,10 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     ["coverage", "M5"],
     !primary.available,
   );
-  const scanEvidence = scanLoad(f);
+  // Presentation is judged on what readers see, including unimplemented plans.
+  const presentation = f.entries.some(e=>e.originalPoints) ?
+    {...f,entries:f.entries.map(e=>e.originalPoints?{...e,points:e.originalPoints}:e)} : f;
+  const scanEvidence = scanLoad(presentation);
   const lacksLayout = !f.stable || (!scanEvidence && (
     f.entries.reduce((n,e)=>n+e.points.length,0)>=3 ||
     [f.bodyPt,f.lineRatio,f.boldRatio].filter(n=>n!=null && Number.isFinite(n)).length < 2));
@@ -473,7 +493,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const d = base.dimensions[idx];
     const lines: Line[] =
       idx === 4
-        ? writing(r, f)
+        ? writing(r, presentation)
         : d.breakdown.map((b) => {
             const selected = b.items
               .map((it) => r.checks[it.index])

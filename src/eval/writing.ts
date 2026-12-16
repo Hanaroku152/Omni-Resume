@@ -291,10 +291,10 @@ export function readingLoad(text: string) {
   const clauses = text.split(/[，；,。]/).filter(s => s.trim().length >= 4);
   const terms = new Set(text.match(/[A-Za-z][A-Za-z0-9.+#-]{2,}/g)).size;
   const outcome = text.search(/(?:降低|降至|提高|提升|缩短|成功率|准确率|延迟|耗时|吞吐|转化率|CTR|P95)[^，。；]{0,14}\d/i);
-  const buried = width > 100 && outcome > text.length * .7;
-  const complex = width > 100 && clauses.length >= 5;
+  const buried = width > 85 && outcome > text.length * .7;
+  const complex = width > 88 && clauses.length >= 5;
   const jargon = width > 85 && terms >= 6 && clauses.length >= 3;
-  const cost = Math.min(.8, (width > 160 ? .25 : width > 120 ? .12 : 0) +
+  const cost = Math.min(.8, (width > 160 ? .25 : width > 120 ? .16 : width > 95 ? .08 : 0) +
     (complex ? .25 : 0) + (jargon ? .15 : 0) + (buried ? .2 : 0));
   return {text, cost, reason: buried ? "关键结果靠后，先写变化，再交代做法。" :
     complex ? "一条里有多步操作，建议按任务拆开，保留关键取舍。" :

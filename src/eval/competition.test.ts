@@ -304,9 +304,9 @@ it("单项150分按递减曲线折算，不影响附加分", () => {
   const elite = run({
     education: "清华大学 985 计算机科学与技术 博士 专业前1%",
   });
-  expect(elite.groups[2].score).toBe(100);
+  expect(elite.groups[2].score).toBe(150);
   expect(elite.extra?.lines.find(m=>m.symbol==="grade")?.earned).toBe(1.5);
-  expect(run().groups[2]).toMatchObject({score:94,ceiling:100,earned:9.4,adjustment:0});
+  expect(run().groups[2]).toMatchObject({score:94,ceiling:150,earned:9.1,adjustment:-0.3});
   expect(run({}, { school: false }).groups[2].score).toBeLessThan(100);
 });
 it("突破需要同一任务的验证和取舍，计划与公司名称不能替代成果", () => {
@@ -408,7 +408,10 @@ it("JD 实践匹配，岗位头衔无法代替职责", () => {
   const score = (jd: string) =>
     run({ entries: [role] }, { roles: ["后端开发"], needs: parseJD(jd) })
       .groups[0].score!;
-  expect(score("要求 Redis")).toBeGreaterThan(score("要求 Python"));
+  expect(score("要求 Redis")).toBeGreaterThan(score("要求 Kafka"));
+  expect(score("要求 Python")).toBe(score(""));
+  expect(run({ entries: [role] }, { roles: ["后端开发"], needs: parseJD("要求 Python") })
+    .directions[0].jdMatch).toEqual({ matched: 0, required: 1 });
   expect(run({ entries: [{ ...role, points: [] }] }).groups[0]).toMatchObject({score:null, weight:0, earned:0});
 });
 

@@ -2,35 +2,14 @@ import employers from "./employers.json";
 
 // Local product policy. Only match the employer at the start of a work heading.
 type Tier = keyof typeof employers;
-const aliases: Record<string, string[]> = {
-  字节跳动: ["字节", "TikTok", "抖音集团", "北京字节跳动", "火山引擎"],
-  腾讯: [
-    "腾讯云",
-    "腾讯视频",
-    "腾讯音乐",
-    "深圳市腾讯计算机系统",
-    "腾讯 AI Lab",
-  ],
-  阿里巴巴: ["阿里云", "阿里", "阿里巴巴达摩院", "Alibaba Cloud"],
-  Google: ["Google DeepMind", "DeepMind", "Google Cloud"],
-  Microsoft: ["Microsoft Research", "微软亚洲研究院", "MSRA"],
-  拼多多集团: ["拼多多", "Temu"],
-  百度: ["百度智能云"],
-  美团: ["美团优选"],
-  哔哩哔哩: ["B站"],
-  智谱: ["智谱AI", "智谱华章"],
-  小鹏汽车: ["小鹏"],
-  月之暗面: ["Moonshot AI"],
-  蚂蚁集团: ["Ant Group"],
-  快手: ["北京快手"],
-};
 const normalize = (s: string) =>
-  s.normalize("NFKC").replace(/\*\*/g, "").trim().toLowerCase();
+  s.normalize("NFKC").replace(/\*\*|[\u200b\ufeff]/g, "")
+    .replace(/\s+/g, " ").trim().toLowerCase();
 const names = (Object.keys(employers) as Tier[])
   .flatMap((tier) =>
     employers[tier].flatMap((row) => {
       const [name, ...aka] = row.split("|");
-      return [name, ...aka, ...(aliases[name] ?? [])].map((alias) => ({
+      return [name, ...aka].map((alias) => ({
         name,
         tier,
         alias: normalize(alias),
@@ -86,24 +65,34 @@ export function classifyEmployer(
 ) {
   const header = normalize(raw);
   if (
-    /外包|派遣|驻场|驻点|校园大使|供应商|培训|服务商|校企合作|联合项目|模拟实习|虚拟实习|客户项目|外派/.test(
-      header + group,
+    /外包|派遣|承包商|第三方驻|合作方|代理商|驻场|驻点|校园大使|供应商|培训|服务商|校企合作|联合项目|模拟实习|虚拟实习|客户项目|外派/.test(
+      (header + group).replace(/\s/g, ""),
     )
   )
     return;
   const org = header.split(/[|｜]/)[0].trim();
+  if (/接入|调用|仿制|仿写|开源贡献|接口对接|集成|仿真/.test(org.replace(/\s/g, ""))) return;
   if (
-    /接入|调用|仿制|仿写|开源贡献|接口对接|集成|客户(?!端)|仿真|(?:^|\s)(?:api|sdk)(?:\s|$)/i.test(
+    /客户(?!端)|(?:^|\s)(?:api|sdk)(?:\s|$)/i.test(
       org,
     )
   )
     return;
+  // PDF text layers can split a brand into individual glyphs. Consume
+  // spaces only inside an alias, never relax the boundary after it.
   const match = names.find(
-    ({ alias }) =>
-      org.startsWith(alias) &&
-      /^(?:(?:集团|网络科技|信息技术|科技|控股|软件|技术|网络|中国|\(中国\)|有限责任公司|股份有限公司|有限公司|公司))*(?:$|[\s·(\-/—,，:：])/.test(
-        org.slice(alias.length),
-      ),
+    ({ alias }) => {
+      let end = 0;
+      for (const ch of alias) {
+        if (ch === " ") continue;
+        if (org[end] === " ") end++;
+        if (org[end++] !== ch) return false;
+      }
+      if (["三快","字跳","北京三快","北京字跳"].includes(alias)) return /^(?:$|[\s·(\-/—–,，:：【\[•])/.test(org.slice(end));
+      return /^(?:(?:集团|网络科技|网络技术|信息技术|科技|控股|软件|技术|网络|中国|\(中国\)|有限责任公司|股份有限公司|有限公司|公司))*(?:$|[\s·(\-/—–,，:：【\[•])/.test(
+        org.slice(end),
+      );
+    },
   );
   if (!match) {
     if (

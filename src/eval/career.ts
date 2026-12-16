@@ -31,9 +31,9 @@ export function careerPlan(
     schedule,
     available,
   } = profile;
-  const required = r.abilities.find(
-    (a) => a.sources.includes("JD 要求") && a.level < 0.75,
-  );
+  const gaps = r.abilities.filter(a=>a.sources.includes("JD 要求") && a.level < .75);
+  const required = gaps.find(a=>!a.language);
+  const language = gaps.find(a=>a.language);
   const primary = directions[0];
   const role = roles[0] || "目标岗位";
   const gap =
@@ -58,7 +58,7 @@ export function careerPlan(
         d.abilities.some((a) => a.name === "可靠性" && a.level >= 0.75),
     );
   const focus = bridge ? "Agent 工程（工具执行、失败恢复与评测）" : role;
-  const route = !roles.length ? "选一份准备投递的职位描述，对照核心职责，先讲最能证明你独立解决问题的经历。" : stronger
+  let route = !roles.length ? "选一份准备投递的职位描述，对照核心职责，先讲最能证明你独立解决问题的经历。" : stronger
     ? alternate.name +
       "的现有证据更充分（" +
       alternate.coverage +
@@ -76,7 +76,8 @@ export function careerPlan(
       (alternate
         ? "投「" +
           alternate.name +
-          "」时，另选一段能体现该岗位要求的经历放在前面。"
+          "」时，" + (alternate.abilities.some(a=>a.level>=.75) ?
+            "优先讲清"+alternate.abilities.filter(a=>a.level>=.75).sort((a,b)=>b.level-a.level).slice(0,2).map(a=>a.name).join("和")+"的做法与结果。" : "先确认是否有直接相关的实践。")
         : "");
   const direct = jobs.filter(
     (j) => j.relevant && j.owned && j.match >= 14 && j.quality >= 25,
@@ -115,6 +116,8 @@ export function careerPlan(
           : internships.length === 1
             ? "优先争取第二段实习"
             : "选择能补足能力缺口的实习";
+  if (focusExisting) route += "现有经历足以支撑投递，优先准备个人决策与验证细节。新实习只有能承担不同职责时才值得优先考虑。";
+  if (language) route += "岗位要求「"+language.name+"」，用过就注明对应任务。若使用其他语言，面试前确认团队是否接受。";
   const trial =
     trackFor(role)?.trial ??
     (skill === "效果评测"
@@ -175,6 +178,7 @@ export function careerPlan(
   return {
     asOf,
     graduation,
+    ...(profile.estimated ? { estimated: true } : {}),
     manual,
     campus,
     label: schedule.label,

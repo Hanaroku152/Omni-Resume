@@ -45,7 +45,7 @@ it.each(pairs)("%s 教育明细、投递窗口与岗位追问一致", (role, maj
   const { r, facts } = fixture(role, major);
   const score = scoreReport(r, facts, false, {}, new Date(2026, 11, 16));
   const edu = score.groups[2];
-  expect(edu).toMatchObject({ score: 94, adjustment: 0, ceiling: 100 });
+  expect(edu).toMatchObject({ score: 94, adjustment: -0.3, ceiling: 150 });
   expect(edu.lines[1].summary).toContain("很对口");
   expect(score.career?.room).toBe(false);
   expect(score.career?.steps.join("")).toContain("2027 年 3 月");

@@ -62,7 +62,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
   const missing = r.abilities
     .filter(
       (a) =>
-        a.level < 0.75 &&
+        a.level < 0.75 && !(a.language && roles.length) &&
         (a.sources.includes("JD 要求") ||
           (a.weight > 0 &&
             a.sources.includes(role) &&
@@ -300,6 +300,8 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
   if (d.label !== "视觉排版") return;
   const actions = new Map<string, string>();
   const measuredScan = scanLoad(f);
+  if (measuredScan?.smallType) actions.set("body","适当放大正文字号，检查长段换行和末页留白。");
+  if (measuredScan?.dense) actions.set("leading","略增多行正文行距，检查标题与段落是否仍在同一页。");
   if (measuredScan?.emphasis) actions.set("emphasis","减少连续加粗，每个要点优先突出一个关键结果。重新预览后检查阅读顺序。");
   const issue = (id: string) =>
     r.checks.find(
@@ -313,6 +315,8 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           f.layout[0] +
           "」，调整对应内容的位置，导出后确认没有越界或标题落单。",
       );
+    if (issue("D1")) actions.delete("body");
+    if (issue("D2")) actions.delete("leading");
     if (issue("D1"))
       actions.set(
         "D1",
@@ -361,7 +365,11 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
   // A qualitative suggestion alone cannot create a projected gain.
   if (actions.size === 1 && actions.has("M3")) return timeline(plan("复核版面", [...actions.values()]));
   const estimate = grade({...r,checks}).dimensions[5].score ?? current;
-  const scan = measuredScan?.emphasis ? scanLoad({...f,boldRatio:20}) : measuredScan;
+  const scan = measuredScan && scanLoad({...f,
+    boldRatio: measuredScan.emphasis ? 20 : f.boldRatio,
+    bodyPt: measuredScan.smallType ? 9.5 : f.bodyPt,
+    lineRatio: measuredScan.dense ? 1.4 : f.lineRatio,
+  });
   const projected = scan ? .8*estimate + .2*Math.min(estimate,100*(1-scan.load)) : estimate;
   return timeline(
     plan("版面调整", [...actions.values()], projected ?? current),
