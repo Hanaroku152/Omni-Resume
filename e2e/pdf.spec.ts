@@ -46,16 +46,31 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   await expect(review.locator(".eval-art")).toHaveCount(0);
   await review.locator(".pdf-consent input").check();
   await review.locator(".pdf-card summary").click();
+  const field = review.locator(".pdf-line textarea").first();
+  const before = await field.inputValue();
+  await field.fill("校对测试");
+  await expect(review.locator(".pdf-mark")).toBeVisible();
+  await field.blur();
+  await expect(review.locator(".pdf-line textarea").first()).toHaveValue(
+    "校对测试",
+  );
+  await review.getByText("恢复原文", { exact: true }).click();
+  await expect(review.locator(".pdf-line textarea").first()).toHaveValue(
+    before,
+  );
+  await review.getByLabel("放大原稿").click();
+  await review.keyboard.press("Escape");
+  await expect(review.locator(".pdf-full")).toHaveCount(0);
   const first = review.locator(".pdf-line select").first();
   const original = await first.inputValue();
   await first.selectOption("text");
   await expect(first).toHaveValue("text");
   await first.selectOption(original);
   await review.locator(".pdf-card summary").click();
-  await review.getByText("开始评测", { exact: true }).click();
   await expect(review.locator(".oe-head")).toHaveText("简历评测");
-  const backend=review.getByRole("button",{name:"后端",exact:true});
-  if(await backend.getAttribute("aria-pressed")!=="true")await backend.click();
+  const backend = review.getByRole("button", { name: "后端", exact: true });
+  if ((await backend.getAttribute("aria-pressed")) !== "true")
+    await backend.click();
   const next = context.waitForEvent("page");
   await requestStubReview(review);
   await review
@@ -63,7 +78,9 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
     .getByRole("button", { name: "查看报告" })
     .click();
   const report = await next;
-  await expect(report.locator(".careerPlan")).toContainText("同一时间戳下如何避免漏读");
+  await expect(report.locator(".careerPlan")).toContainText(
+    "同一时间戳下如何避免漏读",
+  );
   await expect(report.locator(".scoreParts")).toContainText("基础分");
   await expect(report.locator(".coverMeta")).not.toContainText("PDF · AI 审阅");
   await expect(report.locator(".coverMeta")).not.toContainText("原稿可测项");
@@ -82,7 +99,9 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   await (await saving).saveAs(filePath);
   const offline = await context.newPage();
   await offline.goto(pathToFileURL(filePath).href);
-  await expect(offline.locator(".careerPlan")).toContainText("同一时间戳下如何避免漏读");
+  await expect(offline.locator(".careerPlan")).toContainText(
+    "同一时间戳下如何避免漏读",
+  );
   await expect(offline.locator(".proofProgress")).toContainText("已处理 1");
   await review.reload();
   await review.locator(".pdf-records summary").click();
@@ -97,7 +116,6 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   await (await choose).setFiles({ ...file, name: "updated.pdf" });
   await expect(review.locator(".pdf-summary")).toContainText("updated.pdf");
   await expect(review.getByText("上次报告")).toBeVisible();
-  await review.getByText("开始评测", { exact: true }).click();
   const updated = context.waitForEvent("page");
   await requestStubReview(review);
   await review
@@ -108,6 +126,22 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
     "复制意见",
   );
   await expect(review.locator(".pdf-records summary")).toContainText("2 次");
+  await review.evaluate((encoded) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(
+      new File(
+        [Uint8Array.from(atob(encoded), (s) => s.charCodeAt(0))],
+        "drag.pdf",
+        { type: "application/pdf" },
+      ),
+    );
+    document
+      .querySelector("main")!
+      .dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer }));
+  }, buffer.toString("base64"));
+  await expect(review.locator(".pdf-summary")).toContainText("drag.pdf");
+  await expect(review.getByText("上次报告")).toBeVisible();
+  await review.getByText("取消上传").click();
   await picker.setInputFiles({ ...file, name: "different.pdf" });
   await expect(review.locator(".pdf-summary")).toContainText("different.pdf");
   await expect(review.getByText("上次报告")).toHaveCount(0);
@@ -150,8 +184,10 @@ test("扫描件本地识别，低可信信息先核对", async ({ page }, info) 
     .locator("input[type=file]")
     .setInputFiles({ name: "scan.pdf", mimeType: "application/pdf", buffer });
   await expect(page.locator("pre")).toContainText("Redis", { timeout: 80000 });
-  await expect(page.getByText("开始评测")).toBeInViewport();
-  await page.getByText("开始评测").click();
-  await expect(page.getByText("先来填写api key吧")).toBeInViewport();
+  await expect(page.locator(".oe-main")).toBeVisible();
+  await expect(page.locator("pre")).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath("mobile.png") });
 });

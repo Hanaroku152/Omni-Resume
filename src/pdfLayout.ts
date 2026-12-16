@@ -255,8 +255,9 @@ export function readLines(pages: PdfPage[]) {
 }
 
 // Keep original PDF coordinates. Paragraphs may cover several printed lines.
-export function pdfDocument(name: string, pages: PdfPage[], corrections:Record<string, PdfLine["kind"]>={},groups:Record<string,string>={}): ResumeDocument {
+export function pdfDocument(name: string, pages: PdfPage[], corrections:Record<string, PdfLine["kind"]>={},groups:Record<string,string>={},texts:Record<string,string>={}): ResumeDocument {
   const lines = readLines(pages);
+  for(const line of lines) line.text = texts[line.id] ?? line.text;
   for(const line of lines) if(corrections[line.id])line.kind=corrections[line.id];
   if (!lines.length) throw Error("没有识别到简历文字，请换用清晰的 PDF。");
   const { sections, sectionLengths, entries, content } = describeLines(lines.map(line=>line.kind==="section"&&groups[line.id]?{...line,text:groups[line.id]}:line));

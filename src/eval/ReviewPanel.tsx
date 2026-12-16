@@ -1,10 +1,13 @@
 import {resumePrefs,saveResumePrefs} from "../resumePrefs";
 import { compare } from './engine';
+import {reviewSources} from "./technicalReading";
+import {slotInput} from "./factSlots";
 import {reviewSnapshot,beginEvaluation,reviewDocument,assembleReport} from "./workflow";
 import { checkLabel, useModelCheck } from "./useModelCheck";
 import { scoreChange } from "./reviewCopy";
 import { ReviewProgress, reviewPercent } from "./ReviewProgress";
 import { ReviewEmblem } from "../ReviewEmblem";
+import {entryEvidence} from "./practice";
 import { tones } from "./tone";
 import type {Synthesis} from "./synthesis";
 import { evidence } from "./deep";
@@ -77,12 +80,13 @@ export type Session = {
 };
 export function ReviewPanel({
   input,
-  previous: initialSession, hidden, stale, minimize, onStatus,
+  embedded, onLocked, extraControl, previous: initialSession, hidden, stale, minimize, onStatus,
   onLocate,
   done,
   close,
 }: {
   input: ResumeDocument & { documentId: string; rememberPDF?: boolean };
+  embedded?: boolean; onLocked?: (v:boolean)=>void; extraControl?: React.ReactNode;
   previous?: Session;
   hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
   onLocate?: LocateReview;
@@ -97,7 +101,22 @@ export function ReviewPanel({
   const [initialReview] = useState(
     () => {
       const initial = previous?.target ?? inferTarget([...input.originals.values()].slice(0, 6), input.data.name);
-      const prefs=prefsId ? resumePrefs(prefsId) : {};
+      if(embedded && !previous && !initial.roles.length){
+        const proof = new Map<string,Set<string>>();
+        for(const entry of input.facts.entries){
+          for(const task of entryEvidence(entry).verified){
+            for(const track of task.matches){
+              const name = track.name==="搜广推算法"?"推荐算法":track.name;
+              const examples=proof.get(name)??new Set<string>();
+              examples.add(task.text.replace(/[\s，。]/g,""));
+              proof.set(name,examples);
+            }
+          }
+        }
+        const [first,second]=[...proof].sort((a,b)=>b[1].size-a[1].size);
+        if(first && first[1].size>=2 && first[1].size>(second?.[1].size??0))initial.roles=[first[0]];
+      }
+      const prefs=prefsId ? resumePrefs(prefsId) : embedded && !previous ? resumePrefs("pdf-review") : {};
       const stage=prefs.stage && Object.hasOwn(stages,prefs.stage) ? prefs.stage : initial.stage;
       const roles=prefs.roles ?? initial.roles;
       const changed=stage!==initial.stage || JSON.stringify(roles)!==JSON.stringify(initial.roles);
@@ -176,8 +195,9 @@ export function ReviewPanel({
     }
   }, []);
   const [sheets, setSheets] = useState<Sheet[] | null>();
-  useEffect(() => {
+  useLayoutEffect(() => {
     let live = true;
+    setSheets(undefined);setRedacted(undefined);
     void input.capture.then((result) => {
       if (live) setSheets(result?.length ? result : null);
     }).catch(()=>{ if(live)setSheets(null); });
@@ -203,11 +223,12 @@ export function ReviewPanel({
   const outbound = sheets && privateMode ? redacted : sheets;
   const bundle = evidence(packet, outbound ?? [], facts);
   const plan = taskPlan(jd, bundle, true,true);
-  const plannedRequests = plan.length + Number(packet.entries.length > 0) + Number(packet.entries.length > 1) + Number(!!packet.entries.length && !!packet.roles.length);
+  const plannedRequests = plan.length + 2 * Number(packet.entries.length > 0) + Number(packet.entries.length > 1) + Number(!!packet.entries.length && !!packet.roles.length);
   const requestLimit=plannedRequests+Number(packet.entries.length>1)+(retryTransient?plan.length:0);
   const send = JSON.stringify(
     {
           ...bundle,
+          factSources:reviewSources(slotInput(facts,packet),packet),
           abilities: blend(target).map((a) => mask(a.name)),
           jd: mask(jd),
         },
@@ -296,15 +317,19 @@ export function ReviewPanel({
       {modelFields(slot, true, true)}
     </div>;
   }
-  useEffect(() => {
+  const progress = busy || comments !== null;
+  const inline = embedded && !progress && !advanced;
+  useLayoutEffect(()=>{onLocked?.(!inline);return ()=>onLocked?.(false)},[inline,onLocked]);
+  useLayoutEffect(() => {
     const el = dialog.current!;
-    if (!hidden) el.showModal();
+    if (!hidden && !inline) el.showModal();
     return () => {
       el.close();
     };
-  }, [hidden]);
+  }, [hidden,inline]);
   useEffect(()=>()=>abort.current?.abort(),[]);
   function update(p: Partial<Target>) {
+    if(embedded && p.tone)saveResumePrefs("pdf-review",{tone:p.tone});
     if (prefsId && (p.stage || p.tone || p.roles?.length)) saveResumePrefs(prefsId,p);
     setTarget({ ...target, ...p });
     reset();
@@ -459,18 +484,20 @@ export function ReviewPanel({
     ? compare(previous.last, reviewSnapshot(facts,result.assessment.r,{text:config,vision},privateMode,jd,goals))
     : null;
   const passed = comparison?.reviews.filter(item=>item.status==="已通过").length;
-  const progress = busy || comments !== null;
+
   const total = plannedRequests;
   const status = busy ? "评测中 "+Math.min(99,reviewPercent(tasks,total))+"%" :
     tasks.some(blocksScore) ? "重试评测" :
     comments !== null ? "查看报告" : error ? "重试评测" : "";
   useEffect(()=>onStatus(status),[status,onStatus]);
-  return createPortal(
+  const dismiss = () => embedded && advanced ? setAdvanced(false) : close();
+  const content = (
     <dialog
+      open={inline || undefined}
       ref={dialog}
       className={progress ? "oe-dialog" : "oe-dialog oe-setup"}
       aria-labelledby="oe-heading"
-      onCancel={e=>{e.preventDefault();if(busy)minimize();else close()}}
+      onCancel={e=>{e.preventDefault();if(busy)minimize();else dismiss()}}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {observing && <small>Omni-Eval Loop 已开启。生成报告时会在本机保存简历文本、提示词与回复，可能含个人信息。</small>}
@@ -502,7 +529,7 @@ export function ReviewPanel({
             <div>
               <h2 id="oe-heading">{advanced ? "审阅服务" : "简历评测"}</h2>
             </div>
-            <button aria-label="关闭评测" onClick={close}>
+            <button aria-label="关闭评测" onClick={dismiss}>
               <X size={19} />
             </button>
           </div>
@@ -736,6 +763,7 @@ export function ReviewPanel({
                         {keyField("vision", "视觉排版")}
                       </div>
                       {rememberControl}
+                      {extraControl}
                     </>}
                       {!facts.entries.length && (
                         <p>没有可发送的经历，请补充或检查简历内容。</p>
@@ -785,7 +813,7 @@ export function ReviewPanel({
           )}
         </>
       )}
-    </dialog>,
-    document.body,
+    </dialog>
   );
+  return inline ? content : createPortal(content,document.body);
 }

@@ -166,7 +166,9 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   const coverScore = await scene.locator(".center b").textContent();
   await slider.press("ArrowRight");
   await expect(first.locator(".timeSummary")).toContainText("当天");
-  await expect(insight.locator("h3")).toContainText("表达质量");
+  await expect(insight.locator("h3")).toContainText("视觉排版");
+  await expect(insight.locator(".nextStep")).toContainText("放大正文字号");
+  await expect.poll(async()=>Number(await first.locator(".scores b").nth(axes.indexOf("视觉排版")).textContent())).toBeGreaterThan(Number(current[axes.indexOf("视觉排版")]));
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("2");
   await expect(insight.locator("h3")).toContainText("方向匹配度");
@@ -213,7 +215,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
     );
     await expect(insight.locator(".quickTake")).toHaveCount(1);
     await expect(insight.locator(".quickTake")).toBeVisible();
-    if (axes[i] === "视觉排版") await expect(insight.locator(".quickTake")).toContainText("字号和行距");
+    if (axes[i] === "视觉排版") await expect(insight.locator(".quickTake")).toContainText("正文偏小");
     if (["项目质量","实习与工作"].includes(axes[i])) {
       await expect(insight.locator(".experienceReview p")).toHaveCount(axes[i]==="项目质量"?2:1);
       await expect(insight.locator("table")).toHaveCount(0);
@@ -226,11 +228,11 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       await expect(insight.locator(".writingQuote,.writingDraft")).toHaveCount(0);
       }
     if (axes[i] === "视觉排版") {
-      await expect(insight).not.toContainText(/偏小|可精简/);
-      await expect(insight).toContainText(/实测 12 \/ 12 条，0 条至少三行，其中 0 条超过三行/);
+      await expect(insight).toContainText("正文偏小");
+      await expect(insight).toContainText(/实测 12 \/ 12 条，均在两行以内/);
       await expect(insight.locator(".visualVerdict")).toHaveCount(6);
-      await expect(insight).toContainText("6 组均正常");
-      await expect(insight.locator(".visualVerdict small")).toHaveCount(0);
+      await expect(insight).toContainText("6 组，1 组待调整");
+      await expect(insight.locator(".visualVerdict.flagged")).toHaveCount(1);
       await expect(insight.locator(".currentValue")).toContainText("/ 100");
       await expect(insight.locator(".scoreBasis")).toHaveCount(0);
       await expect(insight.locator(".visualVerdict").last()).toBeVisible();

@@ -199,7 +199,7 @@ function renderCover(intro, meta, ev) {
   const field = primary || (ev.target.needs.length ? "目标岗位" : "");
   const jobs = report.score.groups[0].lines.flatMap(l=>l.work?[l.work]:[]);
   const mismatch = field && (ev.target.needs.some(n=>!n.bonus) || ev.abilities.some(a=>a.weight>0 && a.sources.includes(primary))) && jobs.length && jobs.every(j=>!j.relevant && j.merit>0);
-  const missing = required.slice(0,2).map(a=>a.name).join("、");
+  const missing = [...required].sort((a,b)=>Number(!!a.language)-Number(!!b.language)).slice(0,2).map(a=>a.name).join("、");
   const title = add(intro,"h2");
   if (result && profile) {
     title.append("你是一个" + result.level + "的");
@@ -209,7 +209,16 @@ function renderCover(intro, meta, ev) {
   } else {
     title.textContent = report.score.incomplete ? "审阅尚未完成，暂不判断岗位匹配度" : "还需更多经历来判断岗位匹配度";
   }
-  if (missing) perspective = "岗位明确要求的「"+missing+"」还缺少具体任务支撑。仅凭现有材料，难以判断你能否独立完成这部分工作。";
+  const priorityNote = report.notes?.find(n=>n.type==="建议" && n.title && n.body &&
+    ["技术合理性","成果说服力"].includes(n.dimension));
+  if (missing && !required.every(a=>a.language)) perspective = "岗位要求的「"+missing+"」暂未找到对应实践。投递前核对一下，是否有相关经历还没写出来。";
+  else if (missing && priorityNote && report.score.directions?.[0]?.available && report.score.groups[4].score >= 75) {
+    const entry = entries[priorityNote.entry];
+    perspective = (entry ? "「"+short(entry)+"」" : "") + priorityNote.title.replace(/[。！？]$/,"") + "。"+priorityNote.body;
+  }
+  else if (missing) perspective = jobs.some(j=>j.relevant)
+    ? "岗位要求「"+missing+"」。如果实际用过，在对应任务里注明即可。使用其他语言完成的工作也能说明工程能力。"
+    : "岗位要求「"+missing+"」。可在相关项目中注明实际使用的语言和承担的任务。";
   else if (mismatch) perspective = "「"+jobs[0].title+"」体现了原岗位的交付经验，但没有写明你在工作中承担过哪些"+field+"任务。"+(hasProject?"目前招聘方主要得从项目中判断你与这个方向的匹配度。":"");
   if (result && !profile) add(intro,"strong",result.level,"standing");
   const traits = [
@@ -312,7 +321,7 @@ function roleReading(host, r) {
     const block = add(host,"section","","careerPlan");
     const context = [plan.asOf,plan.label];
     if(plan.campus) context.push(plan.graduation
-      ? plan.graduation+" 毕业"+(plan.manual?"":"（简历识别）")
+      ? (plan.estimated ? "预计 "+plan.graduation.slice(0,4)+" 届" : plan.graduation+" 毕业") + " · "+(Number(plan.graduation.slice(0,4))-1)+" 年秋招"
       : "毕业月份未知，需核对招聘批次");
     if(plan.limited) context.push("近期仅准备投递和面试");
     add(block,"div",context.join(" · "),"careerMeta");
@@ -456,7 +465,7 @@ function roleReading(host, r) {
     add(heading, "strong", role);
     const match = report.score.directions?.find(d => d.name === role);
     if(items !== jd && match?.scores[0] != null)
-      add(heading, "span", (match.byJD ? "岗位要求匹配 " : "匹配度 ") + match.scores[0] + " 分");
+      add(heading, "span", (match.byJD ? "岗位要求匹配 " : "方向分 ") + match.scores[0] + " 分");
     const focus = report.score.projectFocus?.find(f=>f.name===role);
     if (focus) {
       add(el,"h4","篇幅有限时优先保留");
@@ -763,7 +772,7 @@ function renderCompetition(root, d) {
     quickTake(host,subject?.summary || "教育信息有限，暂时看不出专业匹配度");
     const profile = add(host,"div","","educationFacts");
     if(!degree && d.lines.some(l=>l.name==="学历")) add(host,"p","学历待确认，暂按基础分计算。");
-    if(d.ceiling===100) add(host,"p",d.lines.filter(l=>l.max>0).map(l=>l.name+" "+l.earned+"/"+l.max).join(" · ")+"（综合分）");
+    add(host,"p","教育维度最高 "+d.ceiling+" 分，折算后计入基础分 "+d.earned+" / "+d.weight+"。成绩和奖学金单独核算。");
     const labels = new Set([...honors.map(m => m.name), ...evidence]);
     for (const label of labels) add(profile,"span",label);
     return;
@@ -782,7 +791,7 @@ function renderCompetition(root, d) {
       ? "版面有几处影响阅读的细节，扫读时容易分散注意力"
       : typography ? "正文的字体或间距还有调整空间"
       : structure ? "正文基本易读，整页的视觉层次还不够分明"
-      : scan && scan.earned < scan.max ? "长段落比较集中，重点不容易一眼找到"
+      : scan && scan.earned < scan.max ? scan.reason?.split("。").slice(1).join("。") || "可适当调整正文密度"
       : flow ? "局部排版影响了整页的阅读连贯性"
       : comfortable ? voice("字号和行距都挺合适，读起来很舒服","字号和行距都很合适，正文读起来很顺","字号、行距都合适，排版没拖后腿")
       : "排版信息有限，暂时看不出整体阅读效果");

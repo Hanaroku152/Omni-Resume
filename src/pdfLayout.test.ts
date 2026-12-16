@@ -104,3 +104,13 @@ it("跨行证据保留原稿页码和坐标，原始图像只随原稿快照传�
   expect(mark.boxes[0].x).toBeGreaterThan(35 / 600);
   expect(mark.boxes[1].y).toBeCloseTo(60 / 840);
 });
+
+it("校对更新评测文字和定位区域，原稿保留可恢复", async () => {
+  const pages = [page(run("张三", 10),run("工作经历", 34),run("示例团队 | 后端开发", 58),run("• 处理 1O 条消息", 82))];
+  const id = readLines(pages).find(l => l.text.includes("1O"))!.id;
+  const text = "处理 10 条消息";
+  const doc = pdfDocument("test.pdf", pages, {}, {}, {[id]:text});
+  expect(doc.originals.get(id)).toBe(text);
+  expect((await doc.capture)?.[0].regions.find(r=>r.id===id)?.text).toBe(text);
+  expect(pdfDocument("test.pdf", pages).originals.get(id)).toContain("1O");
+});

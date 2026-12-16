@@ -32,6 +32,8 @@ import { pdfDocument, readLines } from "./pdfLayout";
 import "./pdfReview.css";
 import { EvalArtwork } from "./EvalArtwork";
 import sample from "../docs/omni-eval/sample.html?url";
+import { useAppearance } from "./useAppearance";
+import { Sun, Moon } from "lucide-react";
 
 type Input = ReturnType<typeof pdfDocument> & {
   documentId: string;
@@ -58,6 +60,55 @@ function PdfReview() {
   const [records, setRecords] = useState<RecordInfo[]>([]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
+  const { dark, toggle } = useAppearance();
+  const [locked, lock] = useState(false);
+  const [attempt, setAttempt] = useState("");
+
+  const [mark, setMark] = useState<React.CSSProperties>();
+  const [zoom, setZoom] = useState(false);
+  const [delta, setDelta] = useState<number>();
+  function configure() {
+    setPanel(true);
+    setAttempt("pdf-" + crypto.randomUUID());
+    setHidden(false);
+  }
+  function correct(source: PdfSource) {
+    if (!input) return;
+    setInput({
+      ...input,
+      ...pdfDocument(
+        input.data.name,
+        source.pages,
+        source.corrections,
+        source.groups,
+        source.texts,
+      ),
+      source,
+    });
+  }
+  async function saveResult(doc: Input, session: Session) {
+    setBusy(true);
+    try {
+      await storePDF(
+        {
+          id: doc.documentId,
+          family: doc.family,
+          name: doc.data.name,
+          time: Date.now(),
+          score: session.scorePending ? null : (session.score ?? null),
+        },
+        doc.source,
+        session,
+      );
+      session.progress.keep();
+      sessions.current.set(doc.documentId, session);
+      await refresh();
+    } catch {
+      setError("本机保存失败，请打开报告下载 HTML。");
+    } finally {
+      setBusy(false);
+    }
+  }
   const sessions = useRef(new Map<string, Session>());
   const refresh = () =>
     pdfHistory()
@@ -67,6 +118,8 @@ function PdfReview() {
     void refresh();
   }, []);
   function reset() {
+    setPanel(false);
+    setDelta(undefined);
     setPrevious(undefined);
     setInput(undefined);
     setRemember(false);
@@ -75,7 +128,7 @@ function PdfReview() {
     setPage(0);
   }
   async function historyAction(info: RecordInfo, remove = false) {
-    if (busy || panel || reading) return;
+    if (busy || locked || reading) return;
     setBusy(true);
     try {
       if (remove) {
@@ -95,6 +148,22 @@ function PdfReview() {
         source.pages,
         source.corrections,
         source.groups,
+        source.texts,
+      );
+      setPanel(false);
+      const prior =
+        info.comparison &&
+        records.find(
+          (r) =>
+            r.family === info.family &&
+            r.comparison === info.comparison &&
+            r.time < info.time &&
+            r.score != null,
+        );
+      setDelta(
+        prior && prior.score != null && info.score != null
+          ? Number((info.score - prior.score).toFixed(1))
+          : undefined,
       );
       setInput({
         ...doc,
@@ -119,15 +188,10 @@ function PdfReview() {
     }
   }
   function begin() {
-    if (!input || busy || reading) return;
-    if (!panel)
-      setInput({
-        ...input,
-        documentId: "pdf-" + crypto.randomUUID(),
-        rememberPDF: remember,
-      });
-    setHidden(false);
-    setPanel(true);
+    if (!busy && !reading) {
+      if (panel) setHidden(false);
+      else configure();
+    }
   }
   function cancel() {
     task.current?.abort();
@@ -135,7 +199,7 @@ function PdfReview() {
     setReading("");
   }
   async function read(file: File, compare = false) {
-    if (panel || busy) return;
+    if (locked || busy) return;
     cancel();
     const controller = new AbortController();
     task.current = controller;
@@ -182,6 +246,8 @@ function PdfReview() {
         preview: pages[0].image,
         documentId: crypto.randomUUID(),
       });
+      configure();
+      setDelta(undefined);
       setComplete(false);
     } catch (e) {
       if (!controller.signal.aborted)
@@ -207,7 +273,7 @@ function PdfReview() {
       data-drag={drag}
       onDragOver={(e) => {
         e.preventDefault();
-        if (!panel) setDrag(true);
+        if (!locked) setDrag(true);
       }}
       onDragLeave={(e) => {
         if (
@@ -222,7 +288,7 @@ function PdfReview() {
         e.preventDefault();
         setDrag(false);
         const file = e.dataTransfer.files[0];
-        if (file) void read(file);
+        if (file) void read(file, complete || !!previous);
       }}
     >
       <header>
@@ -231,58 +297,64 @@ function PdfReview() {
             <ReviewEmblem kind="scan" />
             Omni-Eval
           </a>
-          <a className="eval-nav" href="#features">
-            评测内容
-          </a>
-          <a className="eval-nav" href="#faq">
-            常见问题
-          </a>
-          <a className="eval-editor" href="../">
+          {!input && (
+            <>
+              <a className="eval-nav" href="#features">
+                评测内容
+              </a>
+              <a className="eval-nav" href="#faq">
+                常见问题
+              </a>
+            </>
+          )}
+          <button aria-label="切换主题" onClick={toggle}>
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+
+          <a className="eval-editor" href="../" target="_blank" rel="noopener">
             简历编辑器
             <ArrowUpRight size={16} />
           </a>
         </nav>
       </header>
-      <section className="eval-hero">
+      <section className={input ? "eval-hero pdf-work" : "eval-hero"}>
         <div className="eval-intro">
-          <div className="eval-label">简历评测</div>
-          {input || reading ? (
-            <h1>
-              {reading
-                ? "正在读你的简历"
-                : complete
-                  ? "报告准备好啦"
-                  : "准备评测"}
-            </h1>
-          ) : (
+          {!input && (
             <>
-              <h1>
-                你的简历，
-                <br />
-                还有多少
-                <em>
-                  潜力
-                  <svg
-                    viewBox="0 0 152 15"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M3 11Q65 -1 148 7"
-                      fill="none"
-                      stroke="#f4bb40"
-                      strokeWidth="6"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </em>
-                ？
-              </h1>
-              <p className="eval-lead">
-                上传 PDF，看看哪些经历最能打动招聘者。
-                <br />
-                结合目标岗位，从原稿批注里找到具体改法。
-              </p>
+              <div className="eval-label">简历评测</div>
+              {reading ? (
+                <h1>正在读你的简历</h1>
+              ) : (
+                <>
+                  <h1>
+                    你的简历，
+                    <br />
+                    还有多少
+                    <em>
+                      潜力
+                      <svg
+                        viewBox="0 0 152 15"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3 11Q65 -1 148 7"
+                          fill="none"
+                          stroke="#f4bb40"
+                          strokeWidth="6"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </em>
+                    ？
+                  </h1>
+                  <p className="eval-lead">
+                    上传 PDF，看看哪些经历最能打动招聘者。
+                    <br />
+                    结合目标岗位，从原稿批注里找到具体改法。
+                  </p>
+                </>
+              )}{" "}
             </>
           )}
           <input
@@ -324,172 +396,304 @@ function PdfReview() {
               </p>
             </>
           ) : (
-            <div className="pdf-card">
-              <div className="pdf-summary">
-                <img alt="PDF 首页" src={input.preview} />
-                <div>
-                  <strong>{input.data.name}</strong>
-                  <p>
-                    {input.data.pages} 页 · 识别到 {input.data.entries.length}{" "}
-                    段经历
-                  </p>
-                </div>
-                {!panel && (
-                  <button onClick={() => pick(complete)}>
-                    {complete ? "上传新版复评" : "更换文件"}
-                  </button>
-                )}
-              </div>
-              {input.warning && <p role="status">{input.warning}</p>}
-              <details key={input.family + input.data.name + complete}>
-                <summary>查看识别文字{!complete && " · 校对结构"}</summary>
-                <pre>
-                  {readLines(input.source.pages).map((l) => (
-                    <span key={l.id} className="pdf-line">
-                      {!complete && (
-                        <select
-                          aria-label={"行类型 " + l.text.slice(0, 12)}
-                          disabled={panel || busy}
-                          value={input.source.corrections[l.id] ?? l.kind}
-                          onChange={(e) => {
-                            const corrections = {
-                              ...input.source.corrections,
-                              [l.id]: e.target.value as Kind,
-                            };
-                            const doc = pdfDocument(
-                              input.data.name,
-                              input.source.pages,
-                              corrections,
-                              input.source.groups,
-                            );
-                            setInput({
-                              ...input,
-                              ...doc,
-                              source: { ...input.source, corrections },
-                            });
-                            setPage(l.page);
-                          }}
-                        >
-                          {(
-                            [
-                              "name",
-                              "section",
-                              "entry",
-                              "text",
-                              "bullet",
-                            ] as Kind[]
-                          ).map((k) => (
-                            <option key={k} value={k}>
-                              {kindLabels[k]}
-                            </option>
-                          ))}
-                        </select>
+            <>
+              {" "}
+              <div className="pdf-card">
+                <div className="pdf-summary">
+                  <img alt="PDF 首页" src={input.preview} />
+                  <div>
+                    <strong>{input.data.name}</strong>
+                    {complete &&
+                      !panel &&
+                      previous?.score != null &&
+                      !previous.scorePending && (
+                        <>
+                          <div>
+                            {[previous.target.stage, previous.target.roles[0]]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                          <p className="pdf-score">
+                            {previous.score} 分{" "}
+                            {delta != null && (
+                              <small>
+                                较上次 {delta > 0 ? "+" : ""}
+                                {delta}
+                              </small>
+                            )}
+                          </p>
+                        </>
                       )}
-                      {!complete &&
-                        (input.source.corrections[l.id] ?? l.kind) ===
-                          "section" && (
-                          <select
-                            aria-label="归入模块"
-                            disabled={panel || busy}
-                            value={input.source.groups?.[l.id] ?? ""}
-                            onChange={(e) => {
-                              const groups = {
-                                ...input.source.groups,
-                                [l.id]: e.target.value,
-                              };
-                              const doc = pdfDocument(
-                                input.data.name,
-                                input.source.pages,
-                                input.source.corrections,
-                                groups,
-                              );
-                              setInput({
-                                ...input,
-                                ...doc,
-                                source: { ...input.source, groups },
+                  </div>
+                  {!locked && (
+                    <button onClick={() => pick(!!previous)}>
+                      {complete && !panel ? "上传新版复评" : "更换文件"}
+                    </button>
+                  )}
+                </div>
+                {panel && !locked && (
+                  <>
+                    {input.warning && <p role="status">{input.warning}</p>}
+                    <details key={attempt}>
+                      <summary>校对识别内容</summary>
+                      <p>校对只影响评测文字，原稿图片保持不变。</p>
+                      <button
+                        onClick={() =>
+                          correct({
+                            pages: input.source.pages,
+                            corrections: {},
+                          })
+                        }
+                      >
+                        恢复原文
+                      </button>
+                      <pre>
+                        {readLines(input.source.pages).map((l) => (
+                          <span
+                            key={l.id}
+                            className="pdf-line"
+                            onBlur={() => setMark(undefined)}
+                            onFocus={() => {
+                              setPage(l.page);
+                              const { width, height } =
+                                input.source.pages[l.page];
+                              const left = Math.min(...l.runs.map((r) => r.x)),
+                                top = Math.min(...l.runs.map((r) => r.y));
+                              setMark({
+                                left: (left / width) * 100 + "%",
+                                top: (top / height) * 100 + "%",
+                                width:
+                                  ((Math.max(...l.runs.map((r) => r.x + r.w)) -
+                                    left) /
+                                    width) *
+                                    100 +
+                                  "%",
+                                height:
+                                  ((Math.max(...l.runs.map((r) => r.y + r.h)) -
+                                    top) /
+                                    height) *
+                                    100 +
+                                  "%",
                               });
                             }}
                           >
-                            <option value="">按原文</option>
-                            {[
-                              "教育背景",
-                              "实习经历",
-                              "工作经历",
-                              "项目经历",
-                              "开源经历",
-                              "科研经历",
-                              "专业技能",
-                              "荣誉奖项",
-                            ].map((v) => (
-                              <option key={v}>{v}</option>
-                            ))}
-                          </select>
-                        )}
-                      {l.text}
-                      {"\n"}
-                    </span>
-                  ))}
-                </pre>
-              </details>
-              {!panel && (
-                <label className="pdf-consent">
-                  <input
-                    type="checkbox"
-                    checked={remember}
-                    disabled={busy}
-                    onChange={(e) => setRemember(e.target.checked)}
-                  />
-                  将下次评测的原稿、报告和批注保存在此浏览器
-                </label>
-              )}
-              <div className="pdf-actions">
-                {!panel && (
-                  <button disabled={busy} onClick={reset}>
-                    {previous ? "测评另一份简历" : "取消上传"}
-                  </button>
-                )}
-                {(!complete || panel) && (
-                  <button disabled={busy} className="pdf-go" onClick={begin}>
-                    {panel ? status || "查看进度" : "开始评测"}
-                    <ArrowRight size={16} />
-                  </button>
-                )}
-                {complete && !panel && (
-                  <button disabled={busy} onClick={begin}>
-                    重新评测
-                  </button>
-                )}
-                {previous && !panel && (
-                  <button
-                    className={complete ? "pdf-go" : ""}
-                    onClick={() => {
-                      if (
-                        !openReview(
-                          previous.report,
-                          undefined,
-                          previous.progress,
-                        )
-                      )
-                        setError("请允许浏览器打开报告窗口。");
-                    }}
-                  >
-                    <FileText size={16} />
-                    {complete ? "查看报告" : "上次报告"}
-                  </button>
+                            {panel && (
+                              <select
+                                aria-label={"行类型 " + l.text.slice(0, 12)}
+                                disabled={locked || busy}
+                                value={input.source.corrections[l.id] ?? l.kind}
+                                onChange={(e) => {
+                                  const corrections = {
+                                    ...input.source.corrections,
+                                    [l.id]: e.target.value as Kind,
+                                  };
+                                  correct({ ...input.source, corrections });
+                                  setPage(l.page);
+                                }}
+                              >
+                                {(
+                                  [
+                                    "name",
+                                    "section",
+                                    "entry",
+                                    "text",
+                                    "bullet",
+                                  ] as Kind[]
+                                ).map((k) => (
+                                  <option key={k} value={k}>
+                                    {kindLabels[k]}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            {panel &&
+                              (input.source.corrections[l.id] ?? l.kind) ===
+                                "section" && (
+                                <select
+                                  aria-label="归入模块"
+                                  disabled={locked || busy}
+                                  value={input.source.groups?.[l.id] ?? ""}
+                                  onChange={(e) => {
+                                    const groups = {
+                                      ...input.source.groups,
+                                      [l.id]: e.target.value,
+                                    };
+                                    correct({ ...input.source, groups });
+                                  }}
+                                >
+                                  <option value="">按原文</option>
+                                  {[
+                                    "教育背景",
+                                    "实习经历",
+                                    "工作经历",
+                                    "项目经历",
+                                    "开源经历",
+                                    "科研经历",
+                                    "专业技能",
+                                    "荣誉奖项",
+                                  ].map((v) => (
+                                    <option key={v}>{v}</option>
+                                  ))}
+                                </select>
+                              )}
+                            <textarea
+                              key={l.text + (input.source.texts?.[l.id] ?? "")}
+                              aria-label={"原文 " + l.id}
+                              defaultValue={
+                                input.source.texts?.[l.id] ?? l.text
+                              }
+                              onFocus={() => setPage(l.page)}
+                              onBlur={(e) => {
+                                const t = e.target.value.trim();
+                                if (!t)
+                                  e.target.value =
+                                    input.source.texts?.[l.id] ?? l.text;
+                                else if (
+                                  t !== (input.source.texts?.[l.id] ?? l.text)
+                                )
+                                  correct({
+                                    ...input.source,
+                                    texts: { ...input.source.texts, [l.id]: t },
+                                  });
+                              }}
+                            />
+                            {"\n"}
+                          </span>
+                        ))}
+                      </pre>
+                    </details>
+                  </>
                 )}
               </div>
-              {complete && records.some((r) => r.family === input.family) && (
-                <MedalWall
-                  id={input.family}
-                  dark={false}
-                  blocked={busy}
-                  pending={panel}
-                  start={begin}
+              {panel && (
+                <ReviewPanel
+                  embedded
+                  onLocked={lock}
+                  key={attempt}
+                  input={{
+                    ...input,
+                    documentId: attempt,
+                    rememberPDF: remember,
+                  }}
+                  extraControl={
+                    <>
+                      <label className="pdf-consent">
+                        <input
+                          type="checkbox"
+                          checked={remember}
+                          disabled={busy}
+                          onChange={(e) => setRemember(e.target.checked)}
+                        />
+                        在此浏览器保存原稿、报告和批注
+                      </label>
+                    </>
+                  }
+                  previous={previous}
+                  stale={false}
+                  hidden={hidden}
+                  minimize={() => setHidden(true)}
+                  onStatus={setStatus}
+                  close={() => {
+                    if (!complete) {
+                      configure();
+                      return;
+                    }
+                    setPanel(false);
+                    setHidden(false);
+                    setStatus("");
+                  }}
+                  done={(session, result) => {
+                    const doc = {
+                      ...input,
+                      documentId: attempt,
+                      rememberPDF: remember,
+                    };
+                    setDelta(
+                      result &&
+                        previous?.score != null &&
+                        !previous.scorePending &&
+                        previous.last.key === session.last.key
+                        ? Number((result.score - previous.score).toFixed(1))
+                        : undefined,
+                    );
+                    setInput(doc);
+                    if (remember) void saveResult(doc, session);
+
+                    setPrevious(session);
+                    setComplete(true);
+                  }}
                 />
               )}
-            </div>
+              <div className="pdf-card pdf-tools">
+                <div className="pdf-actions">
+                  {!panel && (
+                    <button disabled={busy} onClick={reset}>
+                      {previous ? "测评另一份简历" : "取消上传"}
+                    </button>
+                  )}
+                  {hidden && (
+                    <button disabled={busy} className="pdf-go" onClick={begin}>
+                      {panel ? status || "查看进度" : "开始评测"}
+                      <ArrowRight size={16} />
+                    </button>
+                  )}
+                  {complete && !panel && (
+                    <button disabled={busy} onClick={begin}>
+                      重新评测
+                    </button>
+                  )}
+                  {previous && !locked && (
+                    <button
+                      className={complete && !panel ? "pdf-go" : ""}
+                      onClick={() => {
+                        if (
+                          !openReview(
+                            previous.report,
+                            undefined,
+                            previous.progress,
+                          )
+                        )
+                          setError("请允许浏览器打开报告窗口。");
+                      }}
+                    >
+                      <FileText size={16} />
+                      {complete && !panel ? "查看报告" : "上次报告"}
+                    </button>
+                  )}
+                </div>
+                {complete &&
+                  !panel &&
+                  previous &&
+                  !records.some((r) => r.id === input.documentId) && (
+                    <button
+                      disabled={busy}
+                      onClick={() => saveResult(input, previous)}
+                    >
+                      保存到本机
+                    </button>
+                  )}
+                {panel && !locked && (
+                  <button
+                    onClick={() => (complete ? setPanel(false) : reset())}
+                  >
+                    {complete ? "返回结果" : "取消上传"}
+                  </button>
+                )}
+                {complete &&
+                  !panel &&
+                  records.some((r) => r.id === input.documentId) && (
+                    <MedalWall
+                      id={input.family}
+                      dark={dark}
+                      blocked={busy}
+                      pending={panel}
+                      start={begin}
+                    />
+                  )}
+              </div>
+            </>
           )}
-          {!!records.length && !reading && !panel && (
+          {!!records.length && !reading && !locked && (
             <details className="pdf-records">
               <summary>本机评测记录 · {records.length} 次</summary>
               {records
@@ -501,6 +705,10 @@ function PdfReview() {
                   const list = records.filter((r) => r.family === info.family);
                   const dots = geometry(
                     list
+                      .filter(
+                        (r) =>
+                          info.comparison && info.comparison === r.comparison,
+                      )
                       .flatMap((r) =>
                         r.score == null
                           ? []
@@ -564,17 +772,28 @@ function PdfReview() {
             </details>
           )}
           {error && <p role="alert">{error}</p>}
-          <small>
-            <ShieldCheck size={16} />
-            本机识别，确认后发送给 AI 审阅
-          </small>
+          {!input && (
+            <>
+              <small>
+                <ShieldCheck size={16} />
+                本机识别，确认后发送给 AI 审阅
+              </small>
+            </>
+          )}
         </div>
         {input ? (
           <figure className="eval-original">
-            <img
-              src={input.source.pages[page]?.image}
-              alt="已选择的 PDF 原稿预览"
-            />
+            <button
+              className="pdf-zoom"
+              aria-label="放大原稿"
+              onClick={() => setZoom(true)}
+            >
+              <img
+                src={input.source.pages[page]?.image}
+                alt="已选择的 PDF 原稿预览"
+              />
+              {mark && <span className="pdf-mark" style={mark} />}
+            </button>
             <figcaption>
               {page > 0 && (
                 <button onClick={() => setPage(page - 1)}>上一页</button>
@@ -597,54 +816,58 @@ function PdfReview() {
           </a>
         )}
       </section>
-      <section id="features" aria-label="评测内容">
-        <article>
-          <ReviewEmblem kind="star" />
-          <div>
-            <h2>竞争力分析</h2>
-            <p>对照岗位要求，看清经历、项目和表达各自的优势与短板。</p>
-          </div>
-        </article>
-        <article>
-          <ReviewEmblem kind="edit" />
-          <div>
-            <h2>原稿逐条批注</h2>
-            <p>在 PDF 原文旁查看修改建议，也能找到值得保留的亮点。</p>
-          </div>
-        </article>
-        <article>
-          <ReviewEmblem kind="done" />
-          <div>
-            <h2>求职方向建议</h2>
-            <p>比较不同岗位的匹配度，决定下一步先投哪里、补什么经历。</p>
-          </div>
-        </article>
-      </section>
-      <section id="faq">
-        <h2>常见问题</h2>
-        {[
-          [
-            "我的简历会发送到哪里？",
-            "PDF 在浏览器中识别，不会创建编辑器草稿。确认发送后，预览中的内容才会发往你配置的模型服务。下载的报告包含原稿图片，请妥善保管。",
-          ],
-          [
-            "扫描件和双栏简历可以评测吗？",
-            "支持文字版 PDF 和扫描件。双栏、图标或模糊文字可能影响阅读顺序和识别精度，建议先展开「查看识别文字」核对内容。",
-          ],
-          [
-            "怎样对照修改前后的结果？",
-            "保留本页面，在原来的工具里修改简历并导出 PDF，然后选择「上传新版复评」。请使用相同的岗位、评测方式和求职阶段。勾选本机保存后，可从本机评测记录恢复。未勾选时，刷新或关闭页面会清除本次会话。",
-          ],
-        ].map(([q, a]) => (
-          <details key={q}>
-            <summary>
-              {q}
-              <ChevronDown size={18} />
-            </summary>
-            <p>{a}</p>
-          </details>
-        ))}
-      </section>
+      {!input && (
+        <>
+          <section id="features" aria-label="评测内容">
+            <article>
+              <ReviewEmblem kind="star" />
+              <div>
+                <h2>竞争力分析</h2>
+                <p>对照岗位要求，看清经历、项目和表达各自的优势与短板。</p>
+              </div>
+            </article>
+            <article>
+              <ReviewEmblem kind="edit" />
+              <div>
+                <h2>原稿逐条批注</h2>
+                <p>在 PDF 原文旁查看修改建议，也能找到值得保留的亮点。</p>
+              </div>
+            </article>
+            <article>
+              <ReviewEmblem kind="done" />
+              <div>
+                <h2>求职方向建议</h2>
+                <p>比较不同岗位的匹配度，决定下一步先投哪里、补什么经历。</p>
+              </div>
+            </article>
+          </section>
+          <section id="faq">
+            <h2>常见问题</h2>
+            {[
+              [
+                "我的简历会发送到哪里？",
+                "PDF 在浏览器中识别，不会创建编辑器草稿。开始评测后，简历文字和页面截图会发往你配置的模型服务。下载的报告包含原稿图片，请妥善保管。",
+              ],
+              [
+                "扫描件和双栏简历可以评测吗？",
+                "支持文字版 PDF 和扫描件。双栏、图标或模糊文字可能影响阅读顺序和识别精度，建议先展开「校对识别内容」核对内容。",
+              ],
+              [
+                "怎样对照修改前后的结果？",
+                "保留本页面，在原来的工具里修改简历并导出 PDF，然后选择「上传新版复评」。请使用相同的岗位、评测方式和求职阶段。勾选本机保存后，可从本机评测记录恢复。未勾选时，刷新或关闭页面会清除本次会话。",
+              ],
+            ].map(([q, a]) => (
+              <details key={q}>
+                <summary>
+                  {q}
+                  <ChevronDown size={18} />
+                </summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </section>
+        </>
+      )}
       <footer>
         Omni-Eval <a href="#top">回到顶部 ↑</a>
       </footer>
@@ -654,42 +877,19 @@ function PdfReview() {
           松开以识别 PDF
         </div>
       )}
-      {panel && input && (
-        <ReviewPanel
-          input={input}
-          previous={previous}
-          stale={false}
-          hidden={hidden}
-          minimize={() => setHidden(true)}
-          onStatus={setStatus}
-          close={() => {
-            setPanel(false);
-            setHidden(false);
-            setStatus("");
+      {zoom && input && (
+        <dialog
+          className="pdf-full"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
           }}
-          done={(session, result) => {
-            if (input.rememberPDF) {
-              setBusy(true);
-              sessions.current.set(input.documentId, session);
-              void storePDF(
-                {
-                  id: input.documentId,
-                  family: input.family,
-                  name: input.data.name,
-                  time: Date.now(),
-                  score: result?.score ?? null,
-                },
-                input.source,
-                session,
-              )
-                .then(refresh)
-                .catch(() => setError("本机保存失败，请打开报告下载 HTML。"))
-                .finally(() => setBusy(false));
-            }
-            setPrevious(session);
-            setComplete(true);
-          }}
-        />
+          onCancel={() => setZoom(false)}
+          onClick={() => setZoom(false)}
+        >
+          <button aria-label="关闭预览">
+            <img alt="原稿大图" src={input.source.pages[page].image} />
+          </button>
+        </dialog>
       )}
     </main>
   );

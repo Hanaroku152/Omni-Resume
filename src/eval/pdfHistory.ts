@@ -1,3 +1,4 @@
+import { fingerprint } from "./scheduler";
 import type { Session } from "./ReviewPanel";
 import { access } from "./reportStore";
 import { createReviewState, clearDecisions } from "./reviewState";
@@ -6,6 +7,7 @@ import type { PdfPage } from "../pdfLayout";
 import type { Kind } from "../flow";
 export type PdfSource = {
   pages: PdfPage[];
+  texts?: Record<string,string>;
   groups?: Record<string, string>;
   corrections: Record<string, Kind>;
 };
@@ -15,6 +17,7 @@ export type RecordInfo = {
   name: string;
   time: number;
   score: number | null;
+  comparison?: string;
 };
 type Stored = {
   originals: Session["originals"];
@@ -38,6 +41,7 @@ export async function storePDF(
   s: Session,
 ) {
   const { report, mode, target, jd, last, score, scorePending, planning } = s;
+  info = {...info, comparison:await fingerprint(last.key)};
   const pages = source.pages.map((p, i) => ({
     ...p,
     image: report.sheets?.[i]?.image === p.image ? "" : p.image,

@@ -224,12 +224,14 @@ if (report.score) {
   const showGoal = total != null && (career || dimensions.some(d=>d.plan) || report.score.scenarios[3].condition);
   let phase = 0;
   const peak = Math.max(100, ...targets);
-  const pad = Math.ceil((peak - 100) * 0.96);
+  const radiusFor = n => Math.min(100,n)*.96 + Math.max(0,n-100)*.52;
+  const pad = Math.ceil(radiusFor(peak) - 96);
+  if (peak > 100) add(radar, "small", "外圈为 100 分，超出部分按压缩比例显示。", "footnote");
   svg.setAttribute(
     "viewBox",
     [-pad, -42 - pad, 390 + 2 * pad, 364 + 2 * pad].join(" "),
   );
-  svg.setAttribute("aria-label", "能力雷达图，教育、方向匹配、表达与排版满分 100，其余维度最高 150");
+  svg.setAttribute("aria-label", "能力雷达图，方向匹配、表达与排版满分 100，其余维度最高 150");
   const wheel = add(radar, "div", "", "wheel");
   wheel.append(svg, numbers);
   function draw(tag, attrs) {
@@ -251,7 +253,7 @@ if (report.score) {
       "stroke-width": radius === 96 ? 1.5 : 1,
     });
   const pts = dimensions.map((d, i) =>
-    xy(i, d.score == null ? 0 : d.score * 0.96),
+    xy(i, radiusFor(d.score ?? 0)),
   );
   dimensions.forEach((d, i) => {
     const [x, y] = xy(i, 96);
@@ -547,7 +549,7 @@ if (report.score) {
       });
       series[left].forEach((start,i)=>{
         const n = start+(series[left+1][i]-start)*fraction;
-        const [x,y] = pts[i] = xy(i,n*.96);
+        const [x,y] = pts[i] = xy(i,radiusFor(n));
         const rounded = Math.round(n);
         const delta = rounded-dimensions[i].score;
         if(valuesText[i].textContent!==String(rounded)) valuesText[i].textContent = rounded;

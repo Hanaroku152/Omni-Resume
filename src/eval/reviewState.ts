@@ -32,8 +32,8 @@ export function createReviewState(id: string, notes: Note[], originals: Map<stri
   const ready = fingerprint([context, [...originals], notes.map(n => [
     n.type, n.rule, n.title, n.body, n.lineId, n.targets?.map(t => [t.id,t.exact,t.prefix,t.suffix]),
   ])]).then(hash => {
-    if (retired || !persist) return;
     digest = hash;
+    if (retired || !persist) return;
     try {
       const saved = JSON.parse(localStorage.getItem(key(id)) ?? "null");
       if (saved?.digest === digest && Array.isArray(saved.decisions)) {
@@ -65,6 +65,7 @@ export function createReviewState(id: string, notes: Note[], originals: Map<stri
       changed = next;
       emit();
     },
+    keep() { persist=true; void ready.then(save); },
     retire() { retired = true; },
   };
 }

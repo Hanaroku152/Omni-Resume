@@ -73,3 +73,15 @@ it("blocks stale actions, preserves the prior decision on undo and works without
   state.decide(0, "pending");
   expect(listener).toHaveBeenCalledTimes(3);
 });
+
+it("临时评测在主动保存后才记录批注处理进度", async () => {
+  const review = createReviewState("doc", notes, lines, "JD", false);
+  await review.ready;
+  review.decide(0,"verified");
+  expect(storage.size).toBe(0);
+  review.keep();
+  await review.ready;
+  const restored = open();
+  await restored.ready;
+  expect(restored.snapshot()[0]).toBe("verified");
+});
