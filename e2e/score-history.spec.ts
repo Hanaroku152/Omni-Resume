@@ -89,6 +89,7 @@ test("评测隐私提示显示盾牌",async({page})=>{
   await page.getByRole("button",{name:"简历评测",exact:true}).click();
   const dialog=page.locator(".oe-dialog");
   await dialog.getByLabel("管理模型服务").click();
+  await dialog.getByLabel("单独配置视觉模型").check();
   await dialog.getByLabel("文本 API Key").fill("stub-key");
   await dialog.getByLabel("视觉 API Key").fill("stub-image");
   await dialog.getByText("完成",{exact:true}).click();
@@ -112,7 +113,7 @@ test("两次评测独立存档，列表与曲线打开对应原稿，清空后�
   await trigger.click();
   await expect(pop.locator(".sh-entry:enabled")).toHaveCount(2);
   const [old]=await Promise.all([page.waitForEvent("popup"),pop.locator(".sh-entry").last().click()]);
-  await expect(old.locator(".coverMeta")).toContainText("历史报告");
+  await expect(old.locator(".reportTitle time")).toHaveAttribute("datetime", /T.*Z$/);
   await expect(old.locator(".coverMeta")).toContainText("经典");
   await expect(old.locator("#manuscript")).toBeAttached();
   await expect(old.locator(".editOrigin")).toHaveCount(0);
@@ -129,7 +130,7 @@ test("两次评测独立存档，列表与曲线打开对应原稿，清空后�
   await expect(main).toHaveAttribute("title",/报告/);
   const [latest]=await Promise.all([page.waitForEvent("popup"),main.click()]);
   await expect(latest.locator(".coverMeta")).toContainText("幼师");
-  await expect(latest.locator(".coverMeta")).not.toContainText("历史报告");
+  await expect(latest.locator(".reportTitle time")).toHaveCount(0);
 });
 
 test("手机端回到编辑器后通过气泡打开测评历史",async({page})=>{

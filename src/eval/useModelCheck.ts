@@ -58,11 +58,16 @@ export function useModelCheck(config: AgentConfig, visual: boolean, loading: boo
   };
 }
 
-export function checkLabel(text: ReturnType<typeof useModelCheck>, vision: ReturnType<typeof useModelCheck>) {
+export function checkLabel(text: ReturnType<typeof useModelCheck>, vision?: ReturnType<typeof useModelCheck>) {
+  if (!vision) {
+    if (text.missing) return "先来填写 API Key 吧";
+    if (text.error) return "请检查模型配置";
+    return text.ok ? "" : "正在连接…";
+  }
   if (text.error && vision.error) return "两个服务都没连上，检查一下吧";
   if (text.error) return "文字 · " + text.error;
   if (vision.error) return "视觉 · " + vision.error;
-  if (text.missing || vision.missing) return "先来填写api key吧";
+  if (text.missing || vision.missing) return "请填写两个 API Key";
   if (text.pending && vision.pending) return "正在检查两个 Key…";
   if (!text.ok) return "正在检查文字 Key…";
   if (!vision.ok) return "正在检查视觉 Key…";

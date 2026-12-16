@@ -69,7 +69,7 @@ it("requires a distinct gateway credential, validates destination and discards f
   }
 });
 
-it("DeepSeek Flash uses high thinking, forwards only the answer, and refuses images", async () => {
+it("DeepSeek Flash uses high thinking, forwards only the answer, and forwards inline images", async () => {
   const origin = "https://demo.invalid",
     token = "test_access_012345678901234";
   let body;
@@ -116,16 +116,13 @@ it("DeepSeek Flash uses high thinking, forwards only the answer, and refuses ima
     await ask("summary",true);
     expect(body.thinking.type).toBe("disabled");
     expect(body).not.toHaveProperty("reasoning_effort");
-    expect(
-      (
-        await ask([
-          {
-            type: "image_url",
-            image_url: { url: "data:image/png;base64,AAAA" },
-          },
-        ])
-      ).status,
-    ).toBe(400);
+    for (const format of ["png", "jpeg"]) {
+      const parts = [{type:"text", text:"识别图片"},
+        {type:"image_url", image_url:{url:"data:image/"+format+";base64,AAAA"}}];
+      expect((await ask(parts)).status).toBe(200);
+      expect(body.messages[1].content).toEqual(parts);
+    }
+    expect((await ask([{type:"image_url", image_url:{url:"https://example.invalid/a.png"}}])).status).toBe(400);
   } finally {
     app.close();
     app.closeAllConnections();

@@ -91,7 +91,7 @@ export function gateway(env, send = fetch) {
                 (p?.type === "text" && typeof p.text === "string") ||
                 (p?.type === "image_url" &&
                   typeof p.image_url?.url === "string" &&
-                  /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(
+                  /^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(
                     p.image_url.url,
                   )),
             )));
@@ -106,7 +106,7 @@ export function gateway(env, send = fetch) {
         body.model === "MiniMax-M4" && url.hostname === "api.minimax.cn";
       const flash =
         body.model === "deepseek-flash" && url.hostname === "api.deepseek.com";
-      if (flash && body.messages.some((m) => typeof m.content !== "string"))
+      if (flash && body.messages.some(m => m.role === "system" && typeof m.content !== "string"))
         return finish(400);
       const summary=flash && body.thinking?.type==="disabled";
       const cancel = new AbortController();

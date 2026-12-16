@@ -14,7 +14,7 @@ export function localEval(): Plugin {
       if (
         process.platform !== "win32" ||
         server.config.mode !== "development" ||
-        server.config.env.VITE_LOCAL_M4 !== "true"
+        (server.config.env.VITE_LOCAL_M4 !== "true" && server.config.env.VITE_LOCAL_DEEPSEEK !== "true")
       )
         return;
       const token = randomBytes(32).toString("hex");
@@ -23,7 +23,7 @@ export function localEval(): Plugin {
         const text =
           req.url === "/__local_text/v1/chat/completions" &&
           server.config.env.VITE_LOCAL_DEEPSEEK === "true";
-        if (!text && req.url !== "/__local_eval/v1/chat/completions")
+        if (!text && (server.config.env.VITE_LOCAL_M4 !== "true" || req.url !== "/__local_eval/v1/chat/completions"))
           return next();
         const addr = server.httpServer?.address();
         const host =

@@ -345,9 +345,11 @@ export async function retryVisual(prior:Awaited<ReturnType<typeof reviewDocument
   const old=prior.rows.filter(r=>r.id==="M3");
   const missing=options.sheets.flatMap((_,i)=>old[i]&&old[i].state!=="unknown"?[]:[i]);
   if(!missing.length)throw Error("No pages to retry");
-  const visual={...options.data.visual,pages:missing.map((i,index)=>({...options.data.visual.pages[i],index}))};
+  // Only a complete retry has the same page indices and fingerprint as the original request.
+  const full = missing.length === options.sheets.length;
+  const visual = full ? options.data.visual : {...options.data.visual,pages:missing.map((i,index)=>({...options.data.visual.pages[i],index}))};
   const patch=await runReview({...options,combined:true,visual:true,visionOnly:true,retryTransient:false,
-    cache:new Map(),data:{...options.data,visual},sheets:missing.map(i=>options.sheets[i])});
+    cache:full ? options.cache : new Map(),data:{...options.data,visual},sheets:missing.map(i=>options.sheets[i])});
   const task=patch.tasks[0];
   const check=task.visualCheck!;
   check.pages=options.sheets.length;

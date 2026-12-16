@@ -25,7 +25,7 @@ import {
   Plus,
 } from "lucide-react";
 import {
-  defaults, dualSettings, settings,
+  defaults, reviewModels, settings,
   remember, sessionMode,
   privacyCopy,
   type Settings,
@@ -147,7 +147,7 @@ export function ReviewPanel({
       setStored(profile);
       setKeepKeys(true);
       if (!sessionMode()) {
-        setSettings(dualSettings(profile.settings));
+        setSettings(profile.settings);
       }
     }).catch(() => {
       if (live) setError("没能读取上次的配置，这次可以手动填写。");
@@ -164,8 +164,11 @@ export function ReviewPanel({
         setKeepKeys(false);
       } else {
         const active = settingsValue;
-        await saveProfile({settings: active, mode});
-        setStored({settings: active, mode});
+        const saved = active.shared
+          ? { ...active, vision: stored?.settings.vision ?? defaults.vision }
+          : active;
+        await saveProfile({settings: saved, mode});
+        setStored({settings: saved, mode});
         remember(active,mode);
       }
     } catch {
@@ -175,14 +178,16 @@ export function ReviewPanel({
       setSaving(false);
     }
   }
-  const { text: config, vision } = settingsValue;
+  const { shared } = settingsValue;
+  const { text: config, vision } = reviewModels(settingsValue);
   const skipSummary=useRef<AbortController|null>(null);
   const [retryTransient,setRetryTransient]=useState(true);
   const [privateMode, setPrivateMode] = useState(true);
   const [redacted, setRedacted] = useState<Sheet[] | null>();
   const [tasks, setTasks] = useState<Task[]>([]);
-  const textCheck = useModelCheck(config, false, loadingProfile);
-  const visionCheck = useModelCheck(vision, true, loadingProfile);
+  const textCheck = useModelCheck(config, shared, loadingProfile);
+  const separateCheck = useModelCheck(vision, true, loadingProfile || shared);
+  const visionCheck = shared ? textCheck : separateCheck;
   const [busy, setBusy] = useState(false);
   const elapsedMs = useRef<number | undefined>(undefined);
   const cache = useRef<ReviewCache>(new Map(previous?.cache));
@@ -258,7 +263,7 @@ export function ReviewPanel({
       if ((key === "apiKey") !== secret) return null;
       const masked = secret && savedKey(slot);
       const check = visual ? visionCheck : textCheck;
-      const name = visual ? "视觉" : "文字";
+      const name = shared ? "图文" : visual ? "视觉" : "文字";
       return (
         <div className={secret ? "oe-secret" : undefined} key={key}>
         <label>
@@ -266,8 +271,8 @@ export function ReviewPanel({
             ? ["视觉接口地址", "视觉模型", "视觉 API Key"][i]
             : [
                 "接口地址",
-                "文本模型",
-                "文本 API Key",
+                shared ? "图文模型" : "文本模型",
+                shared ? "图文 API Key" : "文本 API Key",
               ][i])}
           <input
             type={i === 2 ? "password" : "text"}
@@ -277,8 +282,8 @@ export function ReviewPanel({
             className={masked && editingKey !== slot ? "oe-key-saved" : undefined}
             onFocus={secret ? () => setEditingKey(slot) : undefined}
             onBlur={secret ? () => setEditingKey(undefined) : undefined}
-            aria-label={compact ? (visual ? "视觉 API Key" : "文本 API Key") : undefined}
-            placeholder={masked ? editingKey === slot ? "粘贴新 Key 以更换" : "********" : secret ? "粘贴 API Key" : undefined}
+            aria-label={compact ? (shared ? "图文 API Key" : visual ? "视觉 API Key" : "文本 API Key") : undefined}
+            placeholder={masked ? editingKey === slot ? "粘贴新 Key 以更换" : "********" : secret ? shared && compact ? "粘贴 API Key，评测内容与排版" : "粘贴 API Key" : undefined}
             onChange={(e) =>
               changeSettings({
                 ...settingsValue,
@@ -305,14 +310,14 @@ export function ReviewPanel({
     try { host = new URL(model.baseUrl).host; } catch { /* Prompt for a service in settings. */ }
     const known = model.baseUrl === defaults.text.baseUrl
       ? ["DeepSeek", "https://platform.deepseek.com/api_keys"]
-      : model.baseUrl === defaults.vision.baseUrl
+      : model.baseUrl === "https://api.minimax.cn/v1"
         ? ["MiniMax", "https://platform.minimax.cn/console/keys"]
         : undefined;
     return <div className="oe-key">
       <div><strong>{purpose}</strong><button type="button" aria-label={slot === "text" ? "管理模型服务" : "管理视觉服务"} onClick={() => {
           setAdvanced(true);
           dialog.current?.querySelector(".oe-body")?.scrollTo(0, 0);
-        }}>{known?.[0] || host || "请设置接口"}<ChevronDown size={12}/></button>
+        }}>{known?.[0] === "DeepSeek" && model.model === "deepseek-flash" ? "DeepSeek Flash" : known?.[0] || host || "请设置接口"}<ChevronDown size={12}/></button>
         {known && !savedKey(slot) && <a href={known[1]} target="_blank" rel="noopener noreferrer" aria-label={"获取 " + known[0] + " API Key"}>获取 Key ↗</a>}
       </div>
       {modelFields(slot, true, true)}
@@ -474,10 +479,10 @@ export function ReviewPanel({
     }
   }
   const configured = textCheck.ok && visionCheck.ok;
-  const keyHint = checkLabel(textCheck,visionCheck);
+  const keyHint = checkLabel(textCheck, shared ? undefined : visionCheck);
   const savedCurrent = stored?.mode === mode && stored.settings.shared === settingsValue.shared &&
     savedKey("text") && stored.settings.text.model === config.model &&
-    savedKey("vision") && stored.settings.vision.model === vision.model;
+    (shared || (savedKey("vision") && stored.settings.vision.model === vision.model));
   const shouldSave = keepKeys && configured && !savedCurrent;
   useEffect(() => {
     if (shouldSave && !saving) void updateProfile(false);
@@ -547,16 +552,23 @@ export function ReviewPanel({
             <fieldset disabled={busy || saving || loadingProfile}>
               {advanced && (
                 <div className="oe-provider">
-                  <small>可使用兼容 OpenAI Chat Completions 的接口。图文审阅需要视觉模型支持图片输入。</small>
+                  <small>使用兼容 OpenAI Chat Completions 的接口。共用模型需支持图片输入。</small>
                   <>
-                      <label>
-                        <input type="checkbox" checked={retryTransient} onChange={e=>setRetryTransient(e.target.checked)}/>
-                        服务暂时不可用或校验未通过时，每项审阅最多自动重试一次（可能额外计费）
-                      </label>
                       {modelFields("text")}
                       {modelFields("text", true)}
-                      {modelFields("vision")}
-                      {modelFields("vision", true)}
+                      <label className="oe-split-model">
+                        <input type="checkbox" checked={!shared}
+                          onChange={e => changeSettings({...settingsValue, shared: !e.target.checked})}/>
+                        单独配置视觉模型
+                      </label>
+                      {!shared && <>
+                        {modelFields("vision")}
+                        {modelFields("vision", true)}
+                      </>}
+                      <label className="oe-retry-setting">
+                        <input type="checkbox" checked={retryTransient} onChange={e=>setRetryTransient(e.target.checked)}/>
+                        服务异常或校验失败时自动重试一次（可能额外计费）
+                      </label>
                       {rememberControl}
                       <details className="oe-privacy">
                         <summary>核对将发送的内容 <ChevronDown size={14} /></summary>
@@ -589,7 +601,7 @@ export function ReviewPanel({
                             {!outbound && (
                               <p>
                                 {outbound === null
-                                  ? "截图不可用，请改用文字审阅。"
+                                  ? "截图不可用，请重新打开评测。"
                                   : "正在准备发送预览…"}
                               </p>
                             )}
@@ -599,7 +611,7 @@ export function ReviewPanel({
                           <pre>{send}</pre>
                         </details>
                       </details>
-                      {keyHint && <small role="status">{keyHint}</small>}
+                      {keyHint && <small role="status">{shared && textCheck.error || keyHint}</small>}
                     </>
                 </div>
               )}
@@ -769,10 +781,15 @@ export function ReviewPanel({
                   <div className="oe-ai">
                     {!loadingProfile && <>
                       <div className="oe-keys">
-                        {keyField("text", "简历内容")}
-                        {keyField("vision", "视觉排版")}
+                        {keyField("text", shared ? "评测服务" : "简历内容")}
+                        {!shared && keyField("vision", "视觉排版")}
                       </div>
-                      {rememberControl}
+                      <div className="oe-service-caption">
+                        {rememberControl}
+                        {shared && <span role="status" data-connected={textCheck.ok}>
+                          {textCheck.ok ? "图文服务已连接" : textCheck.pending ? "正在验证图文能力…" : textCheck.error || "自动试连仅发送测试图"}
+                        </span>}
+                      </div>
                       {extraControl}
                     </>}
                       {!facts.entries.length && (

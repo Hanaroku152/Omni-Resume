@@ -13,15 +13,16 @@ export function sessionMode() { return lastMode; }
 export function clearSession() { memory = undefined; lastMode = undefined; }
 export const defaults = {
   text: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash", apiKey: "" },
-  vision: { baseUrl: "https://api.minimax.cn/v1", model: "MiniMax-M4", apiKey: "" },
+  vision: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash", apiKey: "" },
 };
-export function dualSettings(saved: Settings): Settings {
-  return saved.shared ? {text: saved.text, vision: defaults.vision, shared: false} : saved;
+// Keep a separately configured provider dormant until the user selects it.
+export function reviewModels(settings: Settings) {
+  return { text: settings.text, vision: settings.shared ? settings.text : settings.vision };
 }
 export function settings(): Settings {
   if (memory) return memory;
   loadAgentConfig(); // Migrate legacy storage without probing the assistant's credentials.
-  return {...defaults, shared:false};
+  return {...defaults, shared:true};
 }
 export function remember(s: Settings, mode: string) {
   memory = s;

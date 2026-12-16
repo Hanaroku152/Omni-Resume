@@ -39,6 +39,10 @@ export async function answerBatch(route:Route, data:{entries:{points:string[]}[]
  await route.fulfill({json:{choices:[{message:{content:JSON.stringify({reviews})}}]}});
 }
 
+export function isSupportingReview(data: Record<string, unknown>) {
+  return data.extractFacts === true || data.technicalReading === true || data.portfolio === true || data.strategy === true;
+}
+
 export async function reviewAnswer(route: Route) {
   const payload = route.request().postDataJSON().messages[1].content;
   const image = Array.isArray(payload);
@@ -48,7 +52,7 @@ export async function reviewAnswer(route: Route) {
     const info=data.portfolio===true?{lead:ref}:{ref,action:"准备讲清分页漏读的复现路径。",defer:"暂缓扩充工具清单，把时间留给故障复盘。",question:"同一时间戳下如何避免漏读？"};
     return route.fulfill({json:{choices:[{message:{content:JSON.stringify(info)}}]}});
   }
-  if(data.technicalReading)return route.fulfill({json:{choices:[{message:{content:JSON.stringify({slots:[],readings:[]})}}]}});
+  if(data.extractFacts || data.technicalReading)return route.fulfill({json:{choices:[{message:{content:JSON.stringify({slots:[],readings:[]})}}]}});
   if(data.batchReview)return answerBatch(route,data);
   const answer = data.pointReview
     ? { checked: data.entries[0].points.map((_:string,i:number)=>i), findings:[] }
@@ -67,6 +71,7 @@ export async function requestStubReview(page: Page, respond:typeof reviewAnswer=
   await mockChecks(page);
   const dialog = page.locator(".oe-dialog");
   await dialog.getByLabel("管理模型服务").click();
+  await dialog.getByLabel("单独配置视觉模型").check();
   await dialog.getByLabel("接口地址", {exact:true}).fill("https://review.invalid/v1");
   await dialog.getByLabel("视觉接口地址").fill("https://review.invalid/v1");
   await dialog.getByLabel("文本 API Key").fill("stub-key");
