@@ -2,7 +2,8 @@ import {resumePrefs,saveResumePrefs} from "../resumePrefs";
 import { compare } from './engine';
 import {reviewSources} from "./technicalReading";
 import {slotInput} from "./factSlots";
-import {reviewSnapshot,beginEvaluation,reviewDocument,assembleReport} from "./workflow";
+import {diagnostic,recordDiagnostic} from "./diagnostics";
+import {retryVisual,reviewSnapshot,beginEvaluation,reviewDocument,assembleReport} from "./workflow";
 import { checkLabel, useModelCheck } from "./useModelCheck";
 import { scoreChange } from "./reviewCopy";
 import { ReviewProgress, reviewPercent } from "./ReviewProgress";
@@ -398,7 +399,7 @@ export function ReviewPanel({
     }
     close();
   }
-  async function ask() {
+  async function ask(onlyVision=false) {
     if (!configured || loadingProfile || saving) return;
     if (role.trim()) {
       setError("请先添加已填写的方向，或清空输入框。");
@@ -413,6 +414,8 @@ export function ReviewPanel({
       return;
     }
     const before = tasks;
+    let recent:Task[]=[];
+    let outcome:"结束"|"停止"|"异常"="异常";
     const controller = new AbortController();
     abort.current = controller;
     setBusy(true);
@@ -421,7 +424,7 @@ export function ReviewPanel({
     try {
       remember(settingsValue,mode);
         skipSummary.current=new AbortController();
-        const response = await reviewDocument(context,{
+        const options={
           models: { text: config, vision },
           visual: true,
           data: bundle,
@@ -431,14 +434,18 @@ export function ReviewPanel({
           retryTransient,
           signal: controller.signal,
           timeout: pipeline.timeoutMs,
-          progress: setTasks,
-        },synthesis ?? previous?.synthesis,skipSummary.current.signal);
+          progress: (next:Task[])=>{recent=next;setTasks(next)},
+        };
+        const response = onlyVision && result ? await retryVisual(result,options) : await reviewDocument(context,options,synthesis ?? previous?.synthesis,skipSummary.current.signal);
         controller.signal.throwIfAborted();
+        outcome="结束";
+        recent=onlyVision?response.tasks.filter(t=>t.id==="M3"):response.tasks;
         prepared.current = null;
         setResult(response);
         setTasks(
           response.tasks.map((t) => {
             const prev = before.find((p) => p.id === t.id);
+            if(onlyVision && t.id!=="M3" && prev)return prev;
             return {
               ...t,
               attempts: (prev?.attempts ?? 0) + (t.attempts ?? Number(!!t.requested)),
@@ -453,6 +460,7 @@ export function ReviewPanel({
         );
         setComments([]);
     } catch {
+      if(controller.signal.aborted)outcome="停止";
       setTasks(before);
       setError(
         controller.signal.aborted
@@ -461,6 +469,7 @@ export function ReviewPanel({
       );
     } finally {
       setBusy(false);
+      recordDiagnostic(diagnostic(recent,embedded?"PDF":"编辑器",outcome,performance.now()-started,onlyVision));
       elapsedMs.current = (elapsedMs.current ?? 0) + Math.round(performance.now() - started);
     }
   }
@@ -518,7 +527,8 @@ export function ReviewPanel({
           ].filter(Boolean).join(" · ")}
           error={error}
           onStop={() => abort.current?.abort()}
-          onRetry={ask}
+          onRetry={()=>ask()}
+          onVisionRetry={()=>ask(true)}
           onOpen={()=>launch()}
           onBack={reset}
         />
@@ -804,7 +814,7 @@ export function ReviewPanel({
                 <button
                   className="oe-main"
                   disabled={!facts.entries.length || saving || loadingProfile || shouldSave || !configured || !outbound}
-                  onClick={ask}
+                  onClick={()=>ask()}
                 >
                   {loadingProfile ? "读取配置中…" : keyHint || (outbound===null ? "请重新打开评测" : !outbound ? "准备原稿…" : "开始测评吧")}
                 </button>

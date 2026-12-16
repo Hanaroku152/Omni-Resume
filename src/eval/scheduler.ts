@@ -40,6 +40,8 @@ export type Task = {
   requested?: boolean;
   reuse: number;
   reason?: string;
+  visualCheck?: { pages:number; missing:number[]; firstMissing?:number[]; issue?: "missing"|"index"|"state"|"citation"|"shape" };
+  retryCode?: number;
 };
 export function recordUsage(task: Task) {
   return (total: number, detail?: TokenUsage) => {
@@ -159,13 +161,14 @@ export async function runReview(options: {
   request?: typeof requestJudge;
   parallelReading?:Promise<unknown>;
   parallelFacts?:Promise<unknown>;
+  visionOnly?:boolean;
 }) {
   const { models, data, sheets, cache, signal, timeout, progress } = options;
   const queued = performance.now();
   const partitions = batches(data.text.entries);
   const send = options.request ?? requestJudge;
   const jd = mask(options.jd.trim()),
-    tasks = taskPlan(jd, data, options.visual, options.combined),
+    tasks = taskPlan(jd, data, options.visual, options.combined).filter(t=>!options.visionOnly||t.id==="M3"),
     emit = () => {
       if (!signal.aborted) progress(tasks.map((t) => ({ ...t })));
     };
@@ -201,6 +204,7 @@ export async function runReview(options: {
           ![502, 503].includes(error.code)
         )
           throw error;
+        task.retryCode=error.code;
         signal.throwIfAborted();
         await new Promise<void>((resolve, reject) => {
           const cancel = () => {
@@ -224,6 +228,7 @@ export async function runReview(options: {
     const visual = id === "M3",
       target = id === "M5",
       blind = id === "JD";
+    if(visual) task.visualCheck={pages:sheets.length,missing:sheets.map((_,i)=>i+1)};
     const model = visual ? models.vision : models.text;
     const group = groups.findIndex((g) => g.id === id);
     const focus = stages[data.text.stage as keyof typeof stages]?.hint;
@@ -459,7 +464,7 @@ export async function runReview(options: {
         task.reason = "等待岗位解析成功";
         throw Error();
       }
-      if (visual && !sheets.length) {
+      if (visual && (!sheets.length || sheets.length!==data.visual.pages.length || sheets.some(s=>!s.image))) {
         task.reason = "缺少原稿截图";
         throw Error();
       }
@@ -505,6 +510,7 @@ export async function runReview(options: {
             ? memo.rows.every(valid)
             : reuse.size === entries.length))
       ) {
+        if(task.visualCheck)task.visualCheck.missing=[];
         task.state = "复用";
         const cached =
           blind || visual || target ? memo.rows : Array.from(reuse.values());
@@ -562,6 +568,13 @@ export async function runReview(options: {
       } else {
         const rows = validateGroup(group, { ...data, text }, sheets, raw?.reviews);
         const missing = rows.flatMap((row, i) => valid(row) ? [] : [i]);
+        if(task.visualCheck && missing.length){
+          const list=raw?.reviews;
+          const bad=Array.isArray(list)?list.filter((r:{index?:number})=>r?.index===missing[0]):[];
+          task.visualCheck.firstMissing=missing.map(i=>i+1);
+          task.visualCheck.issue=!Array.isArray(list)?"shape":!list.length?"missing":bad.length!==1?"index":
+            !["pass","partial","fail","na"].includes(bad[0].state)?"state":"citation";
+        }
         const matches = target ? verifiedMatches(data.text, raw?.matches) : [];
         if (missing.length && options.retryTransient && task.attempts === 1) {
           const subset = { ...text, entries: visual ? [] :
@@ -603,6 +616,7 @@ export async function runReview(options: {
           ? rows
           : [...rows, ...reuse.values()].sort((a, b) => a.entry! - b.entry!);
         if (target && ordered.length && ordered.every(valid)) ordered[0].matches = matches;
+        if(task.visualCheck)task.visualCheck.missing=ordered.flatMap((r,i)=>valid(r)?[]:[i+1]);
         results.set(id, ordered);
         task.reuse = reuse.size;
         cache.set(id, { key, rows: ordered, parts });
@@ -679,7 +693,7 @@ export async function runReview(options: {
   if (vision) workers.push(run(vision));
   await Promise.all(workers);
   signal.throwIfAborted();
-  for (const key of cache.keys())
+  if(!options.visionOnly) for (const key of cache.keys())
     if (
       (key.startsWith("point:") || key.startsWith("batch:")) &&
       !activePoints.has(key)

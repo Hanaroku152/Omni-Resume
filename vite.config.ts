@@ -1,3 +1,4 @@
+import { diagnosticFile } from "./vite.diagnostics";
 import { readerAssets } from "./vite.reader";
 import { localEval } from "./vite.localEval";
 import { evalLoop } from "./vite.evalLoop";
@@ -11,15 +12,15 @@ import { resumeFolder } from "./vite.resumeFolder";
 const folder = resolve(process.env.RESUME_FOLDER || "resumes");
 export default defineConfig({
   define: { __EVAL_SAMPLE_SCORE__: JSON.stringify(JSON.parse(readFileSync(resolve("docs/omni-eval/sample.html"),"utf8").match(/^const report=(.*);$/m)![1]).score.total) },
-  plugins: [readerAssets(), evalLoop(), localEval(), react(), marks(), resumeFolder(folder)],
+  plugins: [diagnosticFile(), readerAssets(), evalLoop(), localEval(), react(), marks(), resumeFolder(folder)],
   server: {
     // Editors can truncate a file before rewriting it. Don't cache that empty module.
     watch: {
-      ignored: ["**/eval-reports/**"],
+      ignored: ["**/logs/**","**/eval-reports/**"],
       awaitWriteFinish: { stabilityThreshold: 180, pollInterval: 40 },
     },
     fs: {
-      deny: ["**/eval-reports/**", ".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/resumes/**", folder.replaceAll("\\", "/") + "/**"],
+      deny: ["**/logs/**","**/eval-reports/**", ".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/resumes/**", folder.replaceAll("\\", "/") + "/**"],
     },
   },
   optimizeDeps: { include: ["html-to-image", "react-moveable", "fabric"] },

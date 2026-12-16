@@ -48,6 +48,7 @@ export async function reviewAnswer(route: Route) {
     const info=data.portfolio===true?{lead:ref}:{ref,action:"准备讲清分页漏读的复现路径。",defer:"暂缓扩充工具清单，把时间留给故障复盘。",question:"同一时间戳下如何避免漏读？"};
     return route.fulfill({json:{choices:[{message:{content:JSON.stringify(info)}}]}});
   }
+  if(data.technicalReading)return route.fulfill({json:{choices:[{message:{content:JSON.stringify({slots:[],readings:[]})}}]}});
   if(data.batchReview)return answerBatch(route,data);
   const answer = data.pointReview
     ? { checked: data.entries[0].points.map((_:string,i:number)=>i), findings:[] }
@@ -61,8 +62,8 @@ export async function reviewAnswer(route: Route) {
   await route.fulfill({json:{choices:[{message:{content:JSON.stringify(answer)}}]}});
 }
 
-export async function requestStubReview(page: Page) {
-  await page.route("https://review.invalid/**",reviewAnswer);
+export async function requestStubReview(page: Page, respond:typeof reviewAnswer=reviewAnswer) {
+  await page.route("https://review.invalid/**",respond);
   await mockChecks(page);
   const dialog = page.locator(".oe-dialog");
   await dialog.getByLabel("管理模型服务").click();

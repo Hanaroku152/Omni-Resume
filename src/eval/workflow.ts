@@ -190,7 +190,11 @@ export async function reviewDocument(
       retryTokens: t.usage?.filter(u => u.attempt > 1).reduce((sum,u) => sum + u.total,0),
     })),
   };
-  return { ...result, assessment, synthesis,timings };
+  return { ...result, assessment, synthesis,timings, assess };
+}
+function coverage(tasks:Task[]){
+  const check=tasks.find(t=>t.id==="M3")?.visualCheck;
+  if(check?.missing.length)return {total:check.pages,missing:check.missing};
 }
 export function reviewSnapshot(facts: Facts, r: Parameters<typeof snapshot>[1], models: Models, privateMode: boolean, jd: string, goals: {label:string;bonus:boolean}[]) {
   const last = snapshot(facts,r);
@@ -317,6 +321,7 @@ export function assembleReport({
     findings: [...data.findings, ...extra],
     evaluation: {
       ...r,
+      visualCoverage:visual ? coverage(tasks) : undefined,
       localLayout:
         deep &&
         (!visual ||
@@ -333,4 +338,28 @@ export function assembleReport({
     },
   };
   return { report, notes, last };
+}
+
+// Only retry missing pages. Keep verified pages, text results and the original scoring context.
+export async function retryVisual(prior:Awaited<ReturnType<typeof reviewDocument>>,options:Parameters<typeof runReview>[0]){
+  const old=prior.rows.filter(r=>r.id==="M3");
+  const missing=options.sheets.flatMap((_,i)=>old[i]&&old[i].state!=="unknown"?[]:[i]);
+  if(!missing.length)throw Error("No pages to retry");
+  const visual={...options.data.visual,pages:missing.map((i,index)=>({...options.data.visual.pages[i],index}))};
+  const patch=await runReview({...options,combined:true,visual:true,visionOnly:true,retryTransient:false,
+    cache:new Map(),data:{...options.data,visual},sheets:missing.map(i=>options.sheets[i])});
+  const task=patch.tasks[0];
+  const check=task.visualCheck!;
+  check.pages=options.sheets.length;
+  check.missing=check.missing.map(n=>missing[n-1]+1);
+  check.firstMissing=check.firstMissing?.map(n=>missing[n-1]+1);
+  if(check.missing.length && check.missing.length<check.pages)task.state="部分完成";
+  patch.rows.forEach((row,j)=>{
+    const i=missing[j];
+    row.comments?.forEach(c=>c.refs.forEach(r=>{if(r.source!=null)r.source=missing[r.source]}));
+    old[i]={...row,page:i+1,title:old[i]?.title??row.title};
+  });
+  const rows=[...prior.rows.filter(r=>r.id!=="M3"),...old];
+  const tasks=prior.tasks.map(t=>t.id==="M3"?task:t);
+  return {...prior,rows,tasks,assessment:prior.assess(rows,tasks,true)};
 }

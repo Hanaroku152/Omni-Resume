@@ -444,3 +444,22 @@ it("区分缓存读取和输出，不把未返回的用量当成零",async()=>{
   expect(parseUsage({total_tokens:20})?.cached).toBeUndefined();
   expect(parseUsage(undefined)).toBeUndefined();
 });
+
+it("视觉单独复查只重发引文不匹配的页，恢复 PDF 空格并回填原页码",async()=>{
+ const base=setup();
+ const sheets=["后端 开发","前端 开发"].map((text,index)=>({image:"image"+index,width:100,height:100,regions:[{text,kind:"body",x:0,y:0,w:1,h:1,page:index+1,id:"r"+index}]}));
+ const pages=sheets.map((s,index)=>({index,width:100,height:100,fill:100,lines:s.regions.map(r=>({kind:r.kind,text:r.text,box:[0,0,1,1]}))}));
+ let calls=0;
+ const response=await runReview({...base,visual:true,visionOnly:true,sheets,retryTransient:true,data:{...base.data,visual:{...base.data.visual,pages}},
+ async request(_,__,payload){
+   calls++;
+   expect(Array.isArray(payload)).toBe(true);
+   if(calls===2){expect(JSON.stringify(payload)).not.toContain("image0");expect(JSON.stringify(payload)).toContain("image1")}
+   return {reviews:(calls===1?["后端开发","伪造引文"]:["前端开发"]).map((quote,index)=>({index,state:"pass",quote,note:"标题层次清楚，建议保留。"}))};
+ }});
+ expect(calls).toBe(2);
+ expect(response.tasks).toHaveLength(1);
+ expect(response.tasks[0]).toMatchObject({id:"M3",state:"完成",attempts:2,visualCheck:{firstMissing:[2],missing:[],issue:"citation"}});
+ expect(response.rows.map(r=>r.quote)).toEqual(["后端 开发","前端 开发"]);
+ expect(response.rows[1].comments?.[0].refs[0]).toMatchObject({id:"r1",source:1});
+});

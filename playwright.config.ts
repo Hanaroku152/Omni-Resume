@@ -14,7 +14,7 @@ export default defineConfig({
   },
   webServer: {
     // Tests must never auto-load the local resume folder.
-    env: { RESUME_FOLDER: "test-results/isolated-resumes" },
+    env: { OMNI_TEST_LOGS: "1", RESUME_FOLDER: "test-results/isolated-resumes" },
     command: "npm run build && npm run preview -- --port 5194 --strictPort",
     url: "http://127.0.0.1:5194",
     reuseExistingServer: false,

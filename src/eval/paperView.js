@@ -25,7 +25,7 @@ if (report.score) {
     add(intro, "div", summary + (passed ? " · " + passed + " 项已通过复查" : ""),
       "scoreChange" + (change > 0 ? " improved" : ""));
   }
-  if(ev.localLayout) add(metaLine,"small","排版含本地检查，视觉审阅未覆盖全部页面");
+
 
   const heading = document.querySelector("#overview h1");
   heading.innerHTML = "简历<span>评测</span>报告";
@@ -370,6 +370,13 @@ if (report.score) {
       const page = document.createElement("div");
       page.className="dimensionPage";
       renderCompetition(page,d);
+      if(d.label==="视觉排版" && ev.localLayout){
+        const c=ev.visualCoverage;
+        const note=add(page,"small",c && c.missing.length<c.total
+          ? "第 "+c.missing.join("、")+" 页采用本地排版检查，其余页面已完成视觉审阅。"
+          : "本次排版评分采用本地检查，未纳入视觉审阅结果。");
+        page.querySelector("h3").after(note);
+      }
       const badge=add(page.querySelector("h3"),"span","","currentValue");
       if(d.label==="方向匹配度" && ev.target.roles.length>1) add(badge,"small","主方向 ");
       add(badge,"b",series[phase][index]);

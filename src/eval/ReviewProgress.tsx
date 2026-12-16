@@ -18,6 +18,7 @@ type Props = {
   onSkipSummary:()=>void;
   onStop: () => void;
   onRetry: () => void;
+  onVisionRetry: () => void;
   onBack: () => void;
   onOpen: () => void;
 };
@@ -78,13 +79,15 @@ export function ReviewProgress({
   stale,
   onStop,
   onRetry,
+  onVisionRetry,
   onBack,
   onOpen,
 }: Props) {
   const failed = tasks.filter(blocksScore);
   const skipped = tasks.filter(t => !blocksScore(t) && ["失败","部分完成"].includes(t.state));
+  const visual=skipped.find(t=>t.id==="M3");
   const notice = [
-    skipped.some(t => t.id === "M3") ? "视觉审阅未完成，已使用本地排版检查" : "",
+    visual ? (visual.state==="部分完成"?"部分页面采用本地排版检查":"视觉审阅未完成，已使用本地排版检查") : "",
     skipped.some(t => t.id !== "M3") ? "部分批注未完成，已保留可核验的结果" : "",
   ].filter(Boolean).join("。");
   const partial = !busy && failed.length > 0;
@@ -242,6 +245,8 @@ export function ReviewProgress({
         ) : (
           <>
             <button onClick={onBack}>返回设置</button>
+            {!partial && visual && !stale && !!visual.visualCheck?.pages && visual.reason!=="缺少原稿截图" &&
+              <button onClick={onVisionRetry} title="只发送未完成的页面，可能计费">重试视觉审阅</button>}
             <button className={partial ? "" : "oe-main"} onClick={onOpen}>
               查看报告
             </button>

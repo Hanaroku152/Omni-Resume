@@ -68,6 +68,20 @@ export function evidence(packet: Packet, sheets: Sheet[], facts: Facts) {
     },
   };
 }
+// Restore whitespace from the actual PDF line. Never relax character or uniqueness checks.
+function originalQuote(text:string,quote:string,prefix?:string,suffix?:string){
+  const positions:number[]=[];
+  let normalized="";
+  for(let i=0;i<text.length;i++){
+    if(/[\s\u200b\u00ad]/u.test(text[i]))continue;
+    positions.push(i);
+    normalized+=text[i];
+  }
+  const exact=quote.replace(/[\s\u200b\u00ad]/gu,"");
+  if(exact.length<2||exact.includes("[隐藏]"))return;
+  const start=uniqueSpan(normalized,{exact,prefix,suffix});
+  if(start>=0)return text.slice(positions[start],positions[start+exact.length-1]+1);
+}
 export function validateGroup(
   group: number,
   data: ReturnType<typeof evidence>,
@@ -122,26 +136,19 @@ export function validateGroup(
           (!refs.length && source !== index)
         )
           continue;
-        const candidates = sources[source]
-          .map((text, i) => ({ text, i }))
-          .filter(
-            ({ text, i }) =>
-              (ref.point === undefined || ref.point === i) &&
-              !ref.quote.includes("[隐藏]") &&
-              text.includes(ref.quote) &&
-              uniqueSpan(text.replace(/[\s\u200b\u00ad]/gu, ""), {
-                exact: ref.quote,
-                prefix,
-                suffix,
-              }) >= 0,
-          );
-        if (candidates.length !== 1) continue;
-        const point = candidates[0].i;
+        const candidates = sources[source].flatMap((text,i)=>{
+          if(ref.point!==undefined && ref.point!==i || ref.quote.includes("[隐藏]"))return [];
+          const exact=visual?originalQuote(text,ref.quote,prefix,suffix)
+            :text.includes(ref.quote)&&uniqueSpan(text.replace(/[\s\u200b\u00ad]/gu,""),{exact:ref.quote,prefix,suffix})>=0?ref.quote:undefined;
+          return exact?[{point:i,exact}]:[];
+        });
+        if(candidates.length!==1)continue;
+        const {point,exact}=candidates[0];
         refs.push({
           point,
           source,
           id: visual ? sheets[source].regions[point].id : undefined,
-          exact: ref.quote,
+          exact,
           prefix,
           suffix,
           frame: visual && ref.frame === true,
@@ -222,6 +229,7 @@ export function instructionFor(i: number) {
   return (
     reviewer +
     g.task +
+    (visual ? "仅从每页 lines 数组复制连续唯一原文作 quote，按 lines 的零基下标写 point。不要从截图重新抄写或改空格。页面编号使用 index，不能使用印刷页码。": "") +
     (g.id === "M5"
       ? "在 reviews 同级输出 matches:[{name:从能力清单 abilities 逐字选取,entry:经历编号,point:从0开始的段落编号,quote:该段中连续唯一原文短语}]，每项能力只选最能说明实际做法的一段，宁缺毋滥。"
       : "") +

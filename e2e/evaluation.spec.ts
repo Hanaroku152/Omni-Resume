@@ -1077,3 +1077,30 @@ test("自动检测独立防抖，错误、重试和恢复只影响修改的一�
   await expect(start).toBeDisabled();
   await expect(d.getByLabel("文字连接成功")).toHaveCount(0);
 });
+
+test("视觉故障只补审图片，日志静默保存至本机",async({page})=>{
+  test.setTimeout(90000);
+  await page.goto("/");
+  await page.getByRole("button",{name:"简历评测",exact:true}).click();
+  let vision=0,text=0;
+  await requestStubReview(page,async route=>{
+    const image=Array.isArray(route.request().postDataJSON().messages[1].content);
+    if(!image)text++;
+    if(image && ++vision===1)return route.fulfill({status:429,body:"private-body"});
+    return reviewAnswer(route);
+  });
+  const prior=text;
+  await page.getByRole("button",{name:"重试视觉审阅"}).click();
+  await expect(page.locator(".oe-dialog").getByRole("button",{name:"查看报告"})).toBeVisible();
+  expect(vision).toBe(2);
+  expect(text).toBe(prior);
+  await expect(page.getByRole("button",{name:"重试视觉审阅"})).toHaveCount(0);
+  await page.getByRole("button",{name:"返回设置"}).click();
+  await expect(page.getByText("测评日志")).toHaveCount(0);
+  const read=async()=>JSON.parse(await (await import("node:fs/promises")).readFile("test-results/logs/omni-eval.json","utf8"));
+  await expect.poll(async()=> (await read().catch(()=>[]))[0]?.onlyVision).toBe(true);
+  const records=await read();
+  expect(JSON.stringify(records)).not.toMatch(/stub-key|stub-image|private-body|review.invalid|花绿青|base64/);
+  expect(records[0].tasks).toHaveLength(1);
+  expect(JSON.stringify(records[1])).toContain("限流");
+});

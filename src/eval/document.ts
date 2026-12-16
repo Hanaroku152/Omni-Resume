@@ -21,6 +21,7 @@ export type ReviewData = {
   entries: Entry[];
   evaluation?: Evaluation & {
     localLayout?: boolean;
+    visualCoverage?: {total:number; missing:number[]};
     readings?: import("./synthesis").Synthesis["dimensions"];
     advice?:import("./perspective").Advice;
     narrative?: import("./synthesis").Narrative;
