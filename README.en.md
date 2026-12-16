@@ -13,7 +13,7 @@ One DeepSeek API key covers both content and layout reviews.
 
 <a id="editor"></a>
 
-## Omni-Resume ｜ Résumé editor
+## Omni-Resume · Editor
 
 No sign-up required. Write on the left and preview A4 pages on the right. Use Markdown, customize a template, and export a PDF without a watermark.
 
@@ -21,7 +21,7 @@ No sign-up required. Write on the left and preview A4 pages on the right. Use Ma
 
 <a id="eval"></a>
 
-## Omni-Eval ｜ AI résumé review
+## Omni-Eval · AI review
 
 Start a review in the editor or upload an existing PDF. Get inline feedback and application advice tailored to your career stage and target role. The interface is in Chinese.
 

@@ -5,7 +5,7 @@
 # Omni-Resume
 
 **免费编辑和导出 PDF，草稿保存在本地。**<br>
-一个 DeepSeek API Key 就能评测简历内容和排版。
+一个 DeepSeek Key 就能做图文测评。
 
 [快速开始](#start) · [下载示例报告](docs/omni-eval/sample.html?raw=1) · [English](README.en.md)
 
