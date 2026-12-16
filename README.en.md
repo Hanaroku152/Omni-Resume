@@ -4,54 +4,73 @@
 
 # Omni-Resume
 
-**An AI résumé editor that puts feedback directly on the page**
+**Write your résumé. See what makes it stand out.**
 
-No account required · Local drafts · Your choice of AI provider · Four editing modes
-
-**[Download a sample report](docs/omni-eval/sample.html?raw=1) · [Run locally](#start)** · [简体中文](README.md)
+[Editor](#editor) · [AI review](#eval) · [Download a sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [简体中文](README.md)
 
 </div>
 
-## Four editing modes with live A4 preview
+<a id="editor"></a>
 
-Click the page to locate a paragraph. Local version history and cross-tab conflict warnings help protect your work. [Dark mode](docs/dark.png)
+## Omni-Resume ｜ Résumé editor
 
-![Structured fields, live A4 preview, comment toggle and PDF export](docs/showcase/editor.png)
+Start with a blank page or a template. Edit on the left and watch the A4 preview update on the right. Click a sentence on the page to jump to its source.
 
-| Simple editor | Markdown | Free mode | Template builder |
-| --- | --- | --- | --- |
-| Fill in and reorder sections | Edit the same content as text | Drag objects and arrange layers | Create reusable layouts |
+Edit by section or in Markdown, adjust icons, type and spacing, then check each page before saving a PDF. **Editing and PDF export require neither an account nor an API key.**
 
-## Omni-Eval reviews for a specific role
+![Section editor beside a live A4 résumé preview](docs/showcase/editor-cover.png)
 
-Choose a career stage, a target role and a review tone. The report highlights strengths with evidence from the résumé and flags claims that need support. Multimodal review also examines the rendered pages.
+<a id="eval"></a>
 
-![A backend graduate application review highlights a reduction in data transfer from 8.6 MB to 1.9 MB](docs/showcase/overview.png)
+## Omni-Eval ｜ AI résumé review
 
-## Compare roles and plan revisions
+Choose **简历评测** in the editor, or open `/eval/` to review an existing PDF in its original layout.
 
-The same video platform project can demonstrate backend performance or agent tool orchestration. Paste a job description to see which requirements have examples of practical work and which only appear as keywords.
+Pick a career stage and target roles. The report covers strengths, scoring evidence, annotations and a plan for applications. A video platform project might lead with real-time messaging for a backend role. Which part would you highlight for an AI agent role?
 
-Select an axis to inspect the reasoning. Move the timeline to explore suggestions for a day, several weeks or several months. [Scoring notes](docs/omni-eval/MVP.md#scoring)
+![A sample report with an overview, score and achievement badges](docs/showcase/review-cover.png)
 
-![Interactive radar chart with internship evidence and a preparation timeline](docs/showcase/radar.png)
+[Download the interactive sample](docs/omni-eval/sample.html?raw=1) and open it in a browser to explore without API keys. The demos use fictional résumé data and sample scores. The interface is in Chinese.
 
-## Two findings on one sentence
+## A closer look at your experience
 
-In a sample of 120 questions, the number of queries with a relevant passage in the top five results rose from **82 to 101**.
+### Bring your own PDF
 
-- **⑤ Check the claim.** The team tuned and evaluated retrieval on the same questions. Generalization needs a separate test set.
-- **⑥ Keep the comparison.** The same questions and scoring rule make the improvement on this set meaningful.
+Drop in a PDF, choose a primary role and optionally paste a job description. Scans are supported. For blurry or multi-column pages, check the reading order under **校对识别内容** first.
 
-![Numbered comments linked to the retrieval experiment in the original résumé](docs/showcase/comments.png)
+![Uploading a PDF and selecting roles alongside the original page](docs/showcase/pdf.webp)
 
-In a live report, select **在编辑器中修改** to return to the passage and preview the revision. Downloaded reports support offline comments and charts.
+### What can you change today?
+
+Select a radar axis to see the evidence behind a score. Move the timeline from today to the next few weeks and months to compare quick formatting changes with longer-term work. Projections assume you complete the suggested actions.
+
+![Exploring score projections and recommendations over time](docs/showcase/growth.webp)
+
+<a id="review"></a>
+
+### One sentence, two useful observations
+
+> Across 120 course questions, the number with a reference passage in the top five results rose from **82 to 101**.
+
+Keep that comparison. If the same questions were used for tuning and evaluation, the result still leaves open how well the change works on new questions. Select either comment to see the passage in context.
+
+![Two annotations point to the same retrieval experiment](docs/showcase/notes.webp)
+
+## Small details
+
+| Review styles | Achievement badges |
+| --- | --- |
+| Choose an encouraging, balanced or direct tone. | Open a badge to see the experience behind it. |
+| ![Three feedback styles](docs/showcase/tone.webp) | ![Exploring badges](docs/showcase/medals.webp) |
+| **Role comparison** | **Score history** |
+| Compare what to highlight for backend and agent roles. | Hover over the curve in the editor to revisit dates and scores. |
+| ![Role-specific guidance](docs/showcase/roles.webp) | ![Local score history](docs/showcase/history.webp) |
 
 <a id="start"></a>
 
 ## Quick start
 
-Use [Node.js](https://nodejs.org/) 22 or 24. Open the local URL printed by Vite.
+Install [Node.js](https://nodejs.org/) 22 or 24 and run the following commands.
 
 ```sh
 git clone https://github.com/blackirlsama/Omni-Resume.git
@@ -60,11 +79,22 @@ npm ci
 npm run dev
 ```
 
-The interface is in Chinese. Open **简历评测** and enter text and vision API keys. Both keys must pass an automatic connection check. Entering or restoring keys sends test text or a solid-color image, which may incur API charges. Click a provider name to change its endpoint. Allow the report tab to open. Choose **导出 PDF** to preview and save a PDF.
+Open the local URL printed by Vite for the editor. Append `/eval/` for standalone review, or choose **文件 → 评测 PDF**.
+
+## FAQ
+
+**Which API keys do I need?**<br>
+AI review requires both text and vision keys. Click a provider name to change its compatible endpoint. Entering or restoring keys triggers a connection check with test text or a solid-color image. Both checks must pass. Providers may charge for these requests.
+
+**Can I review a revision made in another editor?**<br>
+Export the revised PDF and select **上传新版复评** in the same session. Keep the target role and career stage consistent for comparison. Uploading a PDF does not create an editor draft.
+
+**How do I move my drafts to another device?**<br>
+Use **文件 → 下载可编辑备份** for one document, or **下载全量备份** and **恢复全量备份** for all résumés and templates. Restoring again creates additional copies.
 
 ## Privacy
 
-Drafts stay in the current browser. Use **文件 → 下载可编辑备份** to save an editable JSON backup before switching devices. Check destinations and outgoing content before using AI providers. Exported HTML contains the unmasked résumé. [Privacy details](docs/privacy.md#privacy)
+Drafts stay in the current browser. PDF recognition runs locally. Starting an AI review sends text and page images to your selected providers. **Downloaded HTML reports contain the unmasked original.** Check before sharing. [Privacy and local diagnostics](docs/privacy.md)
 
 ## Development
 
@@ -84,3 +114,7 @@ Run `npm run dev:loop` to record local reviews. Replay reuses saved model judgme
 Maintained by [@blackirlsama](https://github.com/blackirlsama). Based on [DiyJobResume](https://github.com/Xiaoc7r/DiyJobResume) by Xiaoc7r. The editor retains the [PolyForm Noncommercial 1.0.0 license](LICENSE.md) and the [original licensing notice](LICENSING.md). See [font licenses](FONT_LICENSES.md) and [icon sources](public/ICON-NOTICES.txt) for third-party assets.
 
 Required Notice: Copyright (c) 2026 Xiaoc7r (https://github.com/Xiaoc7r/DiyJobResume)
+
+## Star History
+
+[![Omni-Resume Star History](https://api.star-history.com/svg?repos=blackirlsama/Omni-Resume&type=Date)](https://www.star-history.com/#blackirlsama/Omni-Resume&Date)
