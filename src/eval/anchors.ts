@@ -60,6 +60,33 @@ export function measureRuns(region: Region, runs: {text:string;box:Box}[]) {
   }
   index.set(region,glyphs);
 }
+// Only row bounds and line breaks are needed for local layout checks.
+export function dateBox(region:Region){
+  const glyphs=index.get(region);
+  if(!glyphs)return;
+  const date=glyphs.map(g=>g.char).join("").match(/(?:20\d{2}[.\/年-]\d{1,2}月?|至今|现在)$/)?.[0];
+  if(!date)return;
+  const tail=glyphs.slice(-date.length);
+  const x=tail[0].box.x, right=tail.at(-1)!.box.x+tail.at(-1)!.box.w;
+  const y=Math.min(...tail.map(g=>g.box.y)),bottom=Math.max(...tail.map(g=>g.box.y+g.box.h));
+  if(right>x && bottom-y<tail[0].box.h*1.5)return {x,right,y,bottom};
+}
+export function visualRows(region: Region) {
+  const rows: {x:number;y:number;right:number;bottom:number;text:string}[]=[];
+  for (const {char,box:b} of index.get(region) ?? []) {
+    const row = rows.at(-1);
+    if (!row || Math.abs((row.y+row.bottom-b.h)/2-b.y)>b.h*.55)
+      rows.push({x:b.x,y:b.y,right:b.x+b.w,bottom:b.y+b.h,text:char});
+    else {
+      row.x=Math.min(row.x,b.x);
+      row.right=Math.max(row.right,b.x+b.w);
+      row.bottom=Math.max(row.bottom,b.y+b.h);
+      row.y=Math.min(row.y,b.y);
+      row.text+=char;
+    }
+  }
+  return rows;
+}
 export function uniqueSpan(text: string, ref: Anchor) {
   const exact = clean(ref.exact ?? "");
   if (!exact) return -1;

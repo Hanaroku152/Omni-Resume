@@ -167,11 +167,17 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   const coverScore = await scene.locator(".center b").textContent();
   await slider.press("ArrowRight");
   await expect(first.locator(".timeSummary")).toContainText("当天");
+  // Day-one focus follows the largest gain, which changes with the measured layout.
+  const buttons=first.locator(".scores button");
+  const gains=await buttons.evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute("aria-label")?.match(/提升 (\d+) 分/)?.[1]??0)));
+  await expect(insight.locator("h3")).toContainText(axes[gains.indexOf(Math.max(...gains))]);
+  await buttons.nth(axes.indexOf("视觉排版")).click();
   await expect(insight.locator("h3")).toContainText("视觉排版");
   await expect(insight.locator(".nextStep")).toContainText("放大正文字号");
   await expect.poll(async()=>Number(await first.locator(".scores b").nth(axes.indexOf("视觉排版")).textContent())).toBeGreaterThan(Number(current[axes.indexOf("视觉排版")]));
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("2");
+  await buttons.nth(axes.indexOf("方向匹配度")).click();
   await expect(insight.locator("h3")).toContainText("方向匹配度");
   await first.locator(".scores button").nth(axes.indexOf("项目质量")).click();
   await expect(insight.locator("h3")).toContainText("项目质量");
@@ -230,14 +236,13 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       }
     if (axes[i] === "视觉排版") {
       await expect(insight).toContainText("正文偏小");
-      await expect(insight).toContainText(/实测 12 \/ 12 条，均在两行以内/);
-      await expect(insight.locator(".visualVerdict")).toHaveCount(6);
-      await expect(insight).toContainText("6 组，1 组待调整");
-      await expect(insight.locator(".visualVerdict.flagged")).toHaveCount(1);
       await expect(insight.locator(".currentValue")).toContainText("/ 100");
-      await expect(insight.locator(".scoreBasis")).toHaveCount(0);
-      await expect(insight.locator(".visualVerdict").last()).toBeVisible();
-      await expect(insight.locator("details,summary")).toHaveCount(0);
+      const passed=insight.locator(".visualRules");
+      await expect(passed.locator(".visualVerdict").first()).toBeHidden();
+      await expect(insight).not.toContainText(/截图覆盖|未核验|未计分项|组待调整/);
+      await passed.locator("summary").click();
+      await expect(passed.locator(".visualVerdict").first()).toBeVisible();
+      await passed.locator("summary").click();
     }
     if (axes[i] === "教育背景") {
       await expect(insight.locator(".educationFacts")).toContainText("名校背景");
@@ -756,7 +761,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   ).toHaveCount(0);
   await tab.locator(".scores button").filter({ hasText: "视觉排版" }).click();
   await expect(tab.getByLabel("排版检测明细")).toContainText("字体与字号");
-  await expect(tab.getByLabel("排版检测明细")).toContainText("扫读密度");
+  await expect(tab.getByLabel("排版检测明细")).toContainText("信息密度与留白");
   await expect(tab.locator("#interview")).toHaveCount(0);
   await expect(tab.locator("#appendix,.runSummary,footer")).toHaveCount(0);
   expect(await tab.content()).not.toMatch(/secret-[tv]/);

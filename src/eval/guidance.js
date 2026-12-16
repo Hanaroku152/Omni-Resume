@@ -752,7 +752,7 @@ function renderCompetition(root, d) {
   const host = add(root, "div", "", "scoreReason");
   const displayed = new Set();
   function item(title, text) {
-    if (text && displayed.has(text) && !["工作实践", "附加能力"].includes(kind))
+    if (text && displayed.has(text) && !["工作实践", "附加能力", "视觉排版"].includes(kind))
       return;
     if (text) displayed.add(text);
     const box = add(host, "div", "", "readingPoint");
@@ -779,6 +779,62 @@ function renderCompetition(root, d) {
   }
   if (kind === "视觉排版") {
     host.classList.add("layoutReview");
+    const review = report.score.visualReview;
+    if (review?.lines.some(line => line.parts)) {
+      const measured = review.lines.flatMap(line => line.parts || []).filter(p => p.earned != null);
+      const issues = measured.filter(p => p.earned < p.max)
+        .sort((a,b) => (b.max-b.earned)-(a.max-a.earned));
+      const advice = {
+        size:"正文偏小，建议稍微放大字号，再检查分页。",
+        leading:"多行正文读起来有些挤，建议适当增加行距。",
+        bold:"加粗内容较多，建议只突出关键动作和结果。",
+        length:"长段落较多，建议把结论提前，拆开较长的要点。",
+        density:"文字较密，建议精简重复说明，留出段落间隔。",
+        margin:"正文太靠近纸张边缘，建议加宽页边距。",
+        contrast:"正文与背景颜色接近，建议加深文字或调浅底色。",
+        secondary:"日期不够清晰，建议提高文字与背景的对比度。",
+        gray:"建议加大文字与底色的明暗差，让黑白打印更清晰。",
+        cluster:"连续几条内容较长，建议把每条的结果放在开头。",
+        gap:"标题离上段更近，建议缩小它与下文的间隔。",
+        indent:"列表换行后没有对齐，建议统一续行缩进。",
+      };
+      const explain=p=>{
+        const page=p.note.match(/^第 [\d、]+ 页 · /)?.[0]||"";
+        const text=p.note.replace(/ \d+ 页有问题，共核验 \d+ 页。$/,"");
+        return advice[p.id] && (!page || /抽样|最窄侧边距|文字框|灰度|续行与首行|标题与下文|连续三条/.test(text))
+          ? page+advice[p.id] : text;
+      };
+      const first=issues[0];
+      quickTake(host, first ? explain(first) : d.score==null ? "排版信息不足，建议对照原稿检查" :
+        "已检查的排版项目没有明显问题");
+      const box=add(host,"div","","measurements");
+      box.setAttribute("role","group");
+      box.setAttribute("aria-label","排版检测明细");
+      const row=(parent,name,text,flag)=>{
+        const el=add(parent,"div","","visualVerdict");
+        if(flag)el.classList.add("flagged");
+        add(el,"strong",name);
+        add(el,"span",text);
+      };
+      const shown=new Set([first && explain(first)]);
+      for(const p of issues.slice(1)){
+        const text=explain(p);
+        if(shown.has(text)||first?.id==="length"&&p.id==="cluster")continue;
+        shown.add(text);
+        row(box,p.name,text,true);
+      }
+      const normal=measured.filter(p=>p.earned===p.max && p.level==="通过");
+      const more=review.lines.flatMap(l=>{
+        const names=l.parts.filter(p=>normal.includes(p)).map(p=>p.name);
+        return names.length?[[l.name,names.join("、")]]:[];
+      });
+      if(more.length){
+        const details=add(box,"details","","visualRules");
+        add(details,"summary","查看其他已通过的检查");
+        for(const [group,names] of more)row(details,group,names,false);
+      }
+      return;
+    }
     const issue = (id) =>
       status(id)?.state === "partial" || status(id)?.state === "fail";
     const metric = (id) => status(id)?.note.split("。")[0];
@@ -841,7 +897,8 @@ function renderCompetition(root, d) {
     ];
     if (scan || status("L2")) rows.push(["扫读密度",[scan?.reason || status("L2").note]]);
     const groups=[["D1","D5","D6"],["D2","D7","D4"],["D3","D9"],["D8"],["L1","L3"],["L2"]];
-    if (issue("M3")) item("截图建议 · 不计分",model("M3") || status("M3").note);
+    for (const c of ev.checks.filter(c=>c.id==="M3" && ["partial","fail"].includes(c.state)))
+      item("第 "+(c.page||1)+" 页 · 截图建议",c.note);
     if(!rows.some(([,values])=>values.some(Boolean)))return;
     const measurements = add(host,"div","","measurements");
     measurements.setAttribute("role","group");

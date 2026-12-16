@@ -2015,3 +2015,13 @@ main .questions li strong.keyPhrase {
 .forecastRoutes:not([hidden]){display:flex;gap:3px;padding:4px;margin-top:14px;background:#20395809;border-radius:12px}
 .forecastRoutes button{flex:1;border:0;border-radius:9px;padding:9px 2px;background:none;color:inherit;font:inherit;cursor:pointer}
 .forecastRoutes button[aria-pressed=true]{background:white;color:#1c304b;font-weight:600;box-shadow:0 1px 4px #20395816}
+
+
+.scoreHero .visualRules summary {
+  cursor: pointer;
+  color: #46607b;
+  font-size: 14px;
+  padding: 8px 0;
+}
+.scoreHero .visualRules[open] summary { margin-bottom: 6px }
+.scoreHero .layoutReview .measurements:empty { display: none }

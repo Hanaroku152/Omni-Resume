@@ -1,3 +1,4 @@
+import {layoutMeasurements} from "./visualGeometry";
 import {adaptFacts,decodeSlots,slotInput} from "./factSlots";
 import {reviewSources,reviewPrompt,technicalExamples} from "./technicalReading";
 import {perspectives} from "./perspective";
@@ -47,12 +48,13 @@ export function beginEvaluation(context: Context, date = new Date()) {
     planning,
     date,
   );
+  const visualFacts = facts.stable && sheets ? layoutMeasurements(sheets) : facts.visualFacts;
   function assess(rows: Decision[] = [], tasks: Task[] = [], deep = false) {
     const pageFills = sheets?.map((s) =>
       Math.max(0, ...s.regions.map((b) => b.y + b.h)),
     );
     const r = pipeline.evaluate(
-      { ...facts, pageFills },
+      { ...facts, pageFills, visualFacts },
       target,
       deep ? rows.find((c) => c.matches)?.matches : undefined,
     );
@@ -68,7 +70,7 @@ export function beginEvaluation(context: Context, date = new Date()) {
     const scorePending = tasks.some(blocksScore);
     const score = scoreReport(
       r,
-      { ...facts, pageFills },
+      { ...facts, pageFills, visualFacts },
       scorePending,
       planning,
       date,

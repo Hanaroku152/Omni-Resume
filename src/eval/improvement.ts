@@ -6,7 +6,7 @@ import { type WorkRecord } from "./experience";
 import { profiles, policy } from "./profiles";
 import { taskGroups } from "./structure";
 import { scanLoad } from "./scanLoad";
-import { grade } from "./grade";
+import { visualScore } from "./visualScore";
 
 type Item = {
   name: string;
@@ -354,23 +354,26 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           " 页内容较少。试着将最后一个完整板块移到末页，或精简重复说明后合并，保持正文字号。",
       );
   }
-  const visual = issue("M3");
-  if (visual) actions.set("M3",visual.note || "按原稿批注调整视觉层次，复查标题、正文和关键结果的阅读顺序。");
+  const visual = visualScore(r.checks, f);
+  for(const finding of f.visualFacts??[]) if(finding.loss && !actions.has("geometry-"+finding.id)) actions.set("geometry-"+finding.id,"第 "+finding.page+" 页："+finding.note);
+  for (const [i, item] of visual.reasons.filter(x=>x.counted).entries())
+    actions.set("page-"+i, "第 "+item.page+" 页："+item.note);
+  if (measuredScan?.load) actions.set("density","拆分连续长段，把每条的关键结果放在开头。");
+  for (const id of ["D4","D5","D6","D7","D8","D9"]) {
+    const check = issue(id);
+    if (check) actions.set(id,check.note);
+  }
   if (!actions.size) return;
   const checks = r.checks.map((c) =>
     actions.has(c.id) && issue(c.id) === c
       ? { ...c, state: "pass" as const }
       : c,
   );
-  // A qualitative suggestion alone cannot create a projected gain.
-  if (actions.size === 1 && actions.has("M3")) return timeline(plan("复核版面", [...actions.values()]));
-  const estimate = grade({...r,checks}).dimensions[5].score ?? current;
-  const scan = measuredScan && scanLoad({...f,
-    boldRatio: measuredScan.emphasis ? 20 : f.boldRatio,
-    bodyPt: measuredScan.smallType ? 9.5 : f.bodyPt,
-    lineRatio: measuredScan.dense ? 1.4 : f.lineRatio,
-  });
-  const projected = scan ? .8*estimate + .2*Math.min(estimate,100*(1-scan.load)) : estimate;
+  const projected = visualScore(checks, {
+    ...f, boldRatio: measuredScan?.emphasis ? 20 : f.boldRatio,
+    bodyPt: measuredScan?.smallType ? 9.5 : f.bodyPt,
+    lineRatio: measuredScan?.dense ? 1.4 : f.lineRatio,
+  }).score;
   return timeline(
     plan("版面调整", [...actions.values()], projected ?? current),
   );

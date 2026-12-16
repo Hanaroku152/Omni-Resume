@@ -373,8 +373,8 @@ if (report.score) {
       if(d.label==="视觉排版" && ev.localLayout){
         const c=ev.visualCoverage;
         const note=add(page,"small",c && c.missing.length<c.total
-          ? "第 "+c.missing.join("、")+" 页采用本地排版检查，其余页面已完成视觉审阅。"
-          : "本次排版评分采用本地检查，未纳入视觉审阅结果。");
+          ? "第 "+c.missing.join("、")+" 页仅做了本地检查。"
+          : "本次仅检查了本地可测的排版项目。");
         page.querySelector("h3").after(note);
       }
       const badge=add(page.querySelector("h3"),"span","","currentValue");
@@ -415,7 +415,7 @@ if (report.score) {
     const showPlan=phase && (workPlan || isFit || action?.steps.length || series[phase][index]>d.score);
     current.hidden=!!showPlan && d.label!=="视觉排版";
     if(!showPlan) {
-      if(phase && d.label==="视觉排版" && d.lines.some(l=>l.name==="扫读负担" && l.earned<l.max))
+      if(phase && d.label==="视觉排版" && d.lines.some(l=>(l.name==="扫读负担" || l.name==="信息密度与留白") && l.earned<l.max))
         add(next,"p","精简后需要重新测量换行和留白，暂时保留当前排版分。");
       return;
     }

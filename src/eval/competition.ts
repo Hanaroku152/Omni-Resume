@@ -14,6 +14,7 @@ import { academicHonor } from "./honorSchools";
 import { educationRecord, educationTake } from "./education";
 import { strategy } from "./strategy";
 import { careerPlan, type PlanningOptions } from "./career";
+import { visualScore } from "./visualScore";
 import { scanLoad } from "./scanLoad";
 import { writing } from "./writing";
 import { improvement } from "./improvement";
@@ -131,6 +132,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     tip: string,
     ids: string[] = [],
     skip = false,
+    scoreLimit = 150,
   ) {
     const max = skip ? 0 : weights[groups.length];
     const normalized = scale(lines, max);
@@ -146,7 +148,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
             r.target.stage,
           )
         : groups.length === 4 ? primary.coverage
-        : label === "教育背景" ? educationScore : ability(label, baseScore, lines);
+        : label === "教育背景" ? educationScore : Math.min(scoreLimit,ability(label, baseScore, lines));
     const earned = score == null ? 0 : credit(max, score, ceiling, label);
     // Keep each component intact. The conversion difference belongs to the group.
     groups.push({
@@ -489,41 +491,13 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const lacksLayout = !f.stable || (!scanEvidence && (
     f.entries.reduce((n,e)=>n+e.points.length,0)>=3 ||
     [f.bodyPt,f.lineRatio,f.boldRatio].filter(n=>n!=null && Number.isFinite(n)).length < 2));
-  for (const idx of [4, 5]) {
-    const d = base.dimensions[idx];
-    const lines: Line[] =
-      idx === 4
-        ? writing(r, presentation)
-        : d.breakdown.map((b) => {
-            const selected = b.items
-              .map((it) => r.checks[it.index])
-              .sort(
-                (a, b) =>
-                  Number(a.state === "pass") - Number(b.state === "pass"),
-              )[0];
-            return row(
-              selected.title,
-              b.units * 100,
-              b.value * b.units,
-              selected.note,
-              selected.quote,
-            );
-          });
-    const scan = idx === 5 && scanEvidence;
-    if (scan && lines.length) {
-      const max = sum(lines,"max");
-      const earned = sum(lines,"earned");
-      // Reserve one fifth for scanning, without rewarding other layout failures.
-      lines.push(row("扫读负担",max/4,Math.min(earned,max*(1-scan.load))/4,scan.reason));
-    }
-    group(
-      idx === 4 ? "表达质量" : "视觉排版",
-      lines,
-      d.question,
-      d.ids,
-      d.score === null || !lines.length || (idx===5 && lacksLayout),
-    );
-  }
+  const layout = visualScore(r.checks, presentation);
+  const expression = base.dimensions[4];
+  const prose = writing(r, presentation);
+  group("表达质量", prose, expression.question, expression.ids, expression.score === null || !prose.length);
+  const measured = base.dimensions[5];
+  group("视觉排版", layout.scored, measured.question, measured.ids,
+    measured.score === null || !layout.scored.length || lacksLayout,layout.limit);
   const denominator = round(groups.reduce((n, g) => n + g.weight, 0));
   const specialty = trackFor(r.target.roles[0] || "");
   const demonstrated = new Set<string>();
@@ -578,6 +552,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   return {
     career,
     specialtySummary,
+    visualReview: { limit:layout.limit,lines: layout.lines, pages:layout.pages, reviewed:layout.reviewed, reasons:layout.reasons },
     layoutBasis: lacksLayout ? "排版依据不足，未计入综合分。请确认原稿预览加载完整后复评。" : "",
     ...base,
     dimensions: base.dimensions.map(({ label, ids }) => ({ label, ids })),

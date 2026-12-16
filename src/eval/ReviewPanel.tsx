@@ -1,3 +1,4 @@
+import {sampleInk} from "./visualInk";
 import {resumePrefs,saveResumePrefs} from "../resumePrefs";
 import { compare } from './engine';
 import {reviewSources} from "./technicalReading";
@@ -204,7 +205,7 @@ export function ReviewPanel({
   useLayoutEffect(() => {
     let live = true;
     setSheets(undefined);setRedacted(undefined);
-    void input.capture.then((result) => {
+    void input.capture.then(sampleInk).then((result) => {
       if (live) setSheets(result?.length ? result : null);
     }).catch(()=>{ if(live)setSheets(null); });
     return () => {

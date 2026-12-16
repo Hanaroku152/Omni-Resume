@@ -103,7 +103,7 @@ export function reconcile(
       )
         return true;
       if (c.state !== "partial" && c.state !== "fail") return false;
-      if (row.id === "M3")
+      if (row.id === "M3" && !row.visual)
         return (
           (c.id === "D1" && /字号/.test(row.note)) ||
           (c.id === "L3" &&
@@ -124,6 +124,7 @@ export function reconcile(
     const cause=issueCode({title:row.title,body:row.note});
     const key = cause==="evidence.generalization"||cause==="implementation.list"||cause==="delivery.plan" ? JSON.stringify([row.entry,cause,row.comments?.[0]?.refs[0]?.point??row.quote]) : JSON.stringify([
       row.entry,
+      row.page,
       row.lineId,
       row.quote,
       row.note.trim(),

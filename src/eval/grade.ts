@@ -11,8 +11,8 @@ export function grade(r: Evaluation, incomplete = false) {
       items: { index: number; points: number; weight: number }[];
     }[] = [];
     for (const id of ids) {
-      // Screenshot judgments provide annotations only. They must not alter
-      // the measured denominator, including on PDFs with few available checks.
+      // Keep the local baseline independent. The final layout score combines
+      // validated page evidence with measurements in visualScore.ts.
       if (id === "M3") continue;
       const [units, standard] = standards[id];
       if (id === "coverage") {

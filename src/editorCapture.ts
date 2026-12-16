@@ -1,3 +1,4 @@
+import {measureDecorations} from "./eval/visualGeometry";
 import type { Resume } from "./flow";
 import type { Sheet } from "./eval/manuscript";
 import { measure } from "./eval/anchors";
@@ -67,6 +68,7 @@ export async function captureManuscript(
             h: r.height / height,
           };
           measure(region, el, bounds);
+          measureDecorations(region,el,bounds);
           return region;
         })
         .filter((r) => r.text);

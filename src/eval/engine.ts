@@ -42,10 +42,15 @@ export type Facts = {
   dateErrors: number;
   stable: boolean;
   pdfSource?: boolean;
+  visualFacts?: import('./visualRules').Observation[];
   pageFills?: number[];
 };
 export type Status = "pass" | "partial" | "fail" | "na" | "unknown";
+export const visualAxes = ["hierarchy", "alignment", "contrast", "spacing"] as const;
+export type VisualAxis = typeof visualAxes[number];
 export type ReviewComment = {
+  axis?: VisualAxis;
+  rule?: import("./visualRules").RuleId;
   note: string;
   refs: {
     source?: number;
@@ -58,6 +63,8 @@ export type ReviewComment = {
   }[];
 };
 export type Decision = {
+  visualPasses?: import("./visualRules").RuleId[];
+  visual?: Partial<Record<VisualAxis, Status>>;
   assessment?: string;
   id: string;
   area: string;

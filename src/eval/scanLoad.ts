@@ -21,12 +21,10 @@ export function scanLoad(f: Facts) {
   const totalRows = rows.reduce((a,b)=>a+b,0);
   const density = Math.min(1,totalRows / (Math.max(1,f.pageFills?.length ?? 1)*24));
   const smallType = compact ? Math.min(1,(9.5-f.bodyPt!) / 1.5) * density : 0;
-  const load = Math.min(
-    1,
-    smallType + emphasis + dense + crowded * (compact ? 0.8 : 0.4) +
-      Math.min(0.5, (long / rows.length) * 1.6) +
-      (rows.some((n) => n >= 6) ? 0.15 : 0),
-  );
+  // Wrapping, type size, leading and emphasis each belong to one scoring axis.
+  const load = Math.min(1, crowded * 0.4 +
+    Math.min(0.5, (long / rows.length) * 1.6) +
+    (rows.some(n => n >= 6) ? 0.15 : 0));
   return {
     emphasis,
     smallType,
@@ -39,9 +37,6 @@ export function scanLoad(f: Facts) {
       all.length +
       " 条，" +
       (heavy ? heavy+" 条至少三行，其中 "+long+" 条超过三行。" : "均在两行以内。") +
-      (smallType ? "正文偏小，可尝试放大字号并检查分页。" : "") +
-      (dense ? "多行要点行距偏紧，可适当拉开行距。" : "") +
-      (emphasis ? "加粗较密，优先突出关键结果。" : "") +
       (heavy ? "优先拆开连续长段，保留结果和关键条件。" : ""),
   };
 }
