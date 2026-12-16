@@ -263,5 +263,5 @@ export function perspectives(
       6500,
     );
   }
-  return { tasks, analyze, plan };
+  return { tasks, analyze, plan, run };
 }

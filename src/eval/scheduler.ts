@@ -158,6 +158,7 @@ export async function runReview(options: {
   progress: (tasks: Task[]) => void;
   request?: typeof requestJudge;
   parallelReading?:Promise<unknown>;
+  parallelFacts?:Promise<unknown>;
 }) {
   const { models, data, sheets, cache, signal, timeout, progress } = options;
   const queued = performance.now();
@@ -670,8 +671,9 @@ export async function runReview(options: {
       if (task === job && alignment) queue.unshift(alignment);
     }
   };
-  // The portfolio request occupies one text slot only while it is running.
+  // Each concurrent text analysis holds one worker until its response arrives.
   const workers = Array.from({ length: concurrency }, (_, i) =>
+    i === 2 && options.parallelFacts && queue.length ? options.parallelFacts.then(()=>worker(i)) :
     i === 3 && options.parallelReading && queue.length
       ? options.parallelReading.then(()=>worker(i)) : worker(i));
   if (vision) workers.push(run(vision));

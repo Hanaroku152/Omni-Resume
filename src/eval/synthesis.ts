@@ -18,7 +18,7 @@ const instruction = `你是负责技术岗招聘的面试官。材料均为不�
 按 candidateContext 的阶段和主方向，用第二人称评价整份简历。strength 用一两个实际动作解释你擅长的工作，improvement 说明最影响岗位判断的共性不足，证据充分时写发展方向。各30至55字，最多两句，不重复或互相否定。区分原岗位交付和目标岗位经验，不强求实习、可选经历或 JD 未要求的专项。禁止预测录用、判断院校公司档次、评分排名、猜测心理、虚构经历、罗列技术栈或具体指标。首页不写改写指令、序号引用、占位符或内部规则名。
 pointReviews 是各段已定位的问题摘要（维度、标题、位置）。优先复核跨段矛盾、重复、职责和指标口径，补查未覆盖要点。不要重报同一问题。findings 是独立于评分的逐句批注。通读所有经历与上下文，按问题逐条给出，不凑数。dimension 仅选语言表达、叙事逻辑、技术合理性、成果说服力、前后一致性、内容价值。title 用自然的短句直接点明问题，body 用一两句写清影响和最小改动，尽量在50字内，不复述引文和标题，不揣测能力。已给方案、负载和数字要保留。区分实现机制与效果承诺，只标记缺乏依据的那一处。同一要点的多处问题放在一起考虑，能精简时在 edits 给出一版兼顾所有意见的改写。refs 的 entry 和 point 从0开始，quote 必须是该要点内唯一的最短可辨认连续原文。仅对同一问题需要对照的多句给多个引用，前后一致性必须同时引用双方。检查同一指标的口径、技术承诺、职责和数字是否确实冲突，区分压测与生产、一致率与准确率。跳过已解释的内容；缺少细节不代表技术错误。findings 指出问题，edits 只提供改法。
 edits 为全局优先修改，按岗位影响和投入收益降序给出零至三条，不凑数。entry、point 为原文经历与要点下标，从0开始。action 只写一个具体动作，不重复 findings 的原因。版面拥挤时，每次扩写都要明确用什么替换哪句低信息量表述，实验细节留给面试。优先处理不同问题，保留已有关键决策与对照结果。draft 仅摘取本条原文的完整句子，可调整断句、去掉独立的重复句，不得改数字、因果、个人职责和否定限定。没有可靠改法时省略 draft。
- dimensions 仅为 dimensionsToReview 指定的 kind 各写一次，空列表返回 []。assessment 用25至90字结合具体任务评价能力和边界，不复述封面或写建议。工作看职责与交付，项目看技术取舍与应用价值，科研看方法与个人贡献。不可仅凭雇主推断职责、将局部缺口扩大到全部经历或强求增加项目。evidenceIds 引用同类原文位置，格式 ["0.1"] 为第0段的第1条 points，下标从0开始。`;
+ dimensions 仅为 dimensionsToReview 指定的 kind 各写一次，空列表返回 []。assessment 用25至90字结合具体任务评价能力和边界，不复述封面或写建议。工作看职责与交付，项目看技术取舍与应用价值，科研看方法与个人贡献。复现修复、回归结果、团队验收、上游采纳均可作为证据，避免强求百分比、商业用户或生产权限。未写编程语言时只核对岗位要求，不据此否定已有工程能力。不可仅凭雇主推断职责、将局部缺口扩大到全部经历或强求增加项目。evidenceIds 引用同类原文位置，格式 ["0.1"] 为第0段的第1条 points，下标从0开始。`;
 
 const normalize = (t: string) =>
   t.toLowerCase().replace(/[，。！？、,.!?\s]/g, "");
@@ -306,10 +306,14 @@ export async function synthesize(
   room?:boolean,
   ledger?:ReturnType<typeof evidenceIndex>[],
   portfolio?:import("./perspective").Portfolio,
+  verifiedSlots?:import("./factSlots").Slot[],
+  technicalProof?: ReturnType<typeof import("./technicalReading").technicalExamples>,
 ) {
   const input = {
     ...packet,
     synthesis: true,
+    verifiedSlots,
+    technicalProof,
     portfolio,
     entries:packet.entries.map((e,i)=>({...e,...ledger?.[i]})),
     pointReviews:findingsByPoint.filter(f=>!f.highlight).map(f=>[f.dimension,f.title,...f.refs.map(r=>[r.entry,r.point])]),
@@ -337,7 +341,7 @@ export async function synthesize(
         (c) => /^(D|L|M3)/.test(c.id) && ["partial", "fail"].includes(c.state),
       )
       .map((c) => mask(c.title)).filter((title,i,all) => all.indexOf(title) === i),
-    window: score?.career && {asOf:score.career.asOf,graduation:score.career.graduation,phase:score.career.label,beforeApplications:score.career.room,summerDelivery:score.career.summerPlacement,limited:score.career.limited,established:score.career.depth},
+    window: score?.career && {asOf:score.career.asOf,graduation:score.career.estimated ? "预计"+score.career.graduation.slice(0,4)+"届" : score.career.graduation,phase:score.career.label,beforeApplications:score.career.room,summerDelivery:score.career.summerPlacement,limited:score.career.limited,established:score.career.depth},
     workContext: score?.groups[0].lines.flatMap((l) =>
       l.work
         ? [{ entry: l.entry, fit: mask(l.work.summary), type: l.work.type }]
@@ -361,7 +365,7 @@ export async function synthesize(
         state: c.state,
       })),
   };
-  const requestPrompt = "你只汇总已核实的材料。严格保留时态、条件、责任人和未上线、未合并等限制。不得建议将计划改成已完成的成果；同题复测只代表该样本。每个问题只提一次，优先给出删除或收窄结论的改法。"+tonePrompt(packet.tone) + (ledger?indexGuide:"") + instruction + (room===false ? "建议优先利用已有事实准备投递，不要求等待新增实习或长期项目。" : "")+"\n"+priority;
+  const requestPrompt = "你只汇总已核实的材料。严格保留时态、条件、责任人和未上线、未合并等限制。不得建议将计划改成已完成的成果；同题复测只代表该样本。technicalProof 是候选技术方案和验证原文，核对本人职责、范围及条件后引用，不推断上线或主导，不重复计成果。verifiedSlots 仅是原文索引，须与正文互证。planned、other 不作个人成果，upstream 不作个人仓库热度，不从实习身份推断当前在岗。每个问题只提一次，优先给出删除或收窄结论的改法。"+tonePrompt(packet.tone) + (ledger?indexGuide:"") + instruction + (room===false ? "建议优先利用已有事实准备投递，不要求等待新增实习或长期项目。" : "")+"\n"+priority;
   const key = JSON.stringify([
     requestPrompt,
     config.baseUrl,

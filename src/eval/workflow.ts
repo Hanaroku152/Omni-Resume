@@ -1,3 +1,5 @@
+import {adaptFacts,decodeSlots,slotInput} from "./factSlots";
+import {reviewSources,reviewPrompt,technicalExamples} from "./technicalReading";
 import {perspectives} from "./perspective";
 import type { Finding } from "./proofIssues";
 import { distribute } from "./editorial";
@@ -83,25 +85,46 @@ export async function reviewDocument(
   previous?: Synthesis,
   skipSummary?: AbortSignal,
 ) {
-  const started=performance.now();
-  const { assess, profile } = beginEvaluation(context);
+  const started=performance.now(),wallTime=Date.now();
+
   const { signal, progress } = options;
   const optionalSignal=skipSummary ? AbortSignal.any([signal,skipSummary]) : signal;
   let primary:Task[]=[];
   const notify=()=>{if(!signal.aborted)progress([...primary,...extra.tasks].map(t=>({...t})))};
   const extra=perspectives(options.data.text,options.models.text,options.cache,optionalSignal,notify);
+  const source=slotInput(context.facts,options.data.text);
+  const input=reviewSources(source,options.data.text);
+  const extraction=source.entries.length
+    ? extra.run("facts","核对简历信息",reviewPrompt,input,x=>{
+        const slots=decodeSlots(x,source);
+        const proofs=technicalExamples(x,input);
+        return slots || proofs.length ? {slots,proofs} : undefined;
+      },8500)
+    : Promise.resolve(undefined);
   const reading=extra.analyze();
   const result = await runReview({
     ...options,
     parallelReading:reading,
+    parallelFacts:extraction,
     progress:tasks=>{primary=tasks;notify()},
     combined: true,
     entryIds: context.facts.entries.map((e) => e.id),
   });
   signal.throwIfAborted();
-  const analysis=await reading;
+  const [analysis,extracted]=await Promise.all([reading,extraction]);
+  const {facts,evidence}=adaptFacts(context.facts,extracted?.slots);
+  for(const {ref,method,quote} of extracted?.proofs??[]){
+    const [i,index]=ref.split(".").map(Number);
+    const entry=facts.entries[i];
+    if(entry?.points[index]?.includes(method)&&entry.points[index].includes(quote))
+      (entry.technicalProof??=[]).push({index,method,quote});
+  }
+  const { assess,profile }=beginEvaluation({...context,facts},new Date(wallTime));
+  // Keep note anchors intact, but never promote an unimplemented plan as a highlight.
+  const supported=(f:Finding)=>!f.highlight||!f.refs.some(ref=>facts.entries[ref.entry]?.excluded.includes(ref.point));
+  result.findings=result.findings.filter(supported);
   signal.throwIfAborted();
-  if(analysis?.finding)result.findings=mergeFindings([...result.findings,analysis.finding]);
+  if(analysis?.finding && supported(analysis.finding))result.findings=mergeFindings([...result.findings,analysis.finding]);
   const reviewed=performance.now();
   const assessment = assess(result.rows, result.tasks, true);
   const scored=performance.now();
@@ -132,6 +155,8 @@ export async function reviewDocument(
         assessment.score.career?.room ?? profile.room,
         result.ledger,
         analysis?.profile,
+        evidence.length?evidence:undefined,
+        extracted?.proofs.length?extracted.proofs:undefined,
       );
     } catch (error) {
       if (!skipSummary?.aborted) throw error;
@@ -144,6 +169,7 @@ export async function reviewDocument(
     if(strategy)synthesis={...(synthesis??{key:"",dimensions:[]}),advice:strategy};
     result.tasks.push(task);
   }
+  if(synthesis?.findings)synthesis={...synthesis,findings:synthesis.findings.filter(supported)};
   result.tasks.push(...extra.tasks);
   if (result.findings.length)
     synthesis = {
@@ -169,7 +195,7 @@ export async function reviewDocument(
 export function reviewSnapshot(facts: Facts, r: Parameters<typeof snapshot>[1], models: Models, privateMode: boolean, jd: string, goals: {label:string;bonus:boolean}[]) {
   const last = snapshot(facts,r);
   const {text,vision} = models;
-  last.key += JSON.stringify([text.model,text.baseUrl,vision.model,vision.baseUrl,privateMode,jd,goals,"deep"]);
+  last.key += JSON.stringify([text.model,text.baseUrl,vision.model,vision.baseUrl,privateMode,jd,goals,"deep-evidence-v2"]);
   return last;
 }
 
