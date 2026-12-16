@@ -6,7 +6,9 @@
 
 **Write your résumé. See what makes it stand out.**
 
-[Editor](#editor) · [AI review](#eval) · [Download a sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [简体中文](README.md)
+[Editor](#editor) · [AI review](#eval) · [Quick start](#start)
+
+[Sample report](docs/omni-eval/sample.html?raw=1) · [简体中文](README.md)
 
 </div>
 
@@ -58,13 +60,37 @@ Keep that comparison. If the same questions were used for tuning and evaluation,
 
 ## Small details
 
-| Review styles | Achievement badges |
-| --- | --- |
-| Choose an encouraging, balanced or direct tone. | Open a badge to see the experience behind it. |
-| ![Three feedback styles](docs/showcase/tone.webp) | ![Exploring badges](docs/showcase/medals.webp) |
-| **Role comparison** | **Score history** |
-| Compare what to highlight for backend and agent roles. | Hover over the curve in the editor to revisit dates and scores. |
-| ![Role-specific guidance](docs/showcase/roles.webp) | ![Local score history](docs/showcase/history.webp) |
+### Review styles
+
+Choose an encouraging, balanced or direct tone.
+
+<p align="center">
+  <img src="docs/showcase/tone.webp" width="548" alt="Three feedback styles">
+</p>
+
+### Achievement badges
+
+Open a badge to see the experience behind it.
+
+<p align="center">
+  <img src="docs/showcase/medals.webp" width="600" alt="Exploring badges">
+</p>
+
+### Role comparison
+
+Compare what to highlight for backend and agent roles.
+
+<p align="center">
+  <img src="docs/showcase/roles.webp" width="548" alt="Role-specific guidance">
+</p>
+
+### Score history
+
+Hover over the curve in the editor to revisit dates and scores.
+
+<p align="center">
+  <img src="docs/showcase/history.webp" width="392" alt="Local score history">
+</p>
 
 <a id="start"></a>
 

@@ -6,7 +6,9 @@
 
 **写好一份简历，也读懂自己的竞争力。**
 
-[简历编辑器](#editor)　·　[AI 简历测评](#eval)　·　[下载示例报告](docs/omni-eval/sample.html?raw=1)　·　[快速开始](#start)　·　[English](README.en.md)
+[简历编辑器](#editor) · [AI 简历测评](#eval) · [快速开始](#start)
+
+[下载示例报告](docs/omni-eval/sample.html?raw=1) · [English](README.en.md)
 
 </div>
 
@@ -58,13 +60,37 @@
 
 ## 更多小巧思
 
-| 三种审阅风格 | 成就勋章 |
-| --- | --- |
-| 在幼师、经典、mean 之间，选一种你想听的语气。 | 点开勋章，看看是哪段经历获得了认可。 |
-| ![切换审阅风格](docs/showcase/tone.webp) | ![逐一查看名企、开源与院校勋章](docs/showcase/medals.webp) |
-| **求职方向** | **成长记录** |
-| 展开不同岗位，比较同一份简历该先讲什么。 | 在编辑器里沿着曲线回看每次测评的日期和分数。 |
-| ![展开后端和 Agent 开发的投递建议](docs/showcase/roles.webp) | ![悬停查看本机历次示例评分](docs/showcase/history.webp) |
+### 三种审阅风格
+
+在幼师、经典、mean 之间，选一种你想听的语气。
+
+<p align="center">
+  <img src="docs/showcase/tone.webp" width="548" alt="切换审阅风格">
+</p>
+
+### 成就勋章
+
+点开勋章，看看是哪段经历获得了认可。
+
+<p align="center">
+  <img src="docs/showcase/medals.webp" width="600" alt="查看名企与院校勋章的依据">
+</p>
+
+### 求职方向
+
+展开不同岗位，比较同一份简历该先讲什么。
+
+<p align="center">
+  <img src="docs/showcase/roles.webp" width="548" alt="展开后端和 Agent 开发的投递建议">
+</p>
+
+### 成长记录
+
+在编辑器里沿着曲线回看每次测评的日期和分数。
+
+<p align="center">
+  <img src="docs/showcase/history.webp" width="392" alt="悬停查看本机历次示例评分">
+</p>
 
 <a id="start"></a>
 
