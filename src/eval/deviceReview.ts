@@ -1,6 +1,19 @@
 import type { Settings } from "./models";
 
 export type ReviewProfile = { settings: Settings; mode: string };
+type SavedProfile = ReviewProfile & { version?: number };
+
+// Older profiles didn't distinguish a default pair from a deliberate selection.
+// Only upgrade the exact factory pair. Keep the vision credentials dormant.
+export function restoredSettings({version, settings}: SavedProfile): Settings {
+  const { text, vision } = settings;
+  if (version === undefined && settings.shared === false &&
+      text.baseUrl === "https://api.deepseek.com/v1" && text.model === "deepseek-flash" &&
+      vision.baseUrl === "https://api.minimax.cn/v1" && vision.model === "MiniMax-M4") {
+    return { ...settings, shared: true };
+  }
+  return settings;
+}
 type Stored = { key: CryptoKey; iv: Uint8Array<ArrayBuffer>; ciphertext: ArrayBuffer };
 
 // Browser-profile convenience only. Same-origin code can use this key.
@@ -29,17 +42,19 @@ export async function saveProfile(profile: ReviewProfile) {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(profile))
+    { name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify({...profile, version: 2}))
   );
   await record("put", { key, iv, ciphertext });
 }
 
-export async function loadProfile(): Promise<ReviewProfile | undefined> {
+export async function loadProfile(): Promise<(ReviewProfile & { needsMigration: boolean }) | undefined> {
   const stored = await record("get");
   if (!stored) return;
   const { key, iv, ciphertext } = stored;
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
-  return JSON.parse(new TextDecoder().decode(plain));
+  const profile: SavedProfile = JSON.parse(new TextDecoder().decode(plain));
+  const settings = restoredSettings(profile);
+  return { mode: profile.mode, settings, needsMigration: settings !== profile.settings };
 }
 
 export const forgetProfile = () => record("delete");

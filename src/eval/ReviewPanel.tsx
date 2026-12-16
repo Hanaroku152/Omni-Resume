@@ -137,7 +137,7 @@ export function ReviewPanel({
   const {rows:reviews=[],goals=[],synthesis}=result??{};
   const [settingsValue, setSettings] = useState(settings);
   const [loadingProfile, setLoadingProfile] = useState(true);
-  const [stored, setStored] = useState<ReviewProfile>();
+  const [stored, setStored] = useState<ReviewProfile & { needsMigration?: boolean }>();
   const [editingKey, setEditingKey] = useState<"text" | "vision">();
   const [keepKeys, setKeepKeys] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -481,7 +481,8 @@ export function ReviewPanel({
   }
   const configured = textCheck.ok && visionCheck.ok;
   const keyHint = checkLabel(textCheck, shared ? undefined : visionCheck);
-  const savedCurrent = stored?.mode === mode && stored.settings.shared === settingsValue.shared &&
+  // Commit the migration only after the selected configuration passes its probes.
+  const savedCurrent = stored?.mode === mode && !stored.needsMigration && stored.settings.shared === settingsValue.shared &&
     savedKey("text") && stored.settings.text.model === config.model &&
     (shared || (savedKey("vision") && stored.settings.vision.model === vision.model));
   const shouldSave = keepKeys && configured && !savedCurrent;
