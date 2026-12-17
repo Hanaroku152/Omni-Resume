@@ -5,17 +5,17 @@
 # Omni-Resume
 
 **Free editing and PDF export. Drafts stay on your device, no sign-up.**<br>
-Use it online at https://hanaroku152.github.io/Omni-Resume/ — one DeepSeek API key gets you a professional-grade review.
+Write on the left, preview A4 pages on the right — one DeepSeek API key gets you a professional-grade review.
 
-[Use online](https://hanaroku152.github.io/Omni-Resume/) · [Sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [简体中文](README.md)
+[Use online](https://hanaroku152.github.io/Omni-Resume/) · [Sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [Editor](#editor) · [Review](#eval) · [简体中文](README.md)
 
 </div>
 
 <a id="editor"></a>
 
-## Omni-Resume · Editor
+## Editor
 
-No sign-up required. Write on the left and preview A4 pages on the right. Use Markdown, customize a template, and export a PDF without a watermark.
+Start writing right away, no account needed. Edit section by section on the left and preview A4 pages live on the right. Use Markdown, customize a template, fine-tune the layout, and export a PDF without a watermark.
 
 ![Section editor beside a live A4 résumé preview](docs/showcase/editor-cover.png)
 
@@ -96,14 +96,15 @@ npm ci
 npm run dev
 ```
 
+Open the local URL printed by Vite for the editor. Append `/eval/` for standalone review, or choose **文件 → 评测 PDF**.
+
 Common commands:
 
 ```sh
 npm test        # unit tests
 npm run build   # production build
+npm run preview # preview the production build
 ```
-
-Open the local URL printed by Vite for the editor. Append `/eval/` for standalone review, or choose **文件 → 评测 PDF**.
 
 Editing and PDF export require no API key. AI review uses one DeepSeek API key by default. You can also configure a separate vision model. Providers may charge for automatic connection checks and reviews.
 
@@ -113,7 +114,7 @@ Drafts stay in your browser. PDFs are processed locally. Once you confirm an AI 
 
 ## Documentation
 
-[Build and deployment](docs/release.md#local-release) · [Git collaboration](docs/collaboration.md) · [Evaluation guide](docs/omni-eval/MVP.md) · [Optional gateway](docs/omni-eval/gateway.md) · [Regression testing](eval-reports/README.md)
+[Build and deployment](docs/release.md#local-release) · [Git collaboration](docs/collaboration.md) · [Evaluation guide](docs/omni-eval/MVP.md) · [Optional gateway](docs/omni-eval/gateway.md) · [Regression testing](eval-reports/README.md) · [Issues](https://github.com/Hanaroku152/Omni-Resume/issues)
 
 ## Terms of use
 
@@ -131,4 +132,4 @@ Required Notice: Copyright (c) 2026 Xiaoc7r (https://github.com/Xiaoc7r/DiyJobRe
 
 ## Star History
 
-[![Omni-Resume Star History](https://api.star-history.com/svg?repos=blackirlsama/Omni-Resume&type=Date)](https://www.star-history.com/#blackirlsama/Omni-Resume&Date)
+[![Omni-Resume Star History](https://api.star-history.com/svg?repos=Hanaroku152/Omni-Resume&type=Date)](https://www.star-history.com/#Hanaroku152/Omni-Resume&Date)

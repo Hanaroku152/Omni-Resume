@@ -4,18 +4,18 @@
 
 # Omni-Resume
 
-**免费编辑和导出 PDF，草稿保存在本地，无需注册。**<br>
-在线使用：https://hanaroku152.github.io/Omni-Resume/ ，一个 DeepSeek Key 就能拿到专业级测评。
+**免费编辑和导出 PDF，草稿只存在本地，不用注册。**<br>
+左边写经历，右边实时预览 A4 排版；填一个 DeepSeek Key，就能拿到逐句批注的专业级测评。
 
-[在线使用](https://hanaroku152.github.io/Omni-Resume/) · [示例报告](docs/omni-eval/sample.html?raw=1) · [快速开始](#start) · [English](README.en.md)
+[在线使用](https://hanaroku152.github.io/Omni-Resume/) · [示例报告](docs/omni-eval/sample.html?raw=1) · [快速开始](#start) · [编辑器](#editor) · [测评](#eval) · [English](README.en.md)
 
 </div>
 
 <a id="editor"></a>
 
-## Omni-Resume ｜ 简历编辑器
+## 简历编辑器
 
-无需注册。左边写经历，右边实时预览 A4 排版。支持 Markdown 和模板定制，导出的 PDF 不带水印。
+打开就能写，没有注册步骤。左边按段落编辑，右边实时预览 A4 排版。支持 Markdown、模板样式和手动微调，导出的 PDF 不带水印。
 
 ![简历编辑器左侧显示分段内容，右侧实时预览 A4 简历](docs/showcase/editor-cover.png)
 
@@ -96,14 +96,15 @@ npm ci
 npm run dev
 ```
 
+打开终端显示的本地地址即可进入编辑器。独立测评页位于同一地址下的 `/eval/`，也可以从「文件 → 评测 PDF」打开。
+
 常用命令：
 
 ```sh
 npm test        # 单元测试
 npm run build   # 生产构建
+npm run preview # 预览构建产物
 ```
-
-打开终端显示的本地地址进入编辑器。独立测评页位于同一地址下的 `/eval/`，也可以从「文件 → 评测 PDF」打开。
 
 编辑和导出无需 API Key。使用 AI 测评时，默认只需填写一个 DeepSeek API Key，也可单独配置视觉模型。服务商可能对自动试连和测评收费。
 
@@ -113,7 +114,7 @@ npm run build   # 生产构建
 
 ## 相关文档
 
-[测试与部署](docs/release.md) · [Git 协作](docs/collaboration.md) · [评测指南](docs/omni-eval/MVP.md) · [模型代理](docs/omni-eval/gateway.md) · [评测回归](eval-reports/README.md)
+[测试与部署](docs/release.md) · [Git 协作](docs/collaboration.md) · [评测指南](docs/omni-eval/MVP.md) · [模型代理](docs/omni-eval/gateway.md) · [评测回归](eval-reports/README.md) · [问题反馈](https://github.com/Hanaroku152/Omni-Resume/issues)
 
 ## 使用协议
 
@@ -131,4 +132,4 @@ Required Notice: Copyright (c) 2026 Xiaoc7r (https://github.com/Xiaoc7r/DiyJobRe
 
 ## Star History
 
-[![Omni-Resume Star History](https://api.star-history.com/svg?repos=blackirlsama/Omni-Resume&type=Date)](https://www.star-history.com/#blackirlsama/Omni-Resume&Date)
+[![Omni-Resume Star History](https://api.star-history.com/svg?repos=Hanaroku152/Omni-Resume&type=Date)](https://www.star-history.com/#Hanaroku152/Omni-Resume&Date)
