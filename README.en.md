@@ -4,10 +4,10 @@
 
 # Omni-Resume
 
-**Free editing and PDF export. Drafts stay on your device.**<br>
-One DeepSeek API key covers both content and layout reviews.
+**Free editing and PDF export. Drafts stay on your device, no sign-up.**<br>
+Use it online at https://hanaroku152.github.io/Omni-Resume/ — one DeepSeek API key gets you a professional-grade review.
 
-[Quick start](#start) · [Sample report](docs/omni-eval/sample.html?raw=1) · [简体中文](README.md)
+[Use online](https://hanaroku152.github.io/Omni-Resume/) · [Sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [简体中文](README.md)
 
 </div>
 
@@ -85,13 +85,22 @@ Look back at your scores over time in the editor.
 
 ## Quick start
 
-Install [Node.js](https://nodejs.org/) 22 or 24 and run the following commands.
+Use it online at https://hanaroku152.github.io/Omni-Resume/ — no installation needed.
+
+To run locally, install [Node.js](https://nodejs.org/) 22 or newer and run:
 
 ```sh
-git clone https://github.com/blackirlsama/Omni-Resume.git
+git clone https://github.com/Hanaroku152/Omni-Resume.git
 cd Omni-Resume
 npm ci
 npm run dev
+```
+
+Common commands:
+
+```sh
+npm test        # unit tests
+npm run build   # production build
 ```
 
 Open the local URL printed by Vite for the editor. Append `/eval/` for standalone review, or choose **文件 → 评测 PDF**.
@@ -106,9 +115,17 @@ Drafts stay in your browser. PDFs are processed locally. Once you confirm an AI 
 
 [Build and deployment](docs/release.md#local-release) · [Git collaboration](docs/collaboration.md) · [Evaluation guide](docs/omni-eval/MVP.md) · [Optional gateway](docs/omni-eval/gateway.md) · [Regression testing](eval-reports/README.md)
 
-## Credits and terms
+## Terms of use
 
-Maintained by [@blackirlsama](https://github.com/blackirlsama). Based on [DiyJobResume](https://github.com/Xiaoc7r/DiyJobResume) by Xiaoc7r. The editor retains the [PolyForm Noncommercial 1.0.0 license](LICENSE.md) and the [original licensing notice](LICENSING.md). See [font licenses](FONT_LICENSES.md) and [icon sources](public/ICON-NOTICES.txt) for third-party assets.
+Thanks to [@Xiaoc7r](https://github.com/Xiaoc7r) for creating and sharing [DiyJobResume](https://github.com/Xiaoc7r/DiyJobResume). [@blackirlsama](https://github.com/blackirlsama) maintains Omni-Resume on top of it.
+
+This project uses the [PolyForm Noncommercial 1.0.0 license](LICENSE.md): noncommercial use, study, modification and redistribution are free, and redistributions must keep the license text or link and the Required Notice. Making, exporting, sharing and submitting your own résumé is free and needs no commercial permission.
+
+Apart from uses already permitted by the license and additional permissions, commercial use requires prior written permission from Hanaroku152. Paid services, selling the software or templates, ad monetization, embedding in commercial products and delivery to commercial clients all need permission first.
+
+For commercial licensing, business cooperation or other enquiries, email 799243133@qq.com. Sending a request, not receiving a reply, or being in discussion does not mean permission has been granted.
+
+See the [licensing notice](LICENSING.md). Third-party dependencies and fonts keep their own licenses; see [font licenses](FONT_LICENSES.md) and [icon sources](public/ICON-NOTICES.txt).
 
 Required Notice: Copyright (c) 2026 Xiaoc7r (https://github.com/Xiaoc7r/DiyJobResume)
 

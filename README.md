@@ -4,10 +4,10 @@
 
 # Omni-Resume
 
-**免费编辑和导出 PDF，草稿保存在本地。**<br>
-一个 DeepSeek Key 就能做图文测评。
+**免费编辑和导出 PDF，草稿保存在本地，无需注册。**<br>
+在线使用：https://hanaroku152.github.io/Omni-Resume/ ，一个 DeepSeek Key 就能拿到专业级测评。
 
-[快速开始](#start) · [下载示例报告](docs/omni-eval/sample.html?raw=1) · [English](README.en.md)
+[在线使用](https://hanaroku152.github.io/Omni-Resume/) · [示例报告](docs/omni-eval/sample.html?raw=1) · [快速开始](#start) · [English](README.en.md)
 
 </div>
 
@@ -85,13 +85,22 @@
 
 ## 快速开始
 
-安装 [Node.js](https://nodejs.org/) 22 或 24，在终端运行以下命令。
+在线使用：https://hanaroku152.github.io/Omni-Resume/ ，无需安装。
+
+本地运行请先安装 [Node.js](https://nodejs.org/) 22 或更高版本，在终端运行以下命令。
 
 ```sh
-git clone https://github.com/blackirlsama/Omni-Resume.git
+git clone https://github.com/Hanaroku152/Omni-Resume.git
 cd Omni-Resume
 npm ci
 npm run dev
+```
+
+常用命令：
+
+```sh
+npm test        # 单元测试
+npm run build   # 生产构建
 ```
 
 打开终端显示的本地地址进入编辑器。独立测评页位于同一地址下的 `/eval/`，也可以从「文件 → 评测 PDF」打开。
@@ -106,11 +115,17 @@ npm run dev
 
 [测试与部署](docs/release.md) · [Git 协作](docs/collaboration.md) · [评测指南](docs/omni-eval/MVP.md) · [模型代理](docs/omni-eval/gateway.md) · [评测回归](eval-reports/README.md)
 
-## 致谢与许可
+## 使用协议
 
 感谢 [@Xiaoc7r](https://github.com/Xiaoc7r) 创建并分享 [DiyJobResume](https://github.com/Xiaoc7r/DiyJobResume)。[@blackirlsama](https://github.com/blackirlsama) 在此基础上维护 Omni-Resume。
 
-项目采用 [PolyForm Noncommercial 1.0.0](LICENSE.md)。个人制作、导出和投递自己的求职简历免费。分发时请保留协议文本或链接及下方声明。商业用途请阅读[使用与商业授权说明](LICENSING.md)。另见[字体许可](FONT_LICENSES.md)与[图标来源](public/ICON-NOTICES.txt)。
+本项目采用 [PolyForm Noncommercial 1.0.0](LICENSE.md)：非商业用途可免费使用、学习、修改和传播，分发原版或修改版时须保留协议文本或链接及 Required Notice。个人制作、导出、分享和投递自己的求职简历免费，无需商业授权。
+
+除协议及额外许可已明确允许的用途外，商业使用须事先取得作者 Hanaroku152 的单独书面授权。收费服务、软件或模板销售、广告变现、商业产品集成及商业客户交付等，请先联系授权。
+
+商业授权申请、商务合作及其他合作洽谈，可以联系邮箱：799243133@qq.com。提出申请、发邮件告知、作者未回复或正在洽谈，均不代表已获授权。
+
+详见[使用与商业授权说明](LICENSING.md)。第三方依赖和字体继续遵循各自许可证，另见[字体许可](FONT_LICENSES.md)与[图标来源](public/ICON-NOTICES.txt)。
 
 Required Notice: Copyright (c) 2026 Xiaoc7r (https://github.com/Xiaoc7r/DiyJobResume)
 
