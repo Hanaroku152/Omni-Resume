@@ -1,7 +1,7 @@
 import type { Template } from "./flow";
 import source from "./sample.md?raw";
 export const skillLines = source
-  .split("## 技能及优势")[1]
+  .split("## 专业技能")[1]
   .split("\n")
   .filter((line) => line.startsWith("- "))
   .map((line) => line.slice(2).trimEnd().replaceAll("**", ""));
