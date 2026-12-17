@@ -677,6 +677,13 @@ a {
   gap: 16px;
   align-items: baseline;
 }
+/* A long title must wrap inside its own cell instead of colliding with the date. */
+.row-entry > .entry-cell {
+  min-width: 0;
+}
+.row-entry > .entry-cell:last-child:not(:first-child) {
+  flex: none;
+}
 .row-entry-bar {
   --entry-bar-inset: 6px;
   --entry-icon-advance: 28px;
