@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "name": "后端与 Agent 开发 · 示例简历",
+  "name": "花绿青 · 示例简历",
   "template": "blue",
   "lines": [
     {
@@ -11,7 +11,7 @@
     {
       "id": "sample-2",
       "kind": "text",
-      "text": "电话：123 4567 8910 | 邮箱：[hello@example.com](mailto:hello@example.com)"
+      "text": "电话：123 4567 8910 | 邮箱：[hello@example.com](mailto:hello@example.com) | 求职意向：后端 / Agent 开发"
     },
     {
       "id": "sample-3",
@@ -26,12 +26,7 @@
     {
       "id": "sample-5",
       "kind": "entry",
-      "text": ":tju:天津大学（985工程） <span data-resume-role=\"separator\">|</span> 软件工程 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">本科</span> | 2023.09 - 2027.06"
-    },
-    {
-      "id": "sample-6",
-      "kind": "bullet",
-      "text": "**主修课程：** 数据结构与算法、操作系统、计算机网络、数据库系统"
+      "text": ":tju:天津大学（985工程） <span data-resume-role=\"separator\">|</span> 软件工程 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">本科</span> | 2024 - 2028"
     },
     {
       "id": "sample-7",
@@ -46,152 +41,170 @@
     {
       "id": "sample-9",
       "kind": "entry",
-      "text": ":bytedance:字节跳动 <span data-resume-role=\"separator\">|</span> DickDoc <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发实习生</span> | 2026.06 - 2026.09"
+      "text": ":wechat:腾讯 <span data-resume-role=\"separator\">|</span> 花绿青事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">AI 应用开发实习生</span> | 2026.XX - 2026.XX"
     },
     {
       "id": "sample-10",
       "kind": "bullet",
-      "text": "**素材库跨端同步：** 负责 DickDoc 素材库的增量同步接口。修复了用户在手机上批量删除图片后，电脑端重新联网仍能看到部分已删图片的问题。"
+      "text": "**滚木能力建设：** 作为核心开发主导滚木品类从 0 到 1 的技术选型与落地，负责滚木引擎的架构设计与研发；重构滚木核心链路，把复杂场景下的并发与一致性问题收敛到统一方案，并完成关键性能优化，同步延迟由秒级降至百毫秒内；沉淀滚木接入规范、压测用例与故障预案，支撑多个业务方复用。"
     },
     {
       "id": "sample-11",
       "kind": "bullet",
-      "text": "**分页漏读：** 批量删除时，多条记录共用一个时间戳。原接口只查询晚于上一页末条记录的变更，导致跨页时漏读。改用工作区内递增的变更序号分页，游标过期时通知客户端重新拉取快照。",
-      "depth": 1
+      "text": "**滚木质量体系：** 搭建滚木效果评估的自动化流程，把原本依赖人工的评估标准拆成可执行的量化规则，统一多方判分口径；沉淀滚木样本筛选与打分工具，支撑多组方案对比与最终选型。"
     },
     {
       "id": "sample-12",
-      "kind": "bullet",
-      "text": "**编辑冲突：** 针对离线编辑后重新提交的场景，用请求 ID 识别重复请求，按素材版本号校验写入，防止旧草稿覆盖新版本。与客户端联调，补充断网重连、跨端删除和并发改名等 **24 组回归用例**。",
-      "depth": 1
+      "kind": "entry",
+      "text": ":kuaishou:快手 <span data-resume-role=\"separator\">|</span> 商业化 <span data-resume-role=\"separator\">|</span> 花绿青事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">AI 应用开发实习生</span> | 2026.XX - 2026.XX"
     },
     {
       "id": "sample-13",
       "kind": "bullet",
-      "text": "**素材预览：** 排查相册首屏加载慢的问题，发现缩略图还没生成时，列表会直接下载原图。改为上传后优先生成缩略图，未就绪时返回占位图，提供批量查询接口。同一相册冷启动加载首屏 24 张图，**传输量由 8.6 MB 降至 1.9 MB**。"
+      "text": "**滚木体系：** 面向动态编排场景，设计滚木的数据上报与关联方案，解决跨服务链路难以还原的问题；重构滚木采集与存储链路，稳定承载线上每日大量数据，线上问题定位时长降低约六成。"
     },
     {
       "id": "sample-14",
       "kind": "bullet",
-      "text": "**批量导出：** 为避免一个素材转码超时导致整批重跑，按批次和素材 ID 记录转码结果，开发失败项查询和重试接口。模拟单个素材超时，验证重新打包时能复用其余已转码文件。"
+      "text": "**滚木服务优化：** 针对线上告警与成本问题，把多类能力合并到统一的滚木服务；重构离线数据处理与训练流程，完成多环境部署，各任务效果与原方案基本持平，该节点每月成本明显下降。"
     },
     {
       "id": "sample-15",
+      "kind": "entry",
+      "text": ":bytedance:字节跳动 <span data-resume-role=\"separator\">|</span> 花绿青事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发实习生</span> | 2026.XX - 2026.XX"
+    },
+    {
+      "id": "sample-16",
+      "kind": "bullet",
+      "text": "**滚木链路工程：** 负责超高流量场景的滚木链路，推动从规则策略到模型方案的升级，打通数据处理、服务接入与线上部署全流程；完成多地机房的独立部署与灰度验证，核心指标较基线有明显提升。"
+    },
+    {
+      "id": "sample-17",
+      "kind": "bullet",
+      "text": "**滚木 Agent：** 主导把客户端能力重构为服务端 Agent，自动完成从接收任务到验证结果的闭环；将长链路任务拆成可断点恢复的工作流，构建质量评测与复用能力，推广至多个业务团队，在批量任务上成功率接近九成。"
+    },
+    {
+      "id": "sample-18",
       "kind": "blank",
       "text": ""
     },
     {
-      "id": "sample-16",
+      "id": "sample-19",
+      "kind": "section",
+      "text": "开源贡献"
+    },
+    {
+      "id": "sample-20",
+      "kind": "entry",
+      "text": ":github:gunmu-cli <span data-resume-role=\"separator\">|</span> 3 K Stars <span data-resume-role=\"separator\">|</span> [github.com/example/gunmu-cli](https://github.com/example/gunmu-cli)"
+    },
+    {
+      "id": "sample-21",
+      "kind": "bullet",
+      "text": "**滚木工具能力：** 参与开源滚木工具的研发与维护，负责两项能力从设计到落地，新增两套入口及配套滚木；把原有委派链路重构为调用方驱动的调用架构，将常用操作封装为原子能力，并用滚木原子写解决多实例并发注册覆盖问题。"
+    },
+    {
+      "id": "sample-22",
+      "kind": "blank",
+      "text": ""
+    },
+    {
+      "id": "sample-23",
       "kind": "section",
       "text": "项目经历"
     },
     {
-      "id": "sample-17",
-      "kind": "entry",
-      "text": ":book:拾页 <span data-resume-role=\"separator\">|</span> 课程资料问答助手 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发</span> | 2025.10 - 2026.01"
-    },
-    {
-      "id": "sample-18",
-      "kind": "bullet",
-      "text": "**原文定位：** 为方便复习时查找公式上一页的符号定义，用 PyMuPDF 提取讲义中的文本块和坐标，按章节切分并保留跨页公式的上下文。点击回答中的引用可跳转到原页并高亮对应段落。"
-    },
-    {
-      "id": "sample-19",
-      "kind": "bullet",
-      "text": "**检索与评测：** 从课程习题中选取 120 道题，逐题标注答案所在段落。分析未命中的问题后，针对算法名和课程缩写加入 BM25 关键词检索，用 RRF 合并关键词和向量检索结果。同一题集上，**前 5 条结果命中参考段落的题数从 82 道增至 101 道**。"
-    },
-    {
-      "id": "sample-20",
-      "kind": "bullet",
-      "text": "**讲义版本管理：** 为避免课件插页后历史回答跳错页，将引用绑定到讲义版本和段落 ID，保留旧版原文。更新时按页比对内容摘要，只为有改动的页面重新生成向量。"
-    },
-    {
-      "id": "sample-22",
-      "kind": "entry",
-      "text": ":bilibili:EchoFrame <span data-resume-role=\"separator\">|</span> 高并发视频平台 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">个人开源（100+ Stars）</span> | [github.com/blackirlsama/EchoFrame](https://github.com/blackirlsama/EchoFrame)"
-    },
-    {
-      "id": "sample-23",
-      "kind": "bullet",
-      "text": "**实时弹幕：** 将弹幕推送与存储解耦，用 Netty WebSocket 批量广播，RocketMQ 缓冲写入请求，按播放时间写入 Redis ZSet 支持回放。**单机同房间 10,000 个连接、每秒发送 1,000 条弹幕时，P95 延迟为 69 ms**。"
-    },
-    {
-      "id": "fb23d64a-7439-4e0e-8b8d-27d02e76ca85",
-      "kind": "bullet",
-      "text": "**视频上传：** 基于 MinIO 实现分片上传和断点续传，网络中断后仅重传缺失或失败的分片。用文件指纹识别重复视频，命中时直接复用已有文件。"
-    },
-    {
-      "id": "860a2f59-2d8e-46cc-a042-3ad2503bc6ba",
-      "kind": "bullet",
-      "text": "**缓存一致性：** 业务请求只写 MySQL，通过 Canal 订阅 Binlog，异步更新 Redis，减少业务层双写，保证缓存与数据库最终一致。"
-    },
-    {
       "id": "sample-24",
-      "kind": "bullet",
-      "text": "**创作者 Agent：** 按用途组织评论和弹幕上下文，固定提示词前缀以复用 Prompt Cache，超出长度阈值时异步生成摘要。通过 Skill 编排工具调用，结合向量召回和重排筛选代表性反馈，生成**可追溯至原始评论和弹幕的分析报告**。"
+      "kind": "entry",
+      "text": ":bilibili:EchoFrame <span data-resume-role=\"separator\">|</span> 高并发视频平台（100+ Stars） <span data-resume-role=\"separator\">|</span> [github.com/Hanaroku152/EchoFrame](https://github.com/Hanaroku152/EchoFrame)"
     },
     {
-      "id": "sample-26",
+      "id": "echo-0",
+      "kind": "bullet",
+      "text": "**实时弹幕：** 弹幕推送与存储拆开，Netty WebSocket 批量广播，RocketMQ 缓冲写入，按播放时间写入 Redis ZSet 支持回放。本地压测同房间 1 万连接、每秒 1000 条弹幕，P95 为 69 ms。"
+    },
+    {
+      "id": "echo-3",
+      "kind": "bullet",
+      "text": "**创作者 Agent：** 按用途整理评论与弹幕上下文，固定提示词前缀复用 Prompt Cache，超长时异步生成摘要；用 Skill 编排工具调用，向量召回加重排挑选代表性反馈，最终产出可追溯到原始评论和弹幕的分析报告。"
+    },
+    {
+      "id": "sample-27",
       "kind": "blank",
       "text": ""
     },
     {
-      "id": "sample-27",
+      "id": "sample-28",
       "kind": "section",
-      "text": "技能及优势"
+      "text": "专业技能"
     },
     {
-      "id": "6025e6ce-7477-4f85-a6f3-eb985c43f4d9",
+      "id": "sample-29",
       "kind": "bullet",
-      "text": "**后端开发：** 熟悉 HTTP、WebSocket，能设计增量同步、断点续传和批量任务接口，处理重复请求与并发写入冲突。"
+      "text": "**编程语言：** 熟练掌握 **Java**、**Python**、**Go**，理解集合框架、泛型、反射、异常机制及常用数据结构；"
     },
     {
-      "id": "ccf5bd0d-1fcc-4fca-b6db-c3273a1e5023",
+      "id": "sample-30",
       "kind": "bullet",
-      "text": "**数据存储：** 熟悉 MySQL 和 Redis，使用过有序集合实现弹幕回放，了解基于 Binlog 的缓存同步机制。"
+      "text": "**并发与 JVM：** 熟练掌握 **JUC**、**JMM**，理解线程池、AQS、CAS、ThreadLocal、类加载及垃圾回收机制；"
     },
     {
-      "id": "57ea99b3-8b19-4cbd-b35e-e30ccf17d40e",
+      "id": "sample-31",
       "kind": "bullet",
-      "text": "**消息队列与对象存储：** 使用过 RocketMQ 进行异步写入和削峰，熟悉 MinIO 分片上传、失败重试与文件去重。"
+      "text": "**数据库与缓存：** 熟练掌握 **MySQL**、**Redis**，理解索引、事务、MVCC、锁、SQL 优化、缓存一致性及分布式锁；"
     },
     {
-      "id": "7b778acb-bf76-4b0c-9002-d222d98aba08",
+      "id": "sample-32",
       "kind": "bullet",
-      "text": "**检索与 AI 应用：** 能用 Python 处理 PDF 文档，有混合检索、结果重排、引用溯源及 Agent 工具调用实践。"
+      "text": "**消息中间件：** 熟练掌握 **RocketMQ**、**Kafka**，理解可靠投递、消费幂等、顺序消费、重试机制及消息积压治理；"
     },
     {
-      "id": "e191405c-b986-4488-a587-a568e7ecd142",
+      "id": "sample-33",
       "kind": "bullet",
-      "text": "**测试与排障：** 能通过网络请求记录定位加载瓶颈，针对断网重连、并发更新和任务超时设计回归用例。"
+      "text": "**开发框架：** 熟练掌握 **Spring Boot**、**Spring Cloud**、**Netty**，理解 IOC、AOP、事务及常用设计模式；"
+    },
+    {
+      "id": "sample-34",
+      "kind": "bullet",
+      "text": "**计算机基础：** 熟悉计算机网络与操作系统，理解 TCP/IP、HTTP、进程线程、死锁、I/O 多路复用及内存管理；"
+    },
+    {
+      "id": "sample-35",
+      "kind": "bullet",
+      "text": "**Agent：** 熟练掌握 **ReAct**、**RAG**、**MCP**、**Function Calling** ，理解 Harness、Memory、状态管理及可观测性；"
+    },
+    {
+      "id": "sample-36",
+      "kind": "bullet",
+      "text": "**AI Coding：** 熟练使用 **Claude Code**、**Codex**、**Cursor**，具备 Prompt 设计、代码重构、自动化测试及调试能力。"
     }
   ],
   "settings": {
     "headerAlign": "center",
-    "top": 40,
-    "bottom": 40,
-    "left": 39,
-    "right": 39,
+    "top": 38,
+    "bottom": 38,
+    "left": 38,
+    "right": 38,
     "color": "#171717",
     "accent": "#0756a5",
     "font": "sans",
-    "lineHeight": 1.65,
+    "lineHeight": 1.5,
     "bodyLetterSpacing": 0.3,
     "bodyTypographyVersion": 4,
     "types": {
       "name": {
-        "size": 22,
+        "size": 25.5,
         "before": 0,
         "after": 2
       },
       "section": {
-        "size": 16,
-        "before": 1,
-        "after": 1
+        "size": 18.5,
+        "before": 4,
+        "after": 2
       },
       "entry": {
-        "size": 13,
-        "before": 3,
+        "size": 15,
+        "before": 6,
         "after": 3
       },
       "text": {
@@ -200,8 +213,8 @@
         "after": 0
       },
       "bullet": {
-        "size": 11.6,
-        "before": 4,
+        "size": 13.4,
+        "before": 3.5,
         "after": 0
       },
       "ordered": {
@@ -226,7 +239,7 @@
       }
     },
     "justify": true,
-    "bodyLineHeight": 1.65,
+    "bodyLineHeight": 1.5,
     "layeredTypography": true,
     "titleLetterSpacing": 0.15,
     "bulletBeforeHeadingGap": 0,
