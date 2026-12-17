@@ -140,8 +140,10 @@ export function validateGroup(
           continue;
         const candidates = sources[source].flatMap((text,i)=>{
           if(ref.point!==undefined && ref.point!==i || ref.quote.includes("[隐藏]"))return [];
+          // Compare on whitespace-free text only: models routinely re-space "|" and
+          // collapse double spaces, which made exact `includes` reject valid quotes.
           const exact=visual?originalQuote(text,ref.quote,prefix,suffix)
-            :text.includes(ref.quote)&&uniqueSpan(text.replace(/[\s\u200b\u00ad]/gu,""),{exact:ref.quote,prefix,suffix})>=0?ref.quote:undefined;
+            :uniqueSpan(text.replace(/[\s\u200b\u00ad]/gu,""),{exact:ref.quote,prefix,suffix})>=0?ref.quote:undefined;
           return exact?[{point:i,exact}]:[];
         });
         if(candidates.length!==1)continue;
