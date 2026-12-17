@@ -7,7 +7,9 @@
 **免费编辑和导出 PDF，草稿只存在本地，不用注册。**<br>
 左边写经历，右边实时预览 A4 排版；填一个 DeepSeek Key，就能拿到逐句批注的专业级测评。
 
-[在线使用](https://hanaroku152.github.io/Omni-Resume/) · [示例报告](docs/omni-eval/sample.html?raw=1) · [快速开始](#start) · [编辑器](#editor) · [测评](#eval) · [English](README.en.md)
+### [在线使用 →](https://hanaroku152.github.io/Omni-Resume/)
+
+[示例报告](docs/omni-eval/sample.html?raw=1) · [快速开始](#start) · [编辑器](#editor) · [测评](#eval) · [English](README.en.md)
 
 </div>
 

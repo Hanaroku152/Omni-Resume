@@ -7,7 +7,9 @@
 **Free editing and PDF export. Drafts stay on your device, no sign-up.**<br>
 Write on the left, preview A4 pages on the right — one DeepSeek API key gets you a professional-grade review.
 
-[Use online](https://hanaroku152.github.io/Omni-Resume/) · [Sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [Editor](#editor) · [Review](#eval) · [简体中文](README.md)
+### [Use it online →](https://hanaroku152.github.io/Omni-Resume/)
+
+[Sample report](docs/omni-eval/sample.html?raw=1) · [Quick start](#start) · [Editor](#editor) · [Review](#eval) · [简体中文](README.md)
 
 </div>
 
