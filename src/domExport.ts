@@ -88,6 +88,10 @@ export async function exportPaper(
   const css = await fontCss(element);
   const options = {
     pixelRatio: 2,
+    // Rasterize at the element's own layout size; the preview scales it with a
+    // transform, and without this the clone can reflow at a different width.
+    width: element.offsetWidth,
+    height: element.offsetHeight,
     fontEmbedCSS: extraCSS ? css + "\n" + extraCSS : css,
     style: { transform: "none", position: "relative", left: "0", top: "0" },
     filter: (node: HTMLElement) =>

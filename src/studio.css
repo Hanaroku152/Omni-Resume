@@ -677,6 +677,10 @@ a {
   gap: 16px;
   align-items: baseline;
 }
+/* A long title must wrap inside its own cell instead of colliding with the date. */
+.row-entry > .entry-cell {
+  min-width: 0;
+}
 .row-entry-bar {
   --entry-bar-inset: 6px;
   --entry-icon-advance: 28px;
@@ -733,7 +737,7 @@ a {
   flex: 1 1 auto;
 }
 .row-entry:has(.entry-cell:nth-child(2):last-child) > .entry-cell:last-child {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
 }
 .row-bullet {
   --bullet-indent: 13px;
