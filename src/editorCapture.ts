@@ -81,17 +81,19 @@ export async function captureManuscript(
         el.setAttribute("data-proof-font", String(sizes.get(px)));
       }
       // html-to-image freezes the measured width and height of every node as
-      // inline px. A row that wraps while rasterizing then keeps its one-line
-      // height and paints over the next row. Let text rows grow, and keep the
-      // trailing date cell from being squeezed into two lines.
+      // inline px. A text box whose frozen width equals its own content width
+      // (section titles, project links) then wraps its last glyph once the real
+      // font size is restored, and the extra line paints over the next row.
+      // Let those boxes size themselves again and keep their full height.
       const css = [
         ...Array.from(
           sizes,
           ([px, id]) =>
             '[data-proof-font="' + id + '"]{font-size:' + px + "!important}",
         ),
-        ".paper-row,.flow-row,.row-entry>.entry-cell{height:auto!important}",
-        ".row-entry:has(>.entry-cell:nth-child(2):last-child)>.entry-cell:last-child{flex:0 0 auto!important;min-width:max-content!important}",
+        ".paper-row,.flow-row,.row-entry>.entry-cell,.flow-row>.ink{height:auto!important}",
+        ".row-entry>.entry-cell,.flow-row>.ink{width:auto!important}",
+        ".row-entry:has(>.entry-cell:nth-child(2):last-child)>.entry-cell:last-child{flex:0 0 auto!important}",
       ].join("\n");
       const image = await exportPaper(copy, "png", css);
       if (!image.startsWith("data:image/png")) throw Error("页面图像为空");
