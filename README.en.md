@@ -83,6 +83,24 @@ Look back at your scores over time in the editor.
   <img src="docs/showcase/history.webp" width="392" alt="Local score history">
 </p>
 
+<a id="usage"></a>
+
+## How to use
+
+The interface is Chinese only, so UI labels below are written as they appear.
+
+**1. It opens on a résumé you can edit.** The app loads the "花绿青" sample document; edit it directly, or pick **新建我的简历** in the left panel to start from blank.
+
+**2. Write on the left, check on the right.** The editor has three modes (simple fields, Markdown, free layout) and a live A4 preview on the right. Styling lives in the right panel: templates, spacing and type scale, theme and text colours, an icon library, photo and school crest uploads, plus custom CSS if you want full control.
+
+**3. Check before you export.** **导出 PDF** first opens a "PDF 导出预览" dialog: page through it, toggle fit-to-width or full page, and read the checklist on the right (sample data, page breaks and clipping). **查看位置** jumps straight to the line that needs work. Then **继续打印 / 保存 PDF** and, in the browser print dialog, choose "Save as PDF", scale 100%, disable headers and footers, and enable background graphics.
+
+**4. Run a review.** **简历评测** asks for your career stage, review style (gentle, balanced or blunt), target roles (multi-select, ★ marks the primary one) and an optional job description; add a DeepSeek API key and start. The report opens in a new tab with an overall score, inline annotations, role comparison, score projections and badges, and it can be downloaded as HTML.
+
+**5. Already have a PDF?** Skip re-typing: open `/eval/`, choose **上传简历** and review the PDF as-is. **查看示例报告** shows what a report looks like.
+
+The toolbar also has score history and the badge wall. The **文件** menu exports section Markdown, editable and full backups, and opens or saves local collaboration files with version history.
+
 <a id="start"></a>
 
 ## Quick start

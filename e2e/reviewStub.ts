@@ -32,8 +32,8 @@ export async function answerBatch(route:Route, data:{entries:{points:string[]}[]
  const reviews=data.entries.map(({points},entry)=>{
    const point=points.findIndex(p=>p.length>4 && !p.includes("[隐藏]"));
    const r={point,state:"pass",quote:points[point]?.slice(0,10),note:"依据可回查"};
-   const index=points.findIndex(p=>p.includes("分页漏读"));
-   const findings=withIssue && index>=0?[{dimension:"语言表达",title:"压缩分页背景",body:"直接交代时间戳相同导致漏读。",refs:[{point:index,quote:"分页漏读"}]}]:[];
+   const index=points.findIndex(p=>p.includes("滚木能力建设"));
+   const findings=withIssue && index>=0?[{dimension:"语言表达",title:"滚木能力建设",body:"先交代滚木能力建设里的个人分工。",refs:[{point:index,quote:"滚木能力建设"}]}]:[];
    return {entry,M1:r,M2:r,M4:r,M6:r,checked:points.map((_,i)=>i),findings};
  });
  await route.fulfill({json:{choices:[{message:{content:JSON.stringify({reviews})}}]}});
@@ -49,7 +49,7 @@ export async function reviewAnswer(route: Route) {
   const data = JSON.parse(image ? payload[0].text : payload);
   if(data.portfolio===true||data.strategy===true){
     const ref={entry:0,point:0,quote:data.entries[0].points[0].slice(0,10)};
-    const info=data.portfolio===true?{lead:ref}:{ref,action:"准备讲清分页漏读的复现路径。",defer:"暂缓扩充工具清单，把时间留给故障复盘。",question:"同一时间戳下如何避免漏读？"};
+    const info=data.portfolio===true?{lead:ref}:{ref,action:"准备讲清滚木能力建设里的个人分工。",defer:"暂缓扩充工具清单，把时间留给故障复盘。",question:"同一时间戳下如何避免漏读？"};
     return route.fulfill({json:{choices:[{message:{content:JSON.stringify(info)}}]}});
   }
   if(data.extractFacts || data.technicalReading)return route.fulfill({json:{choices:[{message:{content:JSON.stringify({slots:[],readings:[]})}}]}});

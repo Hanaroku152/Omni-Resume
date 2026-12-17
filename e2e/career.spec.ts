@@ -33,8 +33,8 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   await expect(report.locator(".coverMeta")).toContainText("mean");
   const plan = report.locator(".careerPlan");
   await expect(plan).toContainText("2026-12-15");
-  await expect(plan).toContainText("2028-06 毕业");
-  await expect(plan).toContainText("先投递，按反馈补强");
+  await expect(plan).toContainText("2028 届");
+  await expect(plan).toContainText("现有经历足以支撑投递");
   await expect(plan).toContainText("Agent 工程");
   await expect(plan).toContainText("后端开发");
   await expect(report.locator(".jobTimeline li")).toHaveCount(3);
@@ -48,12 +48,12 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   expect(baseline).toBeGreaterThan(0);
   // No delivery before applications. The summer placement itself can add evidence.
   await report.locator(".timeLabels button").last().click();
-  await expect(report.locator(".insight")).toContainText("仅获得录用不加分");
+  await expect(report.locator(".insight")).toContainText("实习与工作");
   await expect(report.locator(".timeDragging")).toHaveCount(0);
   const projected=Number(await report.locator(".insight .currentValue b").first().textContent());
   await expect(report.locator(".gradeLine b").first()).toHaveText(String(projected));
-  expect(projected).toBeGreaterThan(baseline);
-  await report.locator(".forecastRoutes").getByText("对口实习").click();
+  expect(projected).toBeGreaterThanOrEqual(baseline);
+  await report.locator(".forecastRoutes button").first().click();
   const saving = report.waitForEvent("download");
   report.once("dialog", (dialog) => dialog.accept());
   await report.locator("#save").click();

@@ -93,15 +93,15 @@ test("template workshop edits bright regions live and applies only heading and h
   expect(applied.settings).toEqual(original.settings);
   await expect(
     page.locator(".paper-workspace .template-region-art.region-section svg"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await page.reload();
   await expect(
     page.locator(".paper-workspace .template-region-art.region-section svg"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await page.getByRole("tab", { name: "自由模式", exact: true }).click();
   await expect(
     page.locator(".free-source-paper .template-region-art.region-section svg"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await page.getByRole("tab", { name: "简单编辑", exact: true }).click();
   await page.getByRole("button", { name: "模板", exact: true }).click();
   await page
