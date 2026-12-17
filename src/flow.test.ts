@@ -229,7 +229,7 @@ it("starts the whiteboard empty and preserves typed content across template chan
 it("creates independent A4 examples with no canvas objects and no private history", () => {
   const first = initialResume(),
     second = initialResume();
-  expect(first.name).toBe("后端与 Agent 开发 · 示例简历");
+  expect(first.name).toBe("花绿青 · 示例简历");
   expect(first.freeform!.pages[0]).toMatchObject({ width: 794, height: 1123 });
   expect(first.freeform!.pages[0].canvas.objects).toHaveLength(0);
   expect(first.freeformArchive).toBeUndefined();
@@ -239,7 +239,7 @@ it("creates independent A4 examples with no canvas objects and no private histor
   expect(first.template).toBe("blue");
   expect(first.pictures).toHaveLength(0);
   expect(first.lines.find(l => l.kind === "entry")?.text).toContain(":tju:");
-  expect(first.lines.filter(l=>l.depth===1)).toHaveLength(2);
+  expect(first.lines.filter(l=>l.kind==="entry")).toHaveLength(6);
   expect(toMarkdown(first.lines)).toBe(demoFor("blue"));
 });
 it("reading an older source-only draft does not add the example decorations", () => {

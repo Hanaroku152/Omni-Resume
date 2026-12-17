@@ -72,17 +72,17 @@ describe("requested examples", () => {
     it(template + " uses the public demo project and skills", () => {
       const doc = initialResume(template),
         source = toMarkdown(doc.lines);
-      expect(source).toContain("素材库跨端同步");
-      expect(source).toContain("拾页");
+      expect(source).toContain("滚木能力建设");
+      expect(source).toContain("EchoFrame");
       expect(source).not.toContain("CityHub");
       expect(source).toContain("123 4567 8910");
       expect(readResume(doc).template).toBe(template);
       expect(source).toContain("字节跳动");
-      expect(source).toContain("DickDoc");
+      expect(source).toContain("花绿青事业部");
       expect(source).not.toContain("填写熟悉");
       expect(source).toContain("hello@example.com");
       const start = doc.lines.findIndex(
-        (l) => l.kind === "section" && l.text === "技能及优势",
+        (l) => l.kind === "section" && l.text === "专业技能",
       );
       expect(
         doc.lines
