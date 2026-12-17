@@ -1,5 +1,7 @@
 name: Build, test and publish
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +22,7 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
