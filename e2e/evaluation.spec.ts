@@ -221,20 +221,20 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
     );
     await expect(insight.locator(".quickTake")).toHaveCount(1);
     await expect(insight.locator(".quickTake")).toBeVisible();
-    if (axes[i] === "视觉排版") await expect(insight.locator(".quickTake")).toContainText("正文偏小");
+    if (axes[i] === "视觉排版") await expect(insight.locator(".quickTake")).toContainText("已检查的排版项目没有明显问题");
     if (["项目质量","实习与工作"].includes(axes[i])) {
       await expect(insight.locator(".experienceReview p").first()).toBeVisible();
       await expect(insight.locator("table")).toHaveCount(0);
     }
     if (axes[i] === "表达质量") {
       await expect(insight.locator(".nextStep")).toBeEmpty();
-      await expect(insight.locator(".quickTake")).toContainText("整体符合 STAR 原则");
+      await expect(insight.locator(".quickTake")).toContainText("部分符合 STAR 原则");
       await expect(insight.locator(".quickTake")).not.toContainText(/EchoFrame|拾页|缓存一致性|字节跳动/);
       await expect(insight.locator(".writingGrid dt")).toHaveCount(6);
       await expect(insight.locator(".writingQuote,.writingDraft")).toHaveCount(0);
       }
     if (axes[i] === "视觉排版") {
-      await expect(insight).toContainText("正文偏小");
+      await expect(insight).toContainText("已检查的排版项目没有明显问题");
       await expect(insight.locator(".currentValue")).toContainText("/ 100");
       const passed=insight.locator(".visualRules");
       await expect(passed.locator(".visualVerdict").first()).toBeHidden();
@@ -344,17 +344,17 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
     first.locator('.marginCard:visible:not([data-dimension="成果说服力"])'),
   ).toHaveCount(0);
   await dims.selectOption({ index: 0 });
-  const pin = first.locator('.pin[aria-label*="说明延迟"]').first();
+  const pin = first.locator('.pin[aria-label*="这组数据在哪个环境下测得"]').first();
   await pin.locator("b").click();
   await expect(first.locator(".marginCard.chosen b")).toContainText(
     "成果说服力",
   );
-  await first.locator('.pin[aria-label*="说明延迟"]').click();
+  await first.locator('.pin[aria-label*="核对示例联系方式"]').first().click();
   const refs = first.locator(".marginCard.chosen .refChip");
-  await expect(refs).toHaveCount(3);
+  await expect(refs).toHaveCount(2);
   await refs.last().click();
-  await expect(first.locator(".ink.chosen.text")).toHaveCount(3);
-  await expect(first.locator(".ink.current")).toHaveAttribute("data-ref", "2");
+  await expect(first.locator(".ink.chosen.text")).toHaveCount(2);
+  await expect(first.locator(".ink.current")).toHaveAttribute("data-ref", "1");
   const inkRatios = await first
     .locator(".ink.chosen rect")
     .evaluateAll((rects) =>
@@ -382,6 +382,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       }),
     );
   expect(Math.min(...inkRatios)).toBeGreaterThan(0.02);
+  await first.locator('.pin[aria-label*="这组数据在哪个环境下测得"]').first().click();
   await first.getByRole("button", { name: "标为已核对" }).click();
   await expect(first.locator(".marginCard.reviewed")).toHaveCount(1);
   const filter = first.getByLabel("状态", { exact: true });
@@ -423,7 +424,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   const processed = card.locator(".review-filters button").nth(1);
   await expect(processed).toContainText("已处理 1");
   await processed.click();
-  await expect(card.locator("[data-active]")).toContainText("说明延迟");
+  await expect(card.locator("[data-active]")).toContainText("这组数据在哪个环境下测得");
   await card.getByRole("button", { name: "恢复待处理" }).click();
   await expect(first.locator(".marginCard.reviewed")).toHaveCount(0);
   await card.getByRole("button", { name: "标为已核对" }).click();

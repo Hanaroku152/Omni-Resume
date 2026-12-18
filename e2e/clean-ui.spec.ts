@@ -75,6 +75,8 @@ test("document title aligns while the editor resizes, toolbar ordering and typog
   page,
 }) => {
   await page.goto("/");
+  await expect(page.locator(".doc-toggle")).toBeVisible();
+  await expect(page.locator(".editor-panel")).toBeVisible();
   const checkName = async () => {
     await expect.poll(() => page.evaluate(() => Math.abs(
       document.querySelector(".doc-toggle")!.getBoundingClientRect().right -
