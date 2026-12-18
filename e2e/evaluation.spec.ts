@@ -435,9 +435,11 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await card.locator(".review-row").filter({ hasText: "已忽略" }).click();
   await card.getByRole("button", { name: "恢复待处理" }).click();
   await expect(first.locator('.marginCard[data-status="已忽略"]')).toHaveCount(0);
+  const reportTitle = await first.locator(".marginCard.chosen").getAttribute("aria-label");
   await first.locator(".editOrigin").click();
   await expect(card.locator(".review-filters button").first()).toHaveAttribute("aria-pressed", "true");
   const selectedTitle = card.locator("[data-active] .review-row strong");
+  await expect(selectedTitle).toHaveText(reportTitle ?? "");
   const title = await selectedTitle.innerText();
   const toggle = page.locator(".review-marks > button");
   await expect(toggle).toHaveAttribute("aria-pressed","true");
