@@ -23,6 +23,9 @@ test("local library embeds and replaces a logo without losing the title", async 
   await page.getByRole("button", { name: "灰度" }).click();
   await page.getByRole("button", { name: "MiniMax", exact: true }).click();
   await expect(logo).toHaveAttribute("alt", /MiniMax/);
+  const saveState = page.locator(".save-state");
+  await expect(saveState).toContainText("保存中");
+  await expect(saveState).toContainText("已保存");
   await page.reload();
   await expect(logo).toHaveAttribute("alt", /MiniMax/);
   await page.getByRole("button", { name: "导出 PDF", exact: true }).click();
