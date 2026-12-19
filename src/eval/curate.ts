@@ -79,6 +79,13 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
         a.type==="核对" || b.type==="核对" || a.type==="亮点" || b.type==="亮点") return false;
     const x=compact(a.quote), y=compact(b.quote);
     if (Math.min(x.length,y.length)<6 || !(x.includes(y)||y.includes(x))) return false;
+    // A batch finding may expand a shorter note with a second quotation.
+    if (a.dimension && a.dimension === b.dimension && a.rule !== b.rule &&
+        (a.rule === "proof" || b.rule === "proof")) {
+      const clauses = (s:string) => s.split(/[，,。；;！？]/).map(compact).filter(c=>c.length>=8);
+      const shared = new Set(clauses(a.body));
+      if (clauses(b.body).some(c => shared.has(c))) return true;
+    }
     const one=a.title+a.body, two=b.title+b.body;
     return a.title===b.title || [
       /一致率|一致性.{0,8}(?:效果|准确率)/,

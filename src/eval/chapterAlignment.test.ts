@@ -81,6 +81,7 @@ describe.each(roles)("%s 的章节一致性", (role, title, skill) => {
       expect(plan.steps[0]).toContain("线上收益未验证");
       expect(plan.pitches![0].angle).toBe("讲清已有验证。");
       expect(plan.pitches![1].angle).not.toContain("保证线上提升");
+      expect(plan.pitches![1].angle).toContain("离线对照不能推断线上收益");
       expect(view.score!.entryReviews![0].text).not.toContain("提升 8%");
       expect(view.score!.entryReviews![1].text).toBe("对照提升 8%。");
     },

@@ -158,11 +158,8 @@ export function alignChapters(data: ReviewData): ReviewData {
       const angle =
         focus && focus.length <= 86
           ? focus
-          : "先讲「" +
-            p.skill +
-            "」的具体做法，面试前再核对原稿中“" +
-            risk.n.title +
-            "”这一处。";
+          : "先讲「" + p.skill + "」的具体做法。" +
+            risk.n.body.split(/(?<=[。！？])/)[0];
       return { ...p, angle };
     });
     const steps = [...career.steps];

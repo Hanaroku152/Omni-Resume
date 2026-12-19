@@ -384,6 +384,12 @@ function quickTake(host, text) {
 function experienceTake(lines, reviews, work) {
   const lead = lines.find(l => l.entry != null);
   const job = lead?.work;
+  // A conservative job classification can coexist with verified point-level evidence.
+  if (work && lines.some(l => l.work && !l.work.relevant && l.entry != null &&
+      report.evaluation?.abilities?.some(a => a.used && !a.language && a.entry === l.entry &&
+        supportsRole(a, report.evaluation.target.roles[0])))) {
+    return "已有与目标岗位相关的实践，面试时可以从具体负责的任务讲起";
+  }
   if (work && reviews.length>1) return report.score.overview?.work || "多段工作经历的职责与成果详见下方";
   if (work && job?.substantial) {
     const e = entries[lead.entry];

@@ -12,6 +12,17 @@ const note = (id: string, body: string, options: Partial<Note> = {}): Note => ({
 const noise = Array.from({ length: 7 }, (_, i) =>
   note(String(i), "调整段落" + i),
 );
+it("同一处跨来源重复的诊断只留一份，独立建议仍保留", () => {
+  const opts = { quote: "编写分页边界测试", dimension: "成果说服力" };
+  const a = note("x", "已写测试，但未给执行结果或覆盖边界。", { ...opts, rule: "M2" });
+  const b = note("x", "已写分页测试，但未给执行结果或覆盖边界，建议补充样例。", {
+    ...opts, rule: "proof", quote: opts.quote + " · 计划压测",
+  });
+  const c = note("x", "说明压测使用的并发条件", { ...opts, rule: "proof" });
+  const result = curate([a, b, c], ["测试开发"]);
+  expect(result).toHaveLength(2);
+  expect(result).toContain(c);
+});
 it("同一引文的统计风险和失败分流是两件事", () => {
   const quote = "只统计重试后的结果";
   const a = note("x", "通过率不能证明缺陷减少", { quote });
