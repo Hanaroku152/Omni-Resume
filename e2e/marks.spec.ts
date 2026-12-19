@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readLibrary } from "./library";
 test("local library embeds and replaces a logo without losing the title", async ({
   page,
 }) => {
@@ -23,11 +24,22 @@ test("local library embeds and replaces a logo without losing the title", async 
   await page.getByRole("button", { name: "灰度" }).click();
   await page.getByRole("button", { name: "MiniMax", exact: true }).click();
   await expect(logo).toHaveAttribute("alt", /MiniMax/);
-  const saveState = page.locator(".save-state");
-  await expect(saveState).toContainText("保存中");
-  await expect(saveState).toContainText("已保存");
+  const replacement = await logo.getAttribute("src");
+  expect(replacement).toMatch(/^data:image\/png;base64,/);
+  // The preview can render after the transient saving indicator has cleared.
+  await expect.poll(async () => {
+    const { activeId, items } = await readLibrary(page);
+    const draft = items.find(item => item.id === activeId);
+    return draft?.doc.pictures.some(
+      (p: { inlineLogo?: boolean; label: string; src: string }) =>
+        p.inlineLogo && p.label.includes("MiniMax") && p.src === replacement,
+    );
+  }).toBe(true);
+  await expect(page.locator(".save-state")).toContainText("已保存");
   await page.reload();
   await expect(logo).toHaveAttribute("alt", /MiniMax/);
+  await expect(logo).toHaveAttribute("src", replacement!);
+  await expect(field.locator(".simple-entry")).toHaveText(before, { useInnerText: true });
   await page.getByRole("button", { name: "导出 PDF", exact: true }).click();
   await expect(
     page.locator(".pdf-review [data-inline-logo]").first(),
