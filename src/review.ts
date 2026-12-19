@@ -5,27 +5,9 @@ import {describeLines,type ResumeDocument,type ReviewData} from "./eval/document
 export type {ReviewData} from "./eval/document";
 export {openReview,reviewHtml,type LocateReview} from "./eval/output";
 import type { Resume } from "./flow";
-import { inline } from "./render";
+import {plain,renderedRows} from "./reviewText";
+export {plain,renderedRows};
 import { checkContent, checkRendered } from "./productTools";
-
-export function renderedRows(ink: HTMLElement) {
-  const range = document.createRange();
-  if (!range.getClientRects) return 0;
-  range.selectNodeContents(ink);
-  const centers: number[] = [];
-  for (const rect of Array.from(range.getClientRects())) {
-    if (!rect.width || !rect.height) continue;
-    const y = rect.top + rect.height / 2;
-    if (!centers.some(v => Math.abs(v-y) < rect.height * .55)) centers.push(y);
-  }
-  return centers.length;
-}
-
-export function plain(source: string) {
-  const template = document.createElement("template");
-  template.innerHTML = inline(source);
-  return template.content.textContent?.trim() ?? "";
-}
 
 export function collectReview(
   doc: Resume,

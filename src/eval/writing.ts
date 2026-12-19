@@ -1,3 +1,4 @@
+import {reviewAnchor} from "./scoring/judgment";
 import { taskGroups, projectScope, contributionAction } from "./structure";
 import { hasConcreteNeed, type Evaluation, type Facts } from "./engine";
 import { hasOutcome, observableDelivery } from "./claims";
@@ -127,9 +128,12 @@ export function writing(r: Evaluation, f: Facts) {
       if (baseline) baselineGaps++;
       else if (attribution) unverified++;
     }
-    const logic = weak("M4");
     const loads = points.map(readingLoad).sort((a,b)=>b.cost-a.cost);
     const dense = loads[0];
+    const opinion = weak("M4");
+    // Pure length complaints share the existing reading-load criterion.
+    const logic = opinion && reviewAnchor(opinion,entry,e.points)>=0 &&
+      !(dense.cost && /过长|冗长|段落密度|超过三行/.test(opinion.note) && !/指代|歧义|主次|逻辑/.test(opinion.note)) ? opinion : undefined;
     const cost = Math.min(1, .4*dense.cost + .6*loads.reduce((n,l)=>n+l.cost,0)/loads.length + .25*loads.filter(l=>l.cost>=.5).length/loads.length);
     function check(value: number, reason = "", quote = points[0]) {
       return { value, reason, quote, entry };

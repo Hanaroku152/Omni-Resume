@@ -2,31 +2,32 @@ import { useState, useRef, useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { Award, X, ChevronLeft, ArrowRight } from "lucide-react";
 import { honorIcon } from "./honorIcon.js";
-import { tiers, isRareTier } from "./medals";
-import { medalId, medalKey, readMedals, markSeen } from "./medalStore";
+import { tiers, isRareTier } from "./achievements/catalog";
+import { acknowledgeMedals, observeIndex } from "./evaluationStore";
+import { medalId, readMedals } from "./medalStore";
 import "./medalWall.css";
 
 const rules: Record<keyof typeof tiers, string[]> = {
   school: [
-    "就读于 985、211、双一流或 QS 2026 前 200 的院校。记得在教育经历里写全校名。",
-    "就读于 C9 或 QS 2026 前 50 的院校。以选中的学历记录为准。",
+    "写全院校、专业和学历，方便核对教育经历。",
+    "在教育经历中写明就读院校和学位。",
   ],
   grade: [
-    "专业前 10% 或 GPA 达到 3.6/4.0。写成「专业排名 8/100」也能识别。",
-    "专业前 3% 或 GPA 达到 3.9/4.0。排名和绩点都达标，只算分数更高的那枚。",
+    "写清专业排名或绩点，注明总人数或满绩点。",
+    "用完整的专业排名或绩点展示突出的学业表现。",
   ],
-  scholarship: ["获得国家奖学金。直接写出奖项全名就好，获奖多次也只计一次。"],
+  scholarship: ["获得国家奖学金。直接写出奖项全名就好。"],
   work: [
-    "写清任职企业、岗位和具体工作。A 档加 0.5 分，S 档加 1 分。特定专业岗位与实际任务都匹配时，可升一档。",
-    "在 S+ 企业有具体工作经历，或在指定研究机构参与研发。企业类勋章只取最高一档计分。",
+    "写清任职企业、岗位和具体工作。",
+    "在头部企业或研究机构承担具体研发任务。",
   ],
   code: [
-    "有实质改动的 PR 已合并，或承担核心模块贡献且有实现与验证记录。同一仓库取最高档，其余仓库各加 0.5 分，最多再加 1 分。",
+    "有实质改动的 PR 已合并，或承担核心模块贡献且有实现与验证记录。",
     "说明上游维护职责、具体改动和验证依据。仓库热度不计入个人贡献。",
   ],
   star: [
-    "你主导的开源项目获得至少 100 Stars。把项目名和 Star 数写在一起，方便识别。",
-    "你主导的开源项目获得至少 1,000 Stars。参与他人项目时，仓库星数不算个人成绩。",
+    "写明自己主导的开源项目及其 Star 数。",
+    "展示你主导的开源项目收获的 Stars 和实际使用情况。",
   ],
   paper: [
     "论文已发表或被录用。写上发表渠道，以及你在研究中负责的部分。",
@@ -37,12 +38,12 @@ const rules: Record<keyof typeof tiers, string[]> = {
     "获得 ICPC 亚洲区域赛金牌、Kaggle 金牌等高水平竞赛奖项。",
   ],
   product: [
-    "你主导的产品已经上线，有 100 位真实用户、50 月活、5 位付费用户，或有企业客户、实际收入等记录。",
-    "你主导的产品已有至少 1 万名真实用户。记得区分用户数和浏览量。",
+    "说明产品上线后的活跃用户或付费情况。",
+    "写清产品的实际用户规模，区分用户数和浏览量。",
   ],
   share: [
-    "技术文章达到 1 万阅读、技术账号达到 1,000 粉丝，或受邀进行技术分享。",
-    "技术内容达到 100 万阅读、账号达到 1 万粉丝，或在指定大型技术大会上演讲。",
+    "写清技术文章的阅读量或受邀分享的主题。",
+    "说明技术内容的传播范围或大会分享经历。",
   ],
   patent: ["你是已授权专利的发明人之一。写清自己的角色和授权状态。"],
   plan: [
@@ -108,18 +109,7 @@ export function MedalWall({
   const saved = useRef<HTMLButtonElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
   const [fresh, setFresh] = useState<string[]>([]);
-  useEffect(() => {
-    const reload = () => setWall(readMedals(id));
-    const sync = (e: StorageEvent) => {
-      if (!e.key || e.key === medalKey(id)) reload();
-    };
-    window.addEventListener("omni-medals", reload);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("omni-medals", reload);
-      window.removeEventListener("storage", sync);
-    };
-  }, [id]);
+  useEffect(() => observeIndex(id, index => setWall(index.wall)), [id]);
   useEffect(() => {
     if (!open) return;
     const node = dialog.current!;
@@ -135,7 +125,7 @@ export function MedalWall({
     const key = medalId(m);
     const result = wall?.items.find((item) => medalId(item) === key);
     const max = result?.max ?? m.max;
-    const value = !result && m.symbol==="work" && !m.rare ? "+0.5～1 分" : max ? "+"+max+" 分" : "仅展示";
+    const value = result?.earned ? "+" + result.earned + " 分" : "";
     return { ...m, max, value, index, key, result, label: result?.name || m.name };
   });
   const unlocked = cards.filter((m) => m.result);
@@ -186,7 +176,7 @@ export function MedalWall({
         onClick={() => {
           saved.current = null;
           setFresh(wall?.unread || []);
-          markSeen(id);
+          if (wall?.unread.length) void acknowledgeMedals(id, wall).catch(() => { /* Retry on next open. */ });
           setFilter(0);
           select(null);
           setOpen(true);
@@ -284,7 +274,7 @@ export function MedalWall({
                     <Icon index={m.index} count={m.result?.count} />
                     <b>{m.label}</b>
                     <small>
-                      {m.rare ? "稀有" : "普通"} · {m.value}
+                      {m.rare ? "稀有" : "普通"}{m.value && " · " + m.value}
                     </small>
                     {fresh.includes(m.key) && <em>新</em>}
                   </button>
@@ -298,7 +288,7 @@ export function MedalWall({
                 )}
               </div>
               <div className="mw-note">
-                点开勋章看看怎么获得。附加能力最多加 12 分。
+                点开勋章看看怎么获得。
               </div>
             </div>
             {active && (
@@ -315,21 +305,13 @@ export function MedalWall({
                 <h3>{active.label}</h3>
                 <span>
                   {active.rare ? "稀有勋章" : "普通勋章"} ·{" "}
-                  {active.result ? "已获得" : higher ? "已升级" : "未获得"} · {active.value}
+                  {active.result ? "已获得" : higher ? "已升级" : "未获得"}{active.value && " · " + active.value}
                 </span>
                 <p>{active.rule}</p>
-                {active.result?.count && <p>{active.symbol==="code" ? "来自 "+active.result.count+" 个仓库，同一仓库只计最高职责。" : "共获得 "+active.result.count+" 次，同类只加一次分。"}</p>}
-                {active.result && active.result.earned !== active.max && (
-                  <p>
-                    附加分已达上限，这枚实际计入 {active.result.earned} 分。
-                  </p>
-                )}
-                {active.result?.upgrade && (
-                  <aside>{active.result.upgrade}</aside>
-                )}
+                {active.result?.count && <p>{active.symbol==="code" ? "来自 "+active.result.count+" 个仓库。" : "共获得 "+active.result.count+" 次。"}</p>}
                 {higher && (
                   <aside>
-                    你已经点亮了「{higher.label}」，按更高的档位加分。
+                    你已经点亮了「{higher.label}」。
                   </aside>
                 )}
                 {!active.result && !higher && (

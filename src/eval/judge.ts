@@ -3,7 +3,9 @@ import {
   contradictsBaseline,
   unsupportedDivision,
 } from "./structure";
-import { observing, beginCall } from "./loop";
+import { requestJudge } from "./ai/gateway";
+export * from "./ai/gateway";
+export {parseUsage, type TokenUsage} from "./ai/usage";
 import { placeholder, tonePrompt } from "./tone";
 import { quickReview, groups } from "./skills";
 import type { AgentConfig } from "../agent";
@@ -25,10 +27,16 @@ export interface Judge {
   ) => Promise<Comment[]>;
 }
 export function mask(s: string) {
-  return s.replace(
-    /https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9](?:[ -]?\d){9}|(?:sk-|ghp_)[\w-]{10,}/gi,
-    match => /^(?:Recall|Precision|NDCG|MRR|MAP|HitRate|Hits?|Top|Pass)@(?:[1-9]\d{0,4}|k)$/i.test(match) ? match : "[隐藏]",
-  );
+  // Strip credentials before considering any @-notation exceptions.
+  return s.replace(/https?:\/\/[^\s，。；、]+/gi, url => {
+    if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:[/?#]|$)/i.test(url)) return "[开源PR链接]";
+    if (/^https:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/\d{4}\.\d+/i.test(url)) return "[论文链接]";
+    return "[隐藏]";
+  }).replace(/(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|AKIA[A-Z0-9]{16}|(?:\+?86[- ]?)?1[3-9](?:[ -]?\d){9}/gi,"[隐藏]")
+    .replace(/[\w.+-]+@[\w.-]+/g, match =>
+      /^(?:Recall|Precision|NDCG|MRR|MAP|HitRate|Hits?|Top|Pass)@(?:[1-9]\d{0,4}|k)$/i.test(match) ||
+      /^[a-z][\w-]*@v?\d{1,3}(?:\.\d{1,3}){1,2}$/i.test(match) ||
+      /^(?:docker-compose|react|torch|numpy|cuda)@\d{1,3}$/i.test(match) ? match : "[隐藏]");
 }
 import { entryKind } from "./engine";
 export function prepare(entries: Entry[], target: Target) {
@@ -106,127 +114,3 @@ export const compatible: Judge = {
     return verify(packet, raw.comments);
   },
 };
-export class OutputLimitError extends Error {}
-export class ProviderError extends Error {
-  constructor(public code: number) {
-    super("请求失败 " + code);
-  }
-}
-export function usesThinking(config: AgentConfig) {
-  return (
-    config.model === "deepseek-flash" &&
-    (/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(config.baseUrl) ||
-      /^http:\/\/127\.0\.0\.1:\d+\/__local_text\/v1$/.test(config.baseUrl))
-  );
-}
-export type TokenUsage = { input?: number; output?: number; cached?: number; total: number };
-export function parseUsage(raw: any): TokenUsage | undefined {
-  const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
-  const input = count(raw?.prompt_tokens) ?? count(raw?.input_tokens);
-  const output = count(raw?.completion_tokens) ?? count(raw?.output_tokens);
-  const cached = count(raw?.prompt_tokens_details?.cached_tokens) ?? count(raw?.prompt_cache_hit_tokens) ?? count(raw?.input_tokens_details?.cached_tokens);
-  const total = count(raw?.total_tokens) ?? (input != null && output != null ? input + output : undefined);
-  return total == null ? undefined : { total, input, output, cached };
-}
-export function requestJudge(
-  config: AgentConfig,
-  instruction: string,
-  input: unknown,
-  signal: AbortSignal,
-  usage?: (tokens: number, detail?: TokenUsage) => void,
-) {
-  return requestModel(config, instruction, input, signal, usage, false);
-}
-export function requestSummary(
-  config: AgentConfig,
-  instruction: string,
-  input: unknown,
-  signal: AbortSignal,
-  usage?: (tokens: number, detail?: TokenUsage) => void,
-) {
-  return requestModel(config, instruction, input, signal, usage, true);
-}
-async function requestModel(
-  config: AgentConfig,
-  instruction: string,
-  input: unknown,
-  signal: AbortSignal,
-  usage?: (tokens: number, detail?: TokenUsage) => void,
-  summarize = false,
-) {
-  const base = new URL(config.baseUrl);
-  if (
-    base.username ||
-    base.password ||
-    base.search ||
-    base.hash ||
-    !(
-      base.protocol === "https:" ||
-      (base.protocol === "http:" &&
-        ["localhost", "127.0.0.1"].includes(base.hostname))
-    )
-  )
-    throw Error("请使用 HTTPS 或本机接口");
-  const call = observing
-    ? beginCall(config.model, instruction, input)
-    : undefined;
-  const start = performance.now();
-  try {
-    const response = await fetch(
-      base.href.replace(/\/+$/, "") + "/chat/completions",
-      {
-        method: "POST",
-        signal,
-        redirect: "error",
-        credentials: "omit",
-        referrerPolicy: "no-referrer",
-        headers: {
-          "Content-Type": "application/json",
-          ...(config.apiKey
-            ? { Authorization: "Bearer " + config.apiKey }
-            : {}),
-        },
-        body: JSON.stringify({
-          model: config.model,
-          ...(usesThinking(config)
-            ? {
-                ...(summarize
-                  ? { thinking: { type: "disabled" }, temperature: 0 }
-                  : {
-                      thinking: { type: "enabled" },
-                      reasoning_effort: "high",
-                    }),
-                max_tokens: 16384,
-                response_format: { type: "json_object" },
-              }
-            : { temperature: 0 }),
-          messages: [
-            { role: "system", content: instruction },
-            { role: "user", content: input },
-          ],
-        }),
-      },
-    );
-    if (call) call.status = String(response.status);
-    if (!response.ok) throw new ProviderError(response.status);
-    const result = await response.json();
-    const content = result.choices?.[0]?.message?.content;
-    const detail = parseUsage(result.usage);
-    if (call) {
-      call.tokens = detail?.total;
-      if (typeof content === "string") call.content = content;
-      call.status = "invalid";
-    }
-    if (detail) usage?.(detail.total, detail);
-    if (result.choices?.[0]?.finish_reason === "length")
-      throw new OutputLimitError();
-    if (typeof content !== "string") throw Error("缺少回复");
-    const parsed = JSON.parse(
-      content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),
-    );
-    if (call) call.status = "parsed";
-    return parsed;
-  } finally {
-    if (call) call.ms = Math.round(performance.now() - start);
-  }
-}

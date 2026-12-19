@@ -2,6 +2,7 @@ import type { Facts, Entry, Evaluation, compare } from "./engine";
 import type { Sheet, Note } from "./manuscript";
 import type { Comment } from "./judge";
 import type { scoreReport } from "./competition";
+import { contributionAction, pointRole } from "./structure";
 export type ReviewData = {
   historicalAt?: number;
   decisions?: import("./reviewState").DecisionState[];
@@ -21,6 +22,7 @@ export type ReviewData = {
   entries: Entry[];
   evaluation?: Evaluation & {
     localLayout?: boolean;
+    fallbacks?: string[];
     visualCoverage?: {total:number; missing:number[]};
     readings?: import("./synthesis").Synthesis["dimensions"];
     advice?:import("./perspective").Advice;
@@ -50,6 +52,14 @@ export interface DocumentLine {
   kind: string;
   text: string;
 }
+const researchSection = /科研|论文|发表|学术研究|publications|research/i;
+const unrelated = /教育|学历|求学|院校|荣誉|竞赛|获奖|奖项|技能|education|honou?rs?|awards?|skills?/i;
+function practiceSection(group: string) {
+  return (!unrelated.test(group) ||
+    /开源项目|项目经历|研发项目|研究项目|实习经历|工程实践|projects?/i.test(group)) &&
+    /项目|实习|工作|任职|开源|实践|经历|experience|projects?|internships?|employment|open source/i.test(group);
+}
+
 export function describeLines(lines: DocumentLine[]) {
   const sections: string[] = [];
   const sectionLengths: number[] = [];
@@ -63,11 +73,23 @@ export function describeLines(lines: DocumentLine[]) {
   const locations = new Map<string, string>();
 
   for (const line of lines) {
+    // Some PDF text layers promote the first sentence after a section to
+    // a heading. Never use that sentence as an employer or repository name.
+    const body = line.text.trim();
+    const untitled = !current && practiceSection(group) && !researchSection.test(group) &&
+      pointRole(body) === "正文" && contributionAction(body) &&
+      (["bullet","ordered","text"].includes(line.kind) ||
+        (line.kind === "entry" && !/[|｜]|20\d{2}[年./-]\d/.test(body) &&
+          /^(?:本人|我|独立|参与|负责|主导|基于|通过|设计|实现|构建|搭建|开发|修复|优化|implemented|developed|built)/i.test(body) &&
+          /[，。；,;.]|.{24}/.test(body)));
     if (line.kind === "section") {
       group = line.text;
       sections.push(group);
       sectionLengths.push(0);
       current = undefined;
+    } else if (untitled) {
+      current = { id:line.id, group, title:group, points:[line.text], pointIds:[line.id] };
+      entries.push(current);
     } else if (line.kind === "entry") {
       const heading = line.text;
       current = {
@@ -78,13 +100,7 @@ export function describeLines(lines: DocumentLine[]) {
         points: [],
         pointIds: [],
       };
-      if (
-        (!/教育|学历|求学|院校|荣誉|竞赛|获奖|奖项|技能|education|honou?rs?|awards?|skills?/i.test(group) ||
-          /开源项目|项目经历|研发项目|研究项目|实习经历|工程实践|projects?/i.test(group)) &&
-        /项目|实习|工作|开源|实践|经历|experience|projects?|科研|论文|发表|学术研究|publications|research/i.test(
-          group,
-        )
-      )
+      if (practiceSection(group) || (researchSection.test(group) && !unrelated.test(group)))
         entries.push(current);
     } else if (
       current &&
@@ -100,7 +116,7 @@ export function describeLines(lines: DocumentLine[]) {
       ).length;
     }
     if (
-      /科研|论文|发表|学术研究|publications|research/i.test(group) &&
+      researchSection.test(group) &&
       !current &&
       ["bullet", "ordered", "text"].includes(line.kind) &&
       line.text.trim()

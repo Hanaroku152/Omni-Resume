@@ -1,4 +1,4 @@
-import { blocksScore, type Task } from "./scheduler";
+import { blocksScore, fallbackNotice, fallbackReviews, type Task } from "./pipeline/task";
 import { useEffect, useRef, useState } from "react";
 import "./progress.css";
 
@@ -86,9 +86,11 @@ export function ReviewProgress({
   const failed = tasks.filter(blocksScore);
   const skipped = tasks.filter(t => !blocksScore(t) && ["失败","部分完成"].includes(t.state));
   const visual=skipped.find(t=>t.id==="M3");
+  const fallbacks=fallbackReviews(tasks);
   const notice = [
+    fallbackNotice(fallbacks),
     visual ? (visual.state==="部分完成"?"部分页面采用本地排版检查":"视觉审阅未完成，已使用本地排版检查") : "",
-    skipped.some(t => t.id !== "M3") ? "部分批注未完成，已保留可核验的结果" : "",
+    skipped.some(t => t.id !== "M3" && !fallbacks.includes(t.id)) ? "部分批注未完成，已保留可核验的结果" : "",
   ].filter(Boolean).join("。");
   const partial = !busy && failed.length > 0;
   const done = !busy && !partial;
@@ -230,7 +232,7 @@ export function ReviewProgress({
         <p>
           {partial
             ? (failed.find(t => t.reason)?.reason ?? "部分评分依据缺失") + "。已保留通过校验的结果，重试后再生成总分。"
-            : [summary, tasks.some(t=>t.state==="本地补充") && "综合解读由本地生成", notice].filter(Boolean).join(" · ")}
+            : [summary, tasks.some(t=>t.id==="synthesis" && t.state==="本地补充") && "综合解读由本地生成", notice].filter(Boolean).join(" · ")}
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -250,6 +252,7 @@ export function ReviewProgress({
             <button className={partial ? "" : "oe-main"} onClick={onOpen}>
               查看报告
             </button>
+            {!partial && !stale && fallbacks.length>0 && <button onClick={onRetry} title="复用已完成的审阅，补充请求可能计费">补充审阅</button>}
             {partial && (
               <button className="oe-main" onClick={onRetry}>
                 仅重试未完成任务

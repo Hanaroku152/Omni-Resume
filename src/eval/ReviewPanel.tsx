@@ -31,8 +31,9 @@ import {
   privacyCopy,
   type Settings,
 } from "./models";
+import { fingerprint } from "./pipeline/fingerprint";
+import { blocksScore } from "./pipeline/task";
 import {
-  blocksScore,
   taskPlan,
   type ReviewCache,
   type Task,
@@ -95,7 +96,7 @@ export function ReviewPanel({
   done: (s: Session, completed?: {score:number; medals:import("./medals").Medal[]}) => void;
   close: () => void;
 }) {
-  const [previous] = useState(initialSession);
+  const [previous, setPrevious] = useState(initialSession);
   const prepared = useRef<Session | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const abort = useRef<AbortController | null>(null);
@@ -442,28 +443,21 @@ export function ReviewPanel({
           timeout: pipeline.timeoutMs,
           progress: (next:Task[])=>{recent=next;setTasks(next)},
         };
-        const response = onlyVision && result ? await retryVisual(result,options) : await reviewDocument(context,options,synthesis ?? previous?.synthesis,skipSummary.current.signal);
+        const response = onlyVision && result ? await retryVisual(result,options) : await reviewDocument(context,options,synthesis ?? previous?.synthesis,skipSummary.current.signal,before);
         controller.signal.throwIfAborted();
+        // A restored backup contains a digest, never the original API endpoint.
+        if (previous && /^scope:[a-f0-9]{64}$/.test(previous.last.key)) {
+          const {key} = reviewSnapshot(facts,response.assessment.r,options.models,privateMode,jd,response.goals);
+          const scope = await fingerprint(key).catch(() => undefined);
+          controller.signal.throwIfAborted();
+          if (scope && previous.last.key === "scope:" + scope)
+            setPrevious({...previous,last:{...previous.last,key}});
+        }
         outcome="结束";
-        recent=onlyVision?response.tasks.filter(t=>t.id==="M3"):response.tasks;
+        recent=response.currentTasks;
         prepared.current = null;
         setResult(response);
-        setTasks(
-          response.tasks.map((t) => {
-            const prev = before.find((p) => p.id === t.id);
-            if(onlyVision && t.id!=="M3" && prev)return prev;
-            return {
-              ...t,
-              attempts: (prev?.attempts ?? 0) + (t.attempts ?? Number(!!t.requested)),
-              elapsedMs: (prev?.elapsedMs ?? 0) + t.ms,
-              usage: [...(prev?.usage ?? []), ...(t.usage ?? []).map(u => ({
-                ...u, attempt: u.attempt + (prev?.attempts ?? Number(!!prev?.requested)),
-              }))],
-              tokens:
-                prev?.tokens == null ? t.tokens : prev.tokens + (t.tokens ?? 0),
-            };
-          }),
-        );
+        setTasks(response.tasks);
         setComments([]);
     } catch {
       if(controller.signal.aborted)outcome="停止";

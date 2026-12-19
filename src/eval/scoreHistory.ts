@@ -1,4 +1,4 @@
-export type Point = { time: number; score: number; reportId?: string };
+export type Point = { time: number; score: number; reportId?: string; scope?:string };
 export const historyKey = (id:string) => "omni.score." + id;
 
 export function readScores(id:string): Point[] {
@@ -28,3 +28,5 @@ export function geometry(points: Point[], width:number, height:number) {
     y:height/2+((low+high)/2-score)*(height-10)/range,
   }));
 }
+
+export function comparable(a?:Point,b?:Point) { return !!a?.scope && a.scope===b?.scope; }

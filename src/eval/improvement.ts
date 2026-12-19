@@ -1,3 +1,4 @@
+import {dimensionOf,type DimensionId} from "./domain/dimensions";
 import { entryEvidence, trackFor } from "./practice";
 import type { Evaluation, Facts } from "./engine";
 import {workScore} from "./experience";
@@ -20,13 +21,13 @@ type Item = {
   advice?: string;
   quote?: string;
 };
-type Dimension = { label: string; score: number | null; lines: Item[] };
+type Dimension = { id?: DimensionId; label: string; score: number | null; lines: Item[] };
 
 type Phase = { title: string; steps: string[]; target: number };
 
 export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacement = true, summerPlacement = false) {
   const current = d.score;
-  const ceiling = ["视觉排版","表达质量","方向覆盖","岗位匹配"].includes(d.label) ? 100 : 150;
+  const ceiling = ["visual","writing","matching"].includes(dimensionOf(d) ?? "") ? 100 : 150;
   if (current == null || current >= ceiling) return;
   const gap = (p: Item) => p.max > p.earned;
   const plan = (title: string, steps: string[], target = current): Phase => ({
@@ -80,7 +81,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       .join("、") ||
     (Object.hasOwn(profiles, role) && profiles[role].slice(0, 2).join("、")) ||
     role + "的核心任务";
-  if (d.label === "实习与工作") {
+  if (dimensionOf(d) === "experience") {
     const jobs = d.lines.flatMap((l) => (l.work ? [l.work] : []));
     const campus = stage.endsWith("实习") || stage === "应届校招";
     const relevant = jobs.find(j=>j.relevant && j.owned && j.match >= 14);
@@ -90,21 +91,21 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       const next = jobs.map(j=>j!==active ? j : {...j,live:true, measured:true,
         quality:j.quality+gain,merit:Math.min(100,j.merit+gain)}).sort((a,b)=>b.merit-a.merit);
       return timeline(undefined,plan(active.title,[trackFor(role)?.trial ?? "整理验收条件和可复核的对照结果。"]),
-        plan("深化当前实习",["以当前任务实际上线并完成同条件验证为前提，不重复计算实习段数。"],workScore(next,stage)));
+        plan("深化当前实习",["跟进当前任务上线，在相同条件下验证改动前后的差异。"],workScore(next,stage)));
     }
     if (summerPlacement && allowPlacement && campus && roles[0]) {
       const projected = projectedDelivery(jobs,stage,role,true);
       if (projected > current) return timeline(undefined,undefined,plan("暑期实习",[
         "先投暑期岗，不必在投递前再赶一段日常实习。优先看能独立负责"+role+"核心任务的团队。",
         trackFor(role)?.trial ?? "保留任务验收记录和同条件下的对比结果。",
-        "预计分数以完成一项不同于现有经历的线上交付并验证结果为前提。仅获得录用不加分。"
+        "争取把一项新任务从方案做到上线，并跟进实际效果。"
       ],projected));
     }
     if (relevant) {
       const projected = campus && allowPlacement && roles[0]
         ? projectedDelivery(jobs, stage, role, true) : current;
       const months = projected > current ? plan("完成对口实习", [
-        "预估以在新实习中独立交付并上线一项任务、保留同条件对比和可复核的结果为前提。仅获得录用不加分。"
+        "争取独立负责一项上线任务，在相同条件下比较改动前后的结果。"
       ], projected) : undefined;
       if (relevant.live && relevant.measured && relevant.depth>0) return months && timeline(undefined, undefined, months);
       const entry = f.entries[relevant.entry];
@@ -144,8 +145,8 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       ),
     );
   }
-  if (d.label === "教育背景") return;
-  if (d.label === "岗位匹配" || d.label === "方向覆盖") {
+  if (dimensionOf(d) === "education") return;
+  if (dimensionOf(d) === "matching") {
     const parts = d.lines
       .filter((l) => l.name !== "优先条件")
       .flatMap((l) => l.parts || []);
@@ -153,9 +154,10 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     const selected = parts.filter(p=>p.max>0 && p.earned/p.max < .75)
       .sort((a,b)=>(b.max*.75-b.earned)-(a.max*.75-a.earned)).slice(0,2);
     // Project a verified outcome only for a specific existing application.
-    const applied = r.abilities.filter(a => a.level === .75 && a.entry != null && a.excerpt &&
+    const applications = r.abilities.filter(a => a.level === .75 && a.entry != null && a.excerpt &&
       parts.some(p => p.name === a.name && p.max > 0 && p.earned >= .75 * p.max && p.earned < p.max))
-      .sort((a,b) => b.weight - a.weight)[0];
+      .sort((a,b) => b.weight - a.weight);
+    const applied=applications[0];
     if (!selected.length && !applied) return;
     const examples:Record<string,string> = {
       任务编排:"把多步任务拆成可恢复的步骤，让中断的任务从失败处继续。",
@@ -184,9 +186,14 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     // With no new skill to build, verifying an existing implementation can
     // happen in weeks. Do not count the same result again in the last phase.
     const early = !weeks && applied?.corroborated;
-    return {...timeline(undefined,early ? months : weeks,early ? undefined : months), skills, verifiedSkill: applied?.name};
+    const next = early && applications.find(a=>a.name!==applied.name && a.entry!==applied.entry);
+    const later = next ? plan("在另一段经历验证「"+next.name+"」",[
+      "以「"+f.entries[next.entry!].title+"」为例，"+(trackFor(role)?.trial ?? "固定输入和验收标准，保留对照结果。"),
+      "为这次改动单独记录测试结果。"
+    ],base(l=>(l.parts??[]).reduce((n,p)=>n+([applied.name,next.name].includes(p.name)?p.max-p.earned:0),0))) : undefined;
+    return {...timeline(undefined,early ? months : weeks,early ? later : months), skills, verifiedSkill: applied?.name};
   }
-  if (d.label === "项目质量") {
+  if (dimensionOf(d) === "project") {
     if (d.lines.length) {
       // A reported latency is not itself a reason to ask for another benchmark.
       for (const project of d.lines) {
@@ -252,7 +259,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       ),
     );
   }
-  if (d.label === "科研论文" && current < 80) {
+  if (dimensionOf(d) === "research" && current < 80) {
     return timeline(
       undefined,
       plan("复现一个相关结果", [
@@ -271,7 +278,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       ),
     );
   }
-  if (d.label === "表达质量") {
+  if (dimensionOf(d) === "writing") {
     const gaps = d.lines
       .filter((l) => gap(l) && l.advice)
       .sort((a, b) => b.max - b.earned - (a.max - a.earned))
@@ -297,7 +304,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       ),
     );
   }
-  if (d.label !== "视觉排版") return;
+  if (dimensionOf(d) !== "visual") return;
   const actions = new Map<string, string>();
   const measuredScan = scanLoad(f);
   if (measuredScan?.smallType) actions.set("body","适当放大正文字号，检查长段换行和末页留白。");

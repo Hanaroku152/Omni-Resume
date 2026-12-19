@@ -1,4 +1,4 @@
-import {asserted} from "./claims";
+import {asserted, unsupportedSplit} from "./claims";
 import type { Entry } from "./engine";
 import type { WorkRecord } from "./experience";
 import { pointRole, unsupportedDivision } from "./structure";
@@ -19,7 +19,9 @@ export function entryReview(
   // when the primary assessment just lists duties or generalises across unrelated tasks.
   const usable = (s?: string) =>
     s &&
-    s.length <= 98 &&
+    !(job && !job.owned && /独立负责|独立完成|承担完整交付|主导了|职责明确|交付边界清楚/.test(s)) &&
+    s.length <= 98 && !unsupportedSplit(s,text) &&
+    !(job && (job.ownership ?? 0) < 15 && /独立负责|主导了|独立完成|独自承担/.test(s)) &&
     (job || !unsupportedDivision(s, [e])) &&
     !/建议|补充|可以先|改写|教程复刻|照搬|(?:其他|其余|所有|全部).{0,8}(?:缺少|缺乏|都没|均未)/.test(
       s,

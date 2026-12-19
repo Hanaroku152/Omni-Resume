@@ -41,7 +41,7 @@ test("新增分数延伸曲线，刷新后保持静止",async({page})=>{
     const read=Storage.prototype.getItem;
     Storage.prototype.getItem=function(key){
       if(key.startsWith("omni.score.") && !read.call(this,key))
-        this.setItem(key,JSON.stringify([{time:1000,score:70}]));
+        this.setItem(key,JSON.stringify([{time:1000,scope:"same",score:70}]));
       return read.call(this,key);
     };
     document.addEventListener("animationstart",event=>{
@@ -53,7 +53,7 @@ test("新增分数延伸曲线，刷新后保持静止",async({page})=>{
   await expect(value).toHaveText("70.0");
   await page.evaluate(()=>{
     const key=Object.keys(localStorage).find(k=>k.startsWith("omni.score."))!;
-    localStorage.setItem(key,JSON.stringify([{time:1000,score:70},{time:2000,score:81.5}]));
+    localStorage.setItem(key,JSON.stringify([{time:1000,scope:"same",score:70},{time:2000,scope:"same",score:81.5}]));
     window.dispatchEvent(new CustomEvent("omni-score",{detail:key.slice("omni.score.".length)}));
   });
   await expect(page.locator("body")).toHaveAttribute("data-grew","yes");

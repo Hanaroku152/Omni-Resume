@@ -87,8 +87,29 @@ export function visualRows(region: Region) {
   }
   return rows;
 }
+export function originalQuote(text:string,quote:string,prefix?:string,suffix?:string){
+  const positions:number[]=[];
+  let normalized="";
+  for(let i=0;i<text.length;i++){
+    if(/[\s\u200b\u00ad]/u.test(text[i]))continue;
+    positions.push(i);
+    normalized+=text[i];
+  }
+  const exact=quote.replace(/[\s\u200b\u00ad]/gu,"");
+  if(exact.length<2||maskedQuote(exact))return;
+  const start=uniqueSpan(normalized,{exact,prefix,suffix});
+  if(start<0)return;
+  const first=positions[start], last=positions[start+exact.length-1]+1;
+  for(const m of text.matchAll(/\[(?:隐藏|开源PR链接|论文链接)\]/g))
+    if(m.index!<last && m.index!+m[0].length>first)return;
+  return text.slice(first,last);
+}
+
+const maskedQuote = (s:string) => /\[(?:隐藏|开源PR链接|论文链接)\]/.test(s);
+const fold = (s:string) => s.replace(/[，：；（）]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
 export function uniqueSpan(text: string, ref: Anchor) {
-  const exact = clean(ref.exact ?? "");
+  text = fold(text);
+  const exact = fold(clean(ref.exact ?? ""));
   if (!exact) return -1;
   const hits: number[] = [];
   for (let i = text.indexOf(exact); i !== -1; i = text.indexOf(exact, i + 1))
@@ -96,8 +117,8 @@ export function uniqueSpan(text: string, ref: Anchor) {
   if (hits.length === 1) return hits[0];
   const matches = hits.filter(
     (i) =>
-      text.slice(0, i).endsWith(clean(ref.prefix ?? "")) &&
-      text.slice(i + exact.length).startsWith(clean(ref.suffix ?? "")),
+      text.slice(0, i).endsWith(fold(clean(ref.prefix ?? ""))) &&
+      text.slice(i + exact.length).startsWith(fold(clean(ref.suffix ?? ""))),
   );
   return matches.length === 1 ? matches[0] : -1;
 }
@@ -158,7 +179,13 @@ export function resolveAnchor(lines: Region[], ref: Anchor): EvidenceMark {
   const text = glyphs.map((g) => g.char).join("");
   const start = uniqueSpan(text, ref),
     end = start + clean(ref.exact).length;
-  if (start < 0) return { ...ref, kind: "text", boxes: [] };
+  if (start < 0) {
+    if (regions.length === 1 && ref.id && originalQuote(regions[0].text, ref.exact, ref.prefix, ref.suffix)) {
+      const {page,x,y,w,h}=regions[0];
+      return {...ref, kind:"block", boxes:[{page,x,y,w,h}]};
+    }
+    return { ...ref, kind: "text", boxes: [] };
+  }
   return {
     ...ref,
     kind: "text",

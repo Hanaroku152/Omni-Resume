@@ -96,7 +96,7 @@ export function visualScore(checks: Decision[], facts: Facts) {
     record(
       "length",
       Math.max(0, scan.load - (shared * average) / 4),
-      scan.reason + (shared ? " 连续长段已单列，扣分不叠加。" : ""),
+      scan.reason + (scan.readingLimit < 100 ? " 小字号与连续长段同时出现，排版最高 " + scan.readingLimit + " 分。" : "") + (shared ? " 连续长段已单列，扣分不叠加。" : ""),
     );
   } else if (facts.stable) {
     const counts = facts.entries
@@ -272,8 +272,8 @@ export function visualScore(checks: Decision[], facts: Facts) {
   const limit =
     facts.stable &&
     facts.visualFacts?.some((e) => e.id === "clip" && e.loss === 1)
-      ? 80
-      : 100;
+      ? Math.min(80, scan?.readingLimit ?? 100)
+      : scan?.readingLimit ?? 100;
   const score = total
     ? Math.min(
         limit,

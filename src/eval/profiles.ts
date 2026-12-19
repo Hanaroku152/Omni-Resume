@@ -115,7 +115,7 @@ export const vocabulary: Record<string, RegExp> = {
   数据质量: /清洗|校验|去重|缺失值|同源隔离|污染检测|去污染|按来源切分/,
 };
 export const policy = {
-  version: "11.0",
+  version: "12.4",
   longLine: 120,
   bodyPt: 8.5,
   minLineRatio: 1.2,
@@ -198,7 +198,7 @@ function literal(word: string) {
     "i",
   );
 }
-export type Need = { label: string; bonus: boolean };
+export type Need = { label: string; bonus: boolean; semantic?: boolean };
 export function parseJD(text: string): Need[] {
   const result = new Map<string, Need>();
   let optional = false;
@@ -286,7 +286,7 @@ export function blend(target: Target, includeSpecialties = false) {
       }
     }
   }
-  for (const { label, bonus } of target.needs) {
+  for (const { label, bonus, semantic } of target.needs) {
     const name = label.trim();
     if (!name) continue;
     const key = name.toLowerCase(),
@@ -300,14 +300,14 @@ export function blend(target: Target, includeSpecialties = false) {
     const source = bonus ? "JD 加分" : "JD 要求";
     if (prev) {
       if (!prev.sources.includes(source)) prev.sources.push(source);
-      if (!bonus) prev.weight = policy.must;
+      if (!bonus && !semantic) prev.weight = policy.must;
       continue;
     }
     map.set(name, {
       name,
       sources: [source],
       test: (t) => terms.some((r) => r.test(t)),
-      weight: bonus ? 0 : policy.must,
+      weight: bonus || semantic ? 0 : policy.must,
     });
   }
   return [...map.values()];

@@ -8,12 +8,18 @@ export function roleFamily(role: string) {
 }
 // Work, projects, education, research, fit, writing, layout.
 const stageWeights: Record<string, number[]> = {
-  日常实习: [20, 40, 10, 0, 15, 10, 5],
-  暑期实习: [33, 32, 10, 0, 10, 10, 5],
+  日常实习: [24, 36, 10, 0, 15, 10, 5],
+  暑期实习: [39, 26, 10, 0, 10, 10, 5],
   应届校招: [39, 26, 10, 0, 10, 10, 5],
   社招: [57, 13, 5, 0, 10, 10, 5],
   转岗: [27, 33, 5, 0, 20, 10, 5],
 };
+// Shift toward work only with relevant practice. Keep the stage allocation
+// as the fallback when there is no placement or only unrelated employment.
+export function workShare(stage: string, deliveries: number) {
+  const minimum = stage === "社招" ? .90 : stage === "应届校招" ? .70 : 0;
+  return Math.max(minimum, [0, .60, .75, .85][Math.min(3, deliveries)]);
+}
 export function weightsFor(t: Target) {
   const weights = [...(stageWeights[t.stage] ?? stageWeights.日常实习)];
   const family = roleFamily(t.roles[0] ?? "");
@@ -21,7 +27,7 @@ export function weightsFor(t: Target) {
     family === "research"
       ? 35
       : family === "algorithm" ||
-          t.needs.some((n) => !n.bonus && /论文|发表|科研/.test(n.label))
+          t.needs.some((n) => !n.semantic && !n.bonus && /论文|发表|科研/.test(n.label))
         ? 20
         : 0;
   if (research) {

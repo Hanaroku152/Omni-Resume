@@ -63,13 +63,33 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
     const id = line(n);
     const rank =
       (focus[0]?.test(text) ? 5 : focus.some((f) => f?.test(text)) ? 3 : 0) +
-      (n.edit ? 4 : 0) +
+      (n.edit?.draft ? 4 : n.edit ? 1 : 0) +
+      (n.rule === "L2" && n.targets?.some(t=>t.boxes.length) ? 5 : 0) +
+      (topic?.startsWith("metric.") || topic?.startsWith("evidence.") ? 3 : 0) -
+      (n.edit && !n.edit.draft && /^(?:将|把)[“「"][^”」"]{1,5}[”」"]改为/.test(n.body) ? 4 : 0) +
       (n.quote ? 2 : 0) +
       (id ? 1 : 0) +
       (n.type === "亮点" && /\d/.test(n.quote ?? "") ? 2 : 0) -
       (n.severity === "参考" || n.severity === "优化" ? 2 : 0);
     return { n, topic, id, rank };
   });
+  // Compare the original span, even when one producer has no entry index.
+  const compact = (s:string) => s.replace(/[\s，,。；;：:]/g,"");
+  function redundant(a:Note,b:Note) {
+    if (!line(a) || line(a)!==line(b) || !a.quote || !b.quote ||
+        a.type==="核对" || b.type==="核对" || a.type==="亮点" || b.type==="亮点") return false;
+    const x=compact(a.quote), y=compact(b.quote);
+    if (Math.min(x.length,y.length)<6 || !(x.includes(y)||y.includes(x))) return false;
+    const one=a.title+a.body, two=b.title+b.body;
+    return a.title===b.title || [
+      /一致率|一致性.{0,8}(?:效果|准确率)/,
+      /各环节|分别证明|各自贡献|共用.{0,5}结果|拆分.{0,6}收益/,
+      /(?:测试|评测|压测)(?:环境|条件|口径)/,
+      /基线|对照组|对照版本/,
+      /成功判定|成功标准|判定标准/,
+    ].some(re=>re.test(one)&&re.test(two));
+  }
+  rows.sort((a,b)=>Number(b.n.severity==="优先")-Number(a.n.severity==="优先") || b.rank-a.rank);
   function take({ n, topic, id }: (typeof rows)[number]) {
     const key = JSON.stringify([
       n.type,
@@ -82,7 +102,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
       n.targets,
       n.edit,
     ]);
-    if (seen.has(key)) return;
+    if (seen.has(key) || [...chosen].some(o=>redundant(n,o))) return;
     seen.add(key);
     chosen.add(n);
     if (id) occupied.add(id);
@@ -106,10 +126,15 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
       pending.sort((a, b) => weight(b) - weight(a));
       const row = pending.shift()!;
       const { n, id, topic } = row;
+      if ([...chosen].some(o=>redundant(n,o))) continue;
       if (id && occupied.has(id)) {
         const peers = [...chosen].filter((o) => line(o) === id);
         if (
-          positive ||
+          (positive && (n.rule !== "C1" || peers.some(o=>
+            o.type==="核对" || o.severity==="优先" || o.type==="亮点" || !o.quote ||
+            !n.quote || o.quote.includes(n.quote) || n.quote.includes(o.quote) ||
+            o.targets?.some(t=>t.kind==="block") || n.targets?.some(t=>t.kind==="block")
+          ))) ||
           peers.length >= 2 ||
           !n.quote ||
           peers.some(
@@ -138,5 +163,13 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
       left--;
     }
   }
-  return [...chosen];
+  // OCR and offline replay can only anchor a whole paragraph. Keep one card
+  // when the line gives a useful workload but a separate change lacks a baseline.
+  return [...chosen].map(n=>{
+    if (n.rule !== "C2" || !n.quote || !n.lineId || n.type==="核对" || n.severity==="优先") return n;
+    const mark=notes.find(p=>p.rule==="C1" && p.type==="亮点" && p.lineId===n.lineId &&
+      p.title==="保留负载规模" && !chosen.has(p) && p.quote && p.quote.length<=32 &&
+      !p.quote.includes(n.quote!) && !n.quote!.includes(p.quote) && !n.body.includes(p.quote));
+    return mark ? {...n, body:"保留「"+mark.quote+"」这组规模数据。"+n.body} : n;
+  });
 }

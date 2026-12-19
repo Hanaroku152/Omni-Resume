@@ -1,9 +1,9 @@
 import { useLayoutEffect, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, TrendingUp, X } from "lucide-react";
-import { historicalReport, removeReport } from "./reportStore";
-import { openReview } from "./output";
-import { geometry, historyKey, readScores, writeScores, type Point } from "./scoreHistory";
+import { historicalReport } from "./reportStore";
+import { observeIndex, removeEvaluation } from "./evaluationStore";
+import { comparable, geometry, readScores, type Point } from "./scoreHistory";
 import "./scoreHistory.css";
 
 const date = new Intl.DateTimeFormat("zh-CN",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -34,7 +34,7 @@ function Curve({points,select,index,grow,view}:{points:Point[];grow?:boolean; se
   const grad=useId();
   const w=select?280:100, h=select?82:28;
   const coords=geometry(points,w,h);
-  const path=coords.map(({x,y},i)=>(i?"L":"M")+x+","+y).join(" ");
+  const path=coords.map(({x,y},i)=>(comparable(points[i],points[i-1])?"L":"M")+x+","+y).join(" ");
   const last=coords.length-1;
   const prior=coords[last-1],end=coords[last];
   const i=index!=null && coords[index]?index:last;
@@ -55,7 +55,7 @@ function Curve({points,select,index,grow,view}:{points:Point[];grow?:boolean; se
       <rect className="sh-reveal" x={prior.x} width={w-prior.x} height={h}/>
     </clipPath>}
     <g clipPath={grow?"url(#"+grad+"-cut)":undefined}>
-    <path d={path+"V"+h+"H5Z"} fill={"url(#"+grad+")"}/>
+    {points.every(p=>comparable(p,points[0])) && <path d={path+"V"+h+"H5Z"} fill={"url(#"+grad+")"}/>}
     <path d={path} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/>
     {view && coords.map(({x,y},j)=>points[j].reportId && <circle key={j} cx={x} cy={y} r="2.7" fill="currentColor"/>)}
     </g>
@@ -82,7 +82,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
     if(!tab)return setError("请允许弹出窗口后再试。");
     tab.opener=null;
     try {
-      const report=await historicalReport(id,p.reportId);
+      const [report,{openReview}]=await Promise.all([historicalReport(id,p.reportId),import("./output")]);
       if(tab.closed)return;
       if(!report){tab.close();setError("此浏览器里没有这份报告。");return}
       openReview({...report,historicalAt:p.time},undefined,undefined,tab);
@@ -99,22 +99,15 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
   function close(){
     setMode("closed"); setConfirm(false); setError(""); select(undefined);
   }
-  useEffect(()=>{
-    const sync=(e:Event)=>{
-      if (e instanceof StorageEvent ? e.key && e.key!==historyKey(id) : (e as CustomEvent).detail!==id) return;
-      const next=readScores(id);
-      setPendingHint(!(e instanceof StorageEvent) && !!next.at(-1)?.reportId);
+  useEffect(() => observeIndex(id, ({scores}, arrival) => {
+    setPoints(scores);
+    if (arrival) {
+      setPendingHint(!!scores.at(-1)?.reportId);
       setHint(false);
-      setArrival(next.at(-1)?.time);
-      setPoints(next);close();
-    };
-    window.addEventListener("storage",sync);
-    window.addEventListener("omni-score",sync);
-    return ()=>{
-      window.removeEventListener("storage",sync);
-      window.removeEventListener("omni-score",sync);
-    };
-  },[id]);
+      setArrival(scores.at(-1)?.time);
+      close();
+    }
+  }, true), [id]);
   // The report opens in another tab. Start the timer only back in the editor.
   useEffect(()=>{
     if(open){setPendingHint(false);setHint(false);return}
@@ -186,7 +179,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
     setMode(next);
   }
   const n=points.length, last=points[n-1], point=points[index??n-1]??last;
-  const grow=n>1 && !covered && arrival===last.time;
+  const grow=comparable(last,points[n-2]) && !covered && arrival===last.time;
   const cluster=trigger.current?.closest(".review-cluster");
   const menu=cluster?.querySelector<HTMLButtonElement>(".review-menu-toggle");
   const anchor=menu ?? trigger.current;
@@ -200,7 +193,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
         <TrendingUp size={18} aria-hidden="true" className={n<2?"sh-icon":undefined}/>
         {n>1 && <Curve grow={grow} points={points.slice(-12)}/>}
         {last && <ScoreNumber to={last.score} from={grow?points[n-2].score:undefined}/>}
-        {n>1 && <Delta value={last.score-points[n-2].score}/>}
+        {comparable(last,points[n-2]) && <Delta value={last.score-points[n-2].score}/>}
       </button>
       {box && cluster && !open && !covered && createPortal(
         <div role="status" className="review-invite sh-invite" style={{left:box.left+box.width/2,top:box.bottom+11}}>
@@ -224,21 +217,20 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
             <button className="sh-entry" disabled={!p.reportId} onClick={()=>view(p)} onFocus={()=>select(i)}
               aria-label={date.format(p.time)+" "+p.score.toFixed(1)+" 分，"+(p.reportId?"查看报告":"仅分数")}>
             <time>{date.format(p.time)}</time><b>{p.score.toFixed(1)}</b>
-            {i>0?<Delta value={p.score-points[i-1].score}/>:<span>—</span>}
+            {comparable(p,points[i-1])?<Delta value={p.score-points[i-1].score}/>:<span>—</span>}
             {p.reportId?<ArrowUpRight size={15}/>:<small>仅分数</small>}
             </button>
           </li>
         })}</ol>
         {error && <p role="alert">{error}</p>}
         {confirm && <p className="sh-hint">清空评分和历史报告？只保留最近一份报告。</p>}
-        <footer>{!confirm && n>1?<>较首次 <Delta value={last.score-points[0].score}/></>:null}
+        <footer>{!confirm && n>1 && points.every(p=>comparable(p,last))?<>较首次 <Delta value={last.score-points[0].score}/></>:null}
           {confirm && <button onClick={()=>setConfirm(false)}>取消</button>}
           <button disabled={clearing || busy} onClick={async()=>{
             if(!confirm){setConfirm(true);return}
             setClearing(true);
             try {
-              await removeReport(id,true);
-              if(!writeScores(id,[]))setError("评分记录清空失败。");
+              await removeEvaluation(id,true);
             } catch { setError("清空失败，请稍后再试。"); }
             finally { setClearing(false); }
           }}>{confirm?"确认清空":"清空记录"}</button>

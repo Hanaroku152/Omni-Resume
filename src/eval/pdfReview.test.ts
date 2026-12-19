@@ -38,6 +38,17 @@ const sample: PdfPage = {
   })),
 };
 const input = pdfDocument("demo.pdf", [sample]);
+it.each(["","• "])("PDF 无独立标题的项目正文保留原稿坐标 %s",prefix=>{
+  const body = "独立开发订单服务，基于 Kafka 实现异步投递。";
+  const runs = ["示例同学","项目经历",prefix+body,"技能清单"].map((text,i)=>({
+    text,x:32,y:20+i*20,w:320,h:11,
+  }));
+  const doc = pdfDocument("example.pdf",[{...sample,runs}]);
+  const entry = doc.facts.entries[0];
+  expect(entry?.points[0]).toContain(body);
+  expect(doc.originals.get(entry.pointIds![0])).toContain(body);
+  expect(entry.pointRows).toEqual([1]);
+});
 const run = (facts: Facts) => evaluate(facts, target);
 const facts = input.facts;
 const base = run(facts);

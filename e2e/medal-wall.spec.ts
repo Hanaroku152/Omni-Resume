@@ -35,10 +35,10 @@ test("勋章墙引导测评，展示和记住这份简历的勋章", async ({ pa
   await wall.getByRole("button", { name: "稀有 10" }).click();
   await expect(wall.locator(".mw-card")).toHaveCount(10);
   await wall.getByRole("button", { name: /国家奖学金/ }).click();
-  await expect(wall.locator(".mw-detail")).toContainText("+1.5 分");
+  await expect(wall.locator(".mw-detail")).not.toContainText("+1.5 分");
   await page.keyboard.press("Escape");
   await wall.getByRole("button", { name: /高星项目/ }).click();
-  await expect(wall.locator(".mw-detail")).toContainText("1,000 Stars");
+  await expect(wall.locator(".mw-detail")).toContainText("主导的开源项目");
   await wall.locator(".mw-detail .mw-cta").click();
   await expect(wall).toHaveCount(0);
   await expect(page.locator(".oe-dialog")).toBeVisible();

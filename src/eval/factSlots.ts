@@ -1,3 +1,4 @@
+import { unconfirmed } from "./claims";
 import type { Facts } from "./engine";
 import { mask, type Packet } from "./judge";
 import { classifyEmployer } from "./employer";
@@ -106,7 +107,7 @@ export function decodeSlots(raw: unknown, data: Input) {
       continue;
     if (
       ["accepted", "honor", "verified", "own", "current"].includes(k) &&
-      /未|计划|拟|目标|无权|并非|不再|离职|not |pending/i.test(source)
+      unconfirmed(source)
     )
       continue;
     if (
@@ -203,30 +204,23 @@ export function adaptFacts(f: Facts, slots: Slot[] = []) {
     const excluded: number[] = [];
     const points = e.points.map((point, j) => {
       const ref = i + "." + j;
-      const item = slots.find(
-        ([r, k]) => r === ref && (k === "planned" || k === "other"),
-      );
       const local =
-        /^(?:计划负责|拟开展|打算|待开发|暂未启动)|^(?!.*[，,]).*尚未开始/.test(
+        /^(?:计划(?:负责|实现|开发|开展|引入|验证)|拟于|后续计划|拟开展|打算|待开发|暂未启动)|^(?!.*[，,]).*尚未开始/.test(
           point.trim(),
         )
           ? "planned"
-          : /^(?:导师负责|观摩|旁听|他人实现)/.test(point.trim())
+          : /^(?:导师负责|团队负责|观摩|旁听|他人实现)/.test(point.trim())
             ? "other"
             : undefined;
       if (
-        (local || (item && point.includes(item[2]))) &&
-        !/已经|已完成|已实现|已上线|本人|我负责|我独立|但|其中我|[，,](?:目前)?已|[。；;]\s*\S/.test(
+        local &&
+        !/已经|已完成|已实现|已上线|本人|个人负责|我负责|我独立|[，,]我|但|其中我|[，,](?:目前)?已|[。；;]\s*\S/.test(
           point,
-        ) &&
-        (local ||
-          (item?.[1] === "planned"
-            ? /^(?:计划(?:负责|实现|开发|开展|引入|验证)|拟开展|打算|待开发|拟于|后续计划)/
-            : /^(?:导师负责|团队负责|观摩|旁听|他人实现)/
-          ).test(point.trim()))
+        )
       ) {
         excluded.push(j);
-        evidence.push(item ?? [ref, local!, mask(point).slice(0, 80)]);
+        const item = slots.find(([r,k,q])=>r===ref && k===local && point.includes(q));
+        evidence.push(item ?? [ref, local, mask(point).slice(0, 80)]);
         return "";
       }
       return point;

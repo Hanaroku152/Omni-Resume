@@ -124,7 +124,7 @@ type Source = Pick<Entry, "points"> &
   Partial<Pick<Entry, "group" | "title" | "heading" | "technicalProof">>;
 const responsibility =
   /^(?:我的职责|本人职责|个人职责|负责范围|团队分工|项目职责|主要职责|我的角色|角色|职责)[：:]/;
-const continuation =
+export const continuation =
   /^(?:(?:使用|采用|在)?(?:相同|同一|固定).{0,20}(?:负载|并发|设备|单卡|环境|题集|回归|验证|测试|场景)|在(?:测试|预发|沙箱|相同|固定|同一)|(?:修复|优化|改动|调整)前|(?:经|通过)?(?:复测|回放|重放|实测|压测)[，：:]|验证[：:]|测试结果[：:]|该(?:方案|模块|改动|优化|策略)|上述(?:方案|改动)|针对该|对此|验证结果[：:])/;
 const newSubject =
   /(?:^|[。；，;])\s*(?=(?:另一个|另一项|另一段|另外一|其他|其它|另有|另负责|同时负责|另外负责|另一)(?:[^，。；]{0,12})(?:项目|模块|接口|任务|系统|实验|链路|服务|应用|组件|功能|页面|模型|团队|平台|数据集))/;
@@ -246,7 +246,11 @@ export function entryEvidence(entry: Source, role = "") {
   const cases = taskUnits(points).flatMap(({ raw, index }) => {
     const text = asserted(raw).trim();
     const s = text;
-    const backed = entry.technicalProof?.some(p=>p.index===index && s.includes(p.method) && s.includes(p.quote)) ?? false;
+    // Resolve a scoped before/after pair from the same task, even when an
+    // auxiliary reader timed out. A difficulty adjective is not evidence.
+    const backed = !/团队负责|导师负责|他人|仅记录|仅旁听|未实测|未验证|计划|预计|尚未|未实现|无基线|不具可比性/.test(raw) &&
+      /(?:设计|实现|修复|采用|引入|改造|重构|改为|拆分|改用|基于|重写|替换)[^，。；]{4,48}/.test(s) &&
+      /(?:同一|固定|同等|相同|基线|对照|A\/B|同批|同样)[^。；]{1,36}\d+(?:\.\d+)?[^，。；]{0,9}(?:降至|提升至|降到|提高到|缩短至|升至|减至|增至|→|->)\s*\d/.test(s);
     if ((!backed && !action.test(s)) || /^(?:技术栈|熟悉|了解|掌握|学习)/.test(s)) return [];
     // Context can disambiguate a technique. It cannot supply the method, result or test.
     const matches = tracks.filter(

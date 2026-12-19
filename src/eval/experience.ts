@@ -1,3 +1,4 @@
+import type {ReviewLimits} from "./scoring/judgment";
 import { entryEvidence } from "./practice";
 import { pointRole } from "./structure";
 import type { Entry, Evaluation } from "./engine";
@@ -22,7 +23,7 @@ const titles: Record<string, RegExp> = {
 const compact = (s: string) => s.replace(/\s/g, "");
 const action =
   /执行.{0,20}(?:去重|训练|微调|验证|压测|测试)|参与|协助|配合|引入|承担|主导|负责|实现|设计|开发|提供|改为|采用|复现|定位|联调|改用|重构|搭建|构建|优化|解决|编写|部署|上线|维护|训练|修复|验证|提出|独立/;
-export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.target.roles[0])) {
+export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.target.roles[0]), limits?:ReviewLimits) {
   const header = e.heading || e.title;
   const title = header.split(/[|｜]/)[0].trim();
   const roleText = compact(header.split(/[|｜]/).slice(1).join(" ") || header);
@@ -92,10 +93,17 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
             ((main ? 5 : 25) * jdHits) / needs.length,
         )
       : best?.points || 0;
-  const owned =
-    /(?<!导师|团队|同事)主导|独立(?:负责|实现|开发|完成|设计|承担)|负责(?!人)|牵头|自主设计/.test(
-      text,
-    );
+  // Attribution is local to the action, never inferred from an employer or a result alone.
+  const explicit = bullets.some(t => t.split(/[。；]/).some(clause =>
+    !/(?:导师|团队|同事|他人|负责人)(?:独立)?(?:主导|负责|完成|实现|设计)|仅协助|旁听|计划负责|未负责|未主导|不负责|未独立|非本人/.test(clause) &&
+    /主导|独立(?:负责|实现|开发|完成|设计|承担)|负责(?!人)|牵头|自主设计/.test(clause)
+  ));
+  // Implementation can establish personal work without implying leadership.
+  const contributed = evidence.tasks.some(t => t.mechanism && t.text.split(/[。；]/).some(part =>
+    !/团队|导师|他人|同事|负责人|配合|协助|旁听|参与|跟随|学习|尚未|计划|未实现|未负责|未主导|不负责|拟开发|由.+完成/.test(part) &&
+    (part.match(/实现|设计|重构|改造|改用|改为|构建|开发|接入|编排|搭建|修复|增加|扩展|重写|完成|引入|编写|部署|优化|训练|评估|微调|回放/g)?.length ?? 0) >= 2
+  ));
+  const owned = explicit || contributed;
   const live = evidence.tasks.some(t=>t.live);
   const detail = evidence.best;
   const verified = detail?.verified || bullets.some(substantiated);
@@ -114,22 +122,26 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
   const core =
     scope?.[1] === "核心系统" ||
     /核心研发|核心团队/i.test(header);
-  // Platform recognition only matters above the strong technical threshold.
+  // The employer tier is awarded exclusively by scoreMedals.
   const baseline = 11;
   const team = core ? 10 : scope ? scope[2] / 2 : 6;
-  const ownership = owned
-    ? 15
+  const localOwnership = explicit ? 15 : contributed
+    ? 13
     : !bullets.length
       ? 0
       : bullets.every(t => /(?:^|[：:，。])\s*(?:我|本人)?(?:协助|配合)(?:导师|团队|同事|他人|负责人|工程师|完成|开发|实现|测试|维护|排查|处理|设计|搭建|推进)/.test(t))
         ? 6
         : 10;
-  const depth = evidence.depth;
+  const ownership = Math.min(localOwnership, Math.round(15*(limits?.ownership ?? 1)));
+  const depth = Math.min(evidence.depth, Math.round(15*(limits?.design ?? 1)));
   const validated = owned && evidence.verified.some(t=>t.controlled && t.depth>=12);
   const accepted = owned && evidence.verified.some(t=>t.accepted);
   const reproduced = owned && evidence.verified.some(t=>t.reproduced);
-  const output = (live ? 7 : accepted ? 6 : validated || reproduced ? 5 : 0) + (verified ? 4 : 0) + (measured ? 4 : reproduced ? 3 : 0);
-  const quality = ownership + depth + output;
+  const localOutput = (live ? 7 : accepted ? 6 : validated || reproduced ? 5 : 0) + (verified ? 4 : 0) + (measured ? 4 : reproduced ? 3 : 0);
+  const output = Math.min(localOutput, Math.round(15*(limits?.validation ?? 1)));
+  // Eligibility, placement and delivery tiers depend on observed work.
+  // Capping an item must not also push the same evidence below a tier.
+  const quality = localOwnership + evidence.depth + localOutput;
   const placementLift =
     relevant && owned && quality >= 20 && /暑期|转正导向/.test(type) ? 3 : 0;
   // Verified deliveries can still reach 100 regardless of employer.
@@ -148,6 +160,11 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
           ? 85
           : 100;
   const merit = Math.max(0, Math.min(cap, Math.round(raw)));
+  const reduction = quality - (ownership + depth + output);
+  const reviewed = reduction > 0 ? {
+    ownership, depth, output,
+    merit: Math.max(0, Math.min(cap, Math.round(raw - reduction))),
+  } : undefined;
   const role = best?.role || "目标岗位";
   const summary = !text
     ? "未识别到具体职责。"
@@ -176,13 +193,14 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     merit,
     match,
     quality,
-    output,
+    ...(reviewed ? { reviewed } : {}),
+    output: localOutput,
     measured,
     owned,
-    ownership,
+    ownership: localOwnership,
     skills: best?.matches ?? [],
     live,
-    depth,
+    depth: evidence.depth,
     platform: employer?.platform,
     promotion: employer?.promotion,
     hasWorkEvidence: bullets.length > 0,
@@ -197,6 +215,7 @@ export type WorkRecord = Omit<
 export function workScore(records: WorkRecord[], stage: string) {
   const [best, ...rest] = records;
   if (!best?.merit) return 0;
+  const earned = (w: WorkRecord) => w.reviewed?.merit ?? w.merit;
   const strong = (w: WorkRecord) =>
     w.relevant && w.match >= 14 && w.quality >= 30 && w.merit >= 75;
   const excellent = (w: WorkRecord) =>
@@ -218,13 +237,11 @@ export function workScore(records: WorkRecord[], stage: string) {
     const factor =
       (0.38 + 0.62 * evidence ** 2) *
       (repeated && !w.depth && !w.measured && !w.live ? 0.5 : 1);
-    return sum + Math.round((i ? 15 : 21) * (w.merit / 100) * factor);
+    return sum + Math.round((i ? 15 : 21) * (earned(w) / 100) * factor);
   }, 0);
-  // Platform recognition is intentionally separate from the employer medal.
-  const provenDelivery = best.live || best.platform === "S+" || best.platform === "S";
   const peak =
     (excellent(best) ? 10 : strong(best) && best.depth >= 10
-      ? provenDelivery ? 5 : 1 : 0) +
+      ? best.live ? 5 : 1 : 0) +
     (excellent(best) && best.merit === 100 && /暑期|转正导向/.test(best.type)
       ? 2
       : 0);
@@ -232,6 +249,6 @@ export function workScore(records: WorkRecord[], stage: string) {
     Math.max(0, records.filter(w => w.relevant && w.owned && w.depth >= 9 && w.match >= 14 && (w.measured || w.live)).length - 1) * 2;
   return Math.max(
     0,
-    Math.min(150, best.merit + peak + additional + sustained - penalty),
+    Math.min(150, earned(best) + peak + additional + sustained - penalty),
   );
 }

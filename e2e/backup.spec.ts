@@ -1,3 +1,4 @@
+import { mockChecks, requestStubReview } from "./reviewStub";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { readLibrary } from "./library";
@@ -81,6 +82,15 @@ test("failed library transaction rolls back imported auxiliary records",async({p
   await expect(page.locator(".notice")).toContainText("恢复失败");
   expect(await readLibrary(page)).toEqual(before);
   expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("omni.score.")))).toHaveLength(1);
+  expect(await page.evaluate(()=>new Promise<number>((resolve,reject)=>{
+    const request=indexedDB.open("omni.editor.reports");
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result;
+      const count=db.transaction("latest").objectStore("latest").count();
+      count.onsuccess=()=>{db.close();resolve(count.result)};
+    };
+  }))).toBe(0);
 });
 test("transfer multiple drafts and templates to a separate browser profile",async({page,browser})=>{
   const doc=(await readLibrary(page)).items[0].doc;
@@ -117,4 +127,83 @@ test("transfer multiple drafts and templates to a separate browser profile",asyn
     expect(templates[0]).toEqual(template);
     expect(templates[1].id).not.toBe(template.id);
   } finally { await destination.close(); }
+});
+
+test("旧备份不保留悬空的报告入口", async ({page}) => {
+  const file = await download(page);
+  file.version = 1;
+  delete file.items[0].reports;
+  file.items[0].data.scores[0].reportId = "missing";
+  await restore(page, file);
+  await expect.poll(async () => (await readLibrary(page)).items.length).toBe(2);
+  const after = await download(page);
+  expect(after.items[1].data.scores).toEqual([{time:100,score:91}]);
+});
+
+test("测评报告随全量备份跨浏览器恢复，原稿、趋势、勋章均可用", async ({page,browser}) => {
+  await mockChecks(page);
+  await page.locator(".review-trigger").click();
+  await requestStubReview(page);
+  await page.keyboard.press("Escape");
+  const file = await download(page);
+  expect(file.version).toBe(2);
+  const item = file.items[0];
+  expect(item.data.scores).toHaveLength(2);
+  expect(item.reports.latest).toBe(item.data.scores[1].reportId);
+  expect(item.reports.records[0][1].originals.length).toBeGreaterThan(0);
+  expect(JSON.stringify(file)).not.toContain("stub-key");
+  expect(JSON.stringify(file)).not.toContain("review.invalid");
+  const dest = await browser.newPage({baseURL:page.url()});
+  try {
+    await dest.goto("/");
+    await title(dest).waitFor();
+    await restore(dest,file);
+    await expect.poll(async () => (await readLibrary(dest)).items.length).toBe(2);
+    const copy = (await readLibrary(dest)).items[1];
+    expect(copy.id).not.toBe(item.entry.id);
+    await dest.getByRole("button",{name:"我的简历",exact:true}).click();
+    await dest.getByRole("menuitemradio",{name:copy.name}).click();
+    await expect(title(dest)).toHaveValue(copy.name);
+    await dest.reload();
+    await expect(dest.locator(".mw-trigger")).toHaveAttribute("data-lit","true");
+    await expect(dest.locator(".review-trigger")).toHaveAttribute("title",/报告/);
+    await dest.locator(".sh-trigger").click();
+    await expect(dest.locator(".sh-entry:disabled")).toHaveCount(1);
+    const [report] = await Promise.all([dest.waitForEvent("popup"),dest.locator(".sh-entry:enabled").click()]);
+    await expect(report.locator("#manuscript")).toBeAttached();
+    await expect(report.locator(".reportTitle time")).toHaveCount(1);
+    await report.close();
+    await dest.keyboard.press("Escape");
+    const restored = (await download(dest)).items.find((i:any)=>i.entry.id===copy.id);
+    expect(restored.reports).toEqual(item.reports);
+  } finally { await dest.close(); }
+});
+
+test("事务中断不覆盖已有报告、分数和勋章", async ({page}) => {
+  await mockChecks(page);
+  await page.locator(".review-trigger").click();
+  await requestStubReview(page);
+  await page.keyboard.press("Escape");
+  const before = (await download(page)).items[0];
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function(...args) {
+      const result = put.apply(this, args);
+      if (this.name === "latest" && Array.isArray(args[1]) && args[1][0] === 1)
+        this.transaction.abort();
+      return result;
+    };
+  });
+  await page.locator(".review-repeat").click();
+  const dialog=page.locator(".oe-dialog");
+  await dialog.getByText("幼师",{exact:true}).click();
+  await dialog.locator(".oe-main").click();
+  await dialog.getByRole("button",{name:"查看报告"}).waitFor();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".notice")).toContainText("未能保存");
+  await page.reload();
+  const after = (await download(page)).items[0];
+  expect(after.data.scores).toEqual(before.data.scores);
+  expect(after.data.medals).toEqual(before.data.medals);
+  expect(after.reports).toEqual(before.reports);
 });

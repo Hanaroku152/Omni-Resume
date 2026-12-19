@@ -1,8 +1,9 @@
-import { fingerprint } from "./scheduler";
+import { fingerprint } from "./pipeline/fingerprint";
 import type { Session } from "./ReviewPanel";
 import { access } from "./reportStore";
 import { createReviewState, clearDecisions } from "./reviewState";
-import { clearMedals, saveMedals } from "./medalStore";
+import { nextWall } from "./medalStore";
+import { indexKey, publishIndex, readIndex, type EvaluationIndex } from "./evaluationStore";
 import type { PdfPage } from "../pdfLayout";
 import type { Kind } from "../flow";
 export type PdfSource = {
@@ -51,12 +52,16 @@ export async function storePDF(
     source: { ...source, pages },
     session: { report, mode, target, jd, last, score, scorePending, planning },
   };
-  await access<void>("readwrite", (db) => {
+  const savedIndex = await access<EvaluationIndex | undefined>("readwrite", (db, done) => {
     db.put(info, [index, info.id]);
     db.put(record, [key, info.id]);
+    if (info.score != null) readIndex(db, info.family, prior => {
+      const next = { ...prior, wall: nextWall(prior.wall, report.score?.extra?.lines ?? [], false) };
+      db.put(next, indexKey(info.family));
+      done(next);
+    });
   });
-  if (info.score != null)
-    saveMedals(info.family, report.score?.extra?.lines ?? [], false);
+  if (savedIndex) publishIndex(info.family, savedIndex, false);
 }
 export async function restorePDF(info: RecordInfo) {
   const record = await access<Stored>("readonly", (db, done) => {
@@ -90,11 +95,12 @@ export async function forgetPDF(family: string) {
         db.delete([index, id]);
         db.delete([key, id]);
       }
+      db.delete(indexKey(family));
       done(items.map((r) => r.id));
     };
   });
   ids.forEach(clearDecisions);
-  clearMedals(family);
+  publishIndex(family, { scores: [], wall: null }, false);
 }
 export function samePerson(
   before: Map<string, string>,

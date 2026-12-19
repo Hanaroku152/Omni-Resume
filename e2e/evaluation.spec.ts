@@ -4,9 +4,16 @@ import { test, expect } from "@playwright/test";
 test("compact review setup keeps the target, service, and consent accessible", async ({ page }) => {
   const calls = await mockChecks(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "简历评测", exact: true }).click();
+  const trigger = page.getByRole("button", { name: "简历评测", exact: true });
+  await expect(trigger).toBeVisible();
+  const scripts = () => page.evaluate(() =>
+    performance.getEntriesByType("resource").map(e => new URL(e.name).pathname).join("\n"),
+  );
+  expect(await scripts()).not.toMatch(/\/assets\/(ReviewPanel|RewriteDialog|output)-/);
+  await trigger.click();
   const setup = page.locator(".oe-setup");
   await expect(setup.locator(".oe-head")).toHaveText("简历评测");
+  expect(await scripts()).toMatch(/\/assets\/ReviewPanel-/);
   await expect(setup.locator(".oe-role button:first-child")).toHaveText(["Agent 开发","后端","前端","AI Infra","搜广推算法","测开/测试","LLM 算法"]);
   await expect(setup.locator(".oe-keys input")).toHaveCount(1);
   await expect(setup.getByLabel("图文 API Key")).toHaveValue("");
@@ -94,7 +101,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(badge.locator("div").first()).toBeVisible();
   await badge.locator("summary").press("Escape");
   await expect(badge.locator("div").first()).not.toBeVisible();
-  await expect(first.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
+  await expect(first.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「大厂实战派」候选人$/);
   await expect(first.locator(".brief .portraitLabel")).toHaveCount(1);
   await expect(first.locator(".brief p").first()).toContainText("滚木能力建设");
   await expect(first.locator(".coverAdvice")).toHaveCount(0);
@@ -114,7 +121,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   const scene = first.locator(".scoreScene");
   await expect(scene.locator(".paperRole")).toHaveText("后端开发");
   await expect(scene.locator(".paperName")).not.toBeEmpty();
-  await expect(scene.locator(".center small")).toHaveText("综合评分 / 112");
+  await expect(scene.locator(".center small")).toHaveText("综合评分");
   await expect(scene.locator(".scoreParts")).toContainText("附加分 +");
   await expect(scene.locator(".awards button")).toHaveCount(2);
   await scene.locator(".awards button").first().click();
@@ -215,7 +222,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   for (let i = 0; i < axes.length; i++) {
     await first.locator(".scores button").nth(i).click();
     await expect(insight.locator("h3")).toBeVisible();
-    await expect(insight).not.toContainText(/递减加分|折算为|计入履历|该项权重|按最高可识别阶段计算/);
+    await expect(insight).not.toContainText(/教育维度最高|满分|参考档位|折算后|递减加分|折算为|计入履历|该项权重|按最高可识别阶段计算/);
     await expect(insight.locator(".scoreReason")).not.toContainText(
       /补充|改写参考|可以先|调大字号|［/,
     );
@@ -235,7 +242,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       }
     if (axes[i] === "视觉排版") {
       await expect(insight).toContainText("已检查的排版项目没有明显问题");
-      await expect(insight.locator(".currentValue")).toContainText("/ 100");
+      await expect(insight.locator(".currentValue")).toHaveText(/^[0-9]+\s*分$/);
       const passed=insight.locator(".visualRules");
       await expect(passed.locator(".visualVerdict").first()).toBeHidden();
       await expect(insight).not.toContainText(/截图覆盖|未核验|未计分项|组待调整/);
@@ -244,7 +251,8 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       await passed.locator("summary").click();
     }
     if (axes[i] === "教育背景") {
-      await expect(insight.locator(".educationFacts")).toContainText("名校背景");
+      await expect(insight.locator(".educationFacts")).not.toContainText("名校背景");
+      await expect(insight.locator(".educationFacts")).toContainText("软件工程");
       await expect(insight).toContainText("985");
       await expect(insight.locator(".quickTake")).toContainText("院校背景很强");
       await expect(insight).not.toContainText("字节跳动");
@@ -748,7 +756,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   ]);
   await expect(tab.locator(".brief")).not.toContainText(/(?:预估|约)前\s*[\d.]+%|百分位/);
   await expect(tab.locator(".brief")).not.toContainText("非真实排名");
-  await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
+  await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「大厂实战派」候选人$/);
   await expect(tab.locator(".coverAdvice")).toHaveCount(0);
   await expect(tab.locator(".brief p").first()).toHaveText("测试岗位分析");
   await expect(tab.locator(".brief p[data-summary=ai]")).toContainText(["测试岗位分析","断网重连后的处理还不明确"]);

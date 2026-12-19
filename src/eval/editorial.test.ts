@@ -142,3 +142,9 @@ it("禁止从另一条结果借用实验基线", () => {
   expect(out.notes[0].edit).toBeUndefined();
   expect(out.notes[0].body).not.toContain("旧实现");
 });
+
+it("保留实测条件与分位指标，不把计划当作亮点",()=>{
+ const raw="单机模拟 300 个连接，P99 延迟 24ms";
+ expect(resultMark(raw)?.quote).toBe(raw);
+ expect(resultMark("计划"+raw)).toBeUndefined();
+});

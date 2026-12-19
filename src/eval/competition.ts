@@ -1,3 +1,7 @@
+import {reviewLimits} from "./scoring/judgment";
+import {criteria} from "./domain/criteria";
+import { attributeEntries } from "./attribution";
+import {labels, type DimensionId} from "./domain/dimensions";
 import { entryEvidence, trackFor } from "./practice";
 import {candidateProfile} from "./candidate";
 import { overview } from "./overview";
@@ -9,7 +13,7 @@ import { abilityScale } from "./abilityScale";
 import { portrait } from "./portrait";
 import { standing } from "./standing";
 import { paperSignals } from "./research";
-import { profiles } from "./profiles";
+import { blend, profiles } from "./profiles";
 import { academicHonor } from "./honorSchools";
 import { educationRecord, educationTake } from "./education";
 import { strategy } from "./strategy";
@@ -18,11 +22,11 @@ import { visualScore } from "./visualScore";
 import { scanLoad } from "./scanLoad";
 import { writing } from "./writing";
 import { improvement } from "./improvement";
-import { grade } from "./grade";
+import { reviewCoverage } from "./grade";
 import {scoreMedals} from "./medals";
 import { comparisonEvidence } from "./claims";
-import { hasConcreteNeed, directionLevels, directionCoverage, assessAbilities, directionTarget, type Evaluation, type Facts } from "./engine";
-import { weightsFor, schoolBands } from "./competitionPolicy";
+import { entryChecks, hasConcreteNeed, directionLevels, directionCoverage, assessAbilities, directionTarget, type Evaluation, type Facts } from "./engine";
+import { weightsFor, schoolBands, workShare } from "./competitionPolicy";
 
 const round = (v: number) => Math.round(v * 10) / 10;
 type Line = {
@@ -96,7 +100,10 @@ export function normalizedTotal(
 
 export {compositeScore} from "./simulation";
 export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options: PlanningOptions = {}, date = new Date(), profile=candidateProfile(r.target,f.education??"",options,date)) {
-  const base = grade(r, incomplete);
+  const {sufficient,...base} = reviewCoverage(r, incomplete);
+  const source = f;
+  const {entries, kept} = attributeEntries(source.entries, r.kinds);
+  if (kept.size) f = {...source,entries};
   const weights = weightsFor(r.target);
   const evidence = f.entries.map(e=>entryEvidence(e,r.target.roles[0]));
   const ability = abilityScale(f,evidence);
@@ -107,14 +114,15 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const levels = directionLevels(abilities, byJD);
     if (coverage != null) coverage = directionCoverage(abilities, byJD);
     const parts = abilities.map((a,i)=>row(a.name, a.weight * 100, levels[i] * a.weight * 100,
-      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
+      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : a.concrete ? "已有具体实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
     const fit = parts.length ? [row(byJD ? "必备要求" : "方向实践", sum(parts,"max"),
-      sum(parts,"earned"), byJD ? "自定义岗位按必备要求评估" : "按方向核心实践评估", undefined, parts)] : [];
+      sum(parts,"earned"), byJD ? "结合方向实践与岗位必备要求评估" : "按方向核心实践评估", undefined, parts)] : [];
     return { name, abilities, fit, coverage, available: !!parts.length, byJD };
   });
   const primary = directions[0];
   const mainReview = { ...r, target: {...r.target, roles:r.target.roles.slice(0,1)}, abilities:primary.abilities };
   const groups: {
+    id: DimensionId;
     label: string;
     ceiling: number;
     weight: number;
@@ -127,13 +135,14 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     ids: string[];
   }[] = [];
   function group(
-    label: string,
+    id: DimensionId,
     lines: Line[],
     tip: string,
     ids: string[] = [],
     skip = false,
     scoreLimit = 150,
   ) {
+    const label = id === "matching" && primary.byJD ? "岗位匹配" : labels[id];
     const max = skip ? 0 : weights[groups.length];
     const normalized = scale(lines, max);
     const ceiling = groups.length >= 4 ? 100 : 150;
@@ -142,17 +151,20 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       : 0;
     const score = !max
       ? null
-      : label === "实习与工作"
+      : id === "experience"
         ? workScore(
             lines.flatMap((l) => (l.work ? [l.work] : [])),
             r.target.stage,
           )
-        : groups.length === 4 ? primary.coverage
-        : label === "教育背景" ? educationScore : Math.min(scoreLimit,ability(label, baseScore, lines));
-    const earned = score == null ? 0 : credit(max, score, ceiling, label);
+        : id === "matching" ? primary.coverage
+        : id === "project" ? projectPeak : id === "education" ? educationScore : Math.min(scoreLimit,ability(id, baseScore, lines));
+    // Keep the radar assessment of unrelated employment, without treating
+    // it as engineering practice in the overall score.
+    const earned = score == null || (id === "experience" && !applicableWork)
+      ? 0 : credit(max, score, ceiling, id);
     // Keep each component intact. The conversion difference belongs to the group.
     groups.push({
-      label,
+      id, label,
       ceiling,
       weight: max,
       earned,
@@ -161,7 +173,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       conversion:
         score == null
           ? 0
-          : round(conversion(label, score, ceiling)),
+          : round(conversion(id, score, ceiling)),
       adjustment: round(earned - sum(normalized, "earned")),
       tip,
       ids,
@@ -169,18 +181,27 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   }
   const work: Line[] = [],
     projects: Line[] = [];
-  const seen = new Set<string>();
   f.entries.forEach((e, i) => {
     const fact = evidence[i];
     const text = fact.body;
-    const compact = text.replace(/[，。；、,.\s]/g, "");
-    const key = r.kinds[i] === "工作实践" ? compact.replace(/\d+/g, "#") : compact;
-    if (!compact || seen.has(key)) return;
-    seen.add(key);
+    if (!text.replace(/[，。；、,.\s]/g, "")) return;
     const title = e.title.split(/[｜|]/)[0].trim() || "经历 " + (i + 1);
     const kind = r.kinds[i];
+    // Recheck the surviving tasks locally. A model decision for the original
+    // combined entry cannot verify a different task without a retained quote.
+    const retained = kept.get(i);
+    const checks = retained ? [...entryChecks(e,i), ...r.checks.filter(c => {
+      const quote = c.quote?.trim();
+      if (c.entry !== i || !c.id.startsWith("M") || !quote) return false;
+      const ref = c.comments?.[0]?.refs[0];
+      if (ref?.source != null && ref.source !== i) return false;
+      if (ref?.point != null) return retained[ref.point] && source.entries[i].points[ref.point].includes(quote);
+      // A formerly ambiguous quote must not become unique by deleting its source.
+      return !source.entries[i].points.some((p,j)=>!retained[j] && p.includes(quote)) &&
+        e.points.some(p=>p.includes(quote));
+    })] : r.checks;
     const signals = (ids: string[]) =>
-      r.checks.filter(
+      checks.filter(
         (c) =>
           c.entry === i &&
           ids.includes(c.id) &&
@@ -198,11 +219,13 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     };
     const sample = (...ids: string[]) =>
       signals(ids).find((c) => c.quote)?.quote;
-    const agency = rate("B1", "M6"),
-      result = rate("C1", "C2", "C3", "C4", "M2");
+    const agency = rate("B1"),
+      result = rate("C1", "C2", "C3", "C4");
     const solo = kind === "项目" && projectScope(e) === "solo";
     const lead = solo || /主导|牵头|负责人|独立(?:设计|开发|完成)/.test(text);
     const detail = fact.best;
+    const scopedLimits = (owner=detail?.index, design=owner, validation=owner) =>
+      reviewLimits(checks, i, e.points, {ownership:owner,design,validation});
     const tradeTask = fact.tasks.find(t=>t.trade || (t.mechanism && /(?:平衡|权衡|取舍|避免重复执行|避免重复调用)/.test(t.text)));
     const trade = !!tradeTask;
     const tested =
@@ -236,18 +259,19 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       return;
     }
     if (kind === "工作实践") {
-      const record = { ...assessWork(e, r,fact), entry: i };
+      const record = { ...assessWork(e, r, fact, scopedLimits()), entry: i };
+      const credited = record.reviewed ?? record;
       work.push({
-        ...row(title, 100, record.merit, record.summary, undefined, [
+        ...row(title, 100, credited.merit, record.summary, undefined, [
           row(
             "个人贡献",
             15,
-            record.ownership,
+            credited.ownership,
             record.type,
           ),
           row("岗位相关性", 25, record.match, record.summary),
-          row("交付与验证",15,record.output,record.live?"有交付记录，结合验证与指标评分":record.output>=13?"有对照验证，未确认实际上线或使用情况":"结合实际验证、可量化结果和交付状态评分",detail?.verified?e.points[detail.index]:undefined),
-          row("技术难度", 15, record.depth, detail?.observational ? "有实现与实际指标，缺少同条件对照" : detail?.verified ? "有实现与验证依据" : detail?.mechanism ? "有实现线索，验证不足" : "尚缺可核验的实现", detail?.depth ? e.points[detail.index] : undefined),
+          row(criteria.delivery,15,credited.output,record.live?"有交付记录，结合验证与指标评分":credited.output>=13?"有对照验证，未确认实际上线或使用情况":"结合实际验证、可量化结果和交付状态评分",detail?.verified?e.points[detail.index]:undefined),
+          row("技术难度", 15, credited.depth, detail?.observational ? "有实现与实际指标，缺少同条件对照" : detail?.verified ? "有实现与验证依据" : detail?.mechanism ? "有实现线索，验证不足" : "尚缺可核验的实现", detail?.depth ? e.points[detail.index] : undefined),
         ]),
         entry: i,
         work: record,
@@ -257,18 +281,33 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       const verified = fact.verified[0];
       if (!verified) {
         // A traceable change can show implementation without proving adoption or impact.
-        if (!fact.hasPR || !fact.implementation || !mechanisms) return;
+        if (!fact.implementation || !mechanisms) {
+          const patch = fact.hasPR && fact.tasks.find(t=>/修复|改进|新增|重构|补充.{0,12}测试/.test(t.text) && !/计划|拟提交|未提交|他人|导师|团队主导/.test(t.text));
+          if (patch) {
+            // A traceable change with a specific boundary earns scope credit only.
+            const specific = /(?:PR\s*#?\s*\d+|\/pull\/\d+)/i.test(patch.text) &&
+              /(?:修复|改进|新增|重构|补充).{2,50}(?:在.{1,16}时|导致|触发|重复|丢失|越界|泄漏|转义|超时|回滚|死锁|断连|竞态|兼容|边界|回归测试)/.test(patch.text) &&
+              !/仅建议|他人提交|尚未修复|待修复|未实现|计划|拟提交/.test(patch.text);
+            const scope = specific ? 2 : 0;
+            projects.push({...row(title,20,scope,"可追溯的修改，未确认合入与验证结果",patch.text,[
+              row("贡献范围",3,scope,"有修改内容与提交编号",patch.text),
+              row("技术与验证",17,0,"缺少实现细节与验证依据")
+            ]),entry:i});
+          }
+          return;
+        }
         const quote = fact.tasks.find(t=>t.mechanism)?.text;
         const parts = [
-          row("贡献范围",3,2,"原文有修改线索和提交编号，未核验合并状态",quote),
+          row("贡献范围",3,fact.hasPR ? 2 : 1,fact.hasPR ? "原文有修改线索和提交编号，未核验合并状态" : "有具体实现，尚未确认合入",quote),
           row("技术难度",5,5*fact.engineering,"仅计具体实现",quote),
           row("架构取舍",4,trade?2:0,"按已描述的约束与取舍评估",quote),
           row("测试验证",3,0,"尚缺可复核的回归结果"),
-          row("工程价值",5,0,"未确认实际影响与使用范围"),
+          row(criteria.engineering,5,0,"未确认实际影响与使用范围"),
         ];
         projects.push({...row(title,20,sum(parts,"earned"),"开源贡献 · 实现待验证",undefined,parts),entry:i});
         return;
       }
+      const limits = scopedLimits(verified.index);
       const quote = e.points[verified.index];
       const change = verified.text;
       const issue = hasConcreteNeed(change) || /缺陷|不兼容|异常|失败|误报|瓶颈|回归|泄漏|崩溃|阻塞|逐条|冲突|冗余|重复/.test(change);
@@ -279,10 +318,10 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       const parts = [
         row("问题价值",3,issue?3:1,issue?"说明了故障或实际约束":"未说明受影响的场景",quote),
         row("技术难度",5,5*complexity,"依据具体实现及验证条件",quote),
-        row("架构取舍",4,(verified.trade?2:0)+(boundary?2:1),boundary?"交代了接口或兼容边界":"可说明对既有行为的影响",quote),
-        row("贡献范围",3,scope?3:1,scope?"有明确修改动作":"个人修改范围待确认",quote),
-        row("测试验证",3,regression?3:2,regression?"有测试场景及结果":"有验证线索，可补回归范围",quote),
-        row("工程价值",2,impact?2:verified.measured?1:0,impact?"说明修复效果或影响范围":verified.measured?"有实测收益，尚未确认下游使用效果":"可补充修改前后行为差异",quote),
+        row("架构取舍",4,Math.min(4*limits.design,(verified.trade?2:0)+(boundary?2:1)),boundary?"交代了接口或兼容边界":"可说明对既有行为的影响",quote),
+        row("贡献范围",3,Math.min(3*limits.ownership,scope?3:1),scope?"有明确修改动作":"个人修改范围待确认",quote),
+        row("测试验证",3,Math.min(3*limits.validation,regression?3:2),regression?"有测试场景及结果":"有验证线索，可补回归范围",quote),
+        row(criteria.engineering,2,impact?2:verified.measured?1:0,impact?"说明修复效果或影响范围":verified.measured?"有实测收益，尚未确认下游使用效果":"可补充修改前后行为差异",quote),
       ];
       projects.push({...row(title,20,sum(parts,"earned"),"开源贡献 · 按实际修改计分",undefined,parts),entry:i});
     } else {
@@ -290,6 +329,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       const reproduced = fact.verified.find(t=>t.reproduced);
       const benchmark = fact.verified.find(t=> t.measured && t.trade && /压测|对照组|基准测试|消融实验|固定负载|独立测试集/.test(t.text) &&
         /(?:并发|负载|连接|样本|用例|请求|数据集|单机|设备|测试集|硬件|批量|分辨率)/.test(t.text));
+      const limits = scopedLimits(detail?.index, tradeTask?.index, (benchmark ?? reproduced)?.index);
       const parts = [
         row(
           "实际需求",
@@ -308,21 +348,21 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
         row(
           "架构取舍",
           4,
-          4 * (trade ? (benchmark ? 1 : .85) : mechanisms ? .5 : 0),
+          4 * Math.min(limits.design, trade ? (benchmark ? 1 : .85) : mechanisms ? .5 : 0),
           trade ? "有方案变更或约束" : "可以补充为什么选择当前方案",
           tradeTask ? e.points[tradeTask.index] : sample("M1", "B4"),
         ),
         row(
           "独立完成度",
           3,
-          3 * (mechanisms && !lead && !/协助|配合|导师主导|团队主导/.test(text) ? .7 : responsibility),
+          3 * Math.min(limits.ownership, mechanisms && !lead && !/协助|配合|导师主导|团队主导/.test(text) ? .7 : responsibility),
           solo && action ? "个人项目有具体实现记录" : owned ? "明确说明责任范围" : "看具体做法和方案选择",
           sample("B1"),
         ),
         row(
           "测试验证",
           3,
-          3 * Math.max(tested || comparison || live ? delivery : 0,benchmark ? .95 : reproduced ? .9 : 0),
+          3 * Math.min(limits.validation, Math.max(tested || comparison || live ? delivery : 0,benchmark ? .95 : reproduced ? .9 : 0)),
           benchmark ? "有测试条件与实测指标" : reproduced ? "给出了复现条件与修复后的结果" : tested ? "有实际验证场景" : "保留可复核的输入与结果",
           benchmark ? e.points[benchmark.index] : reproduced ? e.points[reproduced.index] : sample("C1", "C3"),
         ),
@@ -351,13 +391,15 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   });
 
   const ranked = (items: Line[]) =>
-    items.sort((a, b) => b.earned / b.max - a.earned / a.max);
-  const jobs = ranked(work)
-    .sort((a,b)=>Number(b.work?.relevant)-Number(a.work?.relevant)).slice(0, 3);
+    items.sort((a, b) => b.earned / b.max - a.earned / a.max || a.name.localeCompare(b.name));
+  // Rank by the same observed evidence used for tier eligibility. A single
+  // model cap must not also swap out the primary job or change the weights.
+  const jobs = work.sort((a,b)=>
+    Number(b.work?.relevant)-Number(a.work?.relevant) ||
+    (b.work?.merit ?? 0)-(a.work?.merit ?? 0) ||
+    a.name.localeCompare(b.name)).slice(0, 3);
   const best = ranked(projects).slice(0, 2);
-  // A small supplementary contribution must not dilute a complete project.
-  if (best.length === 2 && r.kinds[best[1].entry!] === "开源贡献" && !evidence[best[1].entry!].upstream &&
-      best[1].earned < best[0].earned) best.pop();
+  // Keep both assessments visible; only the strongest standalone evidence sets the floor.
   // Writing advice only. Compare each project on its own so a strong internship
   // cannot hide the skills demonstrated by a project.
   const projectFocus = projects.length > 2 ? directions.flatMap(({name}, index) => {
@@ -381,28 +423,46 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     }
     return picked.length ? [{name,picked}] : [];
   }) : [];
+  const requirements = blend(directionTarget(r.target), true);
+  const taskKey = (text: string) => text.replace(/[，。；、,.\s]/g, "").replace(/\d+/g, "#");
+  const jobTasks = new Set(jobs.flatMap(j =>
+    evidence[j.entry!].tasks.filter(t => t.mechanism).map(t => taskKey(t.text))));
+  let projectPeak = 0, independentProject = 0, upstream = 0;
+  for (const line of projects) {
+    const value = ability("project", Math.round(100 * line.earned / line.max), [line]);
+    projectPeak = Math.max(projectPeak, value);
+    const fact = evidence[line.entry!];
+    const distinct = fact.tasks.filter(t => t.mechanism && !jobTasks.has(taskKey(t.text)) &&
+      (!requirements.length || requirements.some(skill => skill.test(t.text))));
+    if (!distinct.length) continue;
+    independentProject = Math.max(independentProject, value);
+    // A merged patch alone cannot replace employment. Credit only the actual
+    // upstream responsibility and verification on this project, not a peer's score.
+    if (r.target.stage === "应届校招" && fact.upstream && fact.adopted && distinct.some(t => t.verified))
+      upstream = Math.max(upstream, value);
+  }
   const records = jobs.flatMap((j) => (j.work ? [j.work] : []));
+  const applicableWork = records.some(w => w.relevant || w.transferable);
   // Only internship applicants without substantive work use a project-only portfolio.
+  const stageWeight = weights[0];
   const firstPlacement = r.target.stage.endsWith("实习") && !records.some(w=>w.merit > 0);
   if (firstPlacement) {
     weights[1] += weights[0];
     weights[0] = 0;
   }
   const pool = weights[0] + weights[1];
-  const stageWeight = weights[0];
-  // Use portfolio structure only. Never let the grade of a project set its weight.
+  // Preserve the strongest eligible single-track portfolio as a lower bound.
   const direct = records.filter(w => w.relevant && w.match >= 14 && w.hasWorkEvidence);
   const delivered = direct.filter(w => w.owned && (w.live || w.measured || w.depth >= 9));
   const established = delivered.length > 0 && (primary.coverage == null || primary.coverage>=50);
   const workOnly = established && !projects.some(p=>evidence[p.entry!].tasks.some(t=>t.mechanism) || evidence[p.entry!].upstream || /实现|设计|开发|构建|搭建|测试|验证/.test(evidence[p.entry!].body));
-  const upstream = projects.some(p=>p.entry!=null && evidence[p.entry].upstream);
   if (workOnly) weights[0] = pool;
-  else if (direct.length && best.length && !upstream) {
-    const share = !delivered.length ? .5 : delivered.length === 1 ? .63 : delivered.length === 2 ? .75 : .83;
+  else if (direct.length && best.length) {
+    const share = workShare(r.target.stage, delivered.length);
     weights[0] = Math.max(stageWeight, Math.round(pool * share));
   }
   weights[1] = pool - weights[0];
-  const splitReason = workOnly ? "项目质量未单独计分，实践能力按已有对口实习与工作评估。" :
+  const splitReason = !firstPlacement && weights[0]===0 ? "项目证据更充分，本次按项目评估实践能力。" : weights[1]===0 ? "项目质量未单独计分，实践能力按已有对口实习与工作评估。" :
     firstPlacement ? "未识别到实习或工作内容，按项目评估实践经历。" : weights[0] === stageWeight
       ? "按求职阶段和方向分配。"
       : "根据对口职责、验证和实际交付，工作权重从 " +
@@ -415,22 +475,22 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
         weights[1] +
         "。";
   group(
-    "实习与工作",
+    "experience",
     jobs,
     "结合实习岗位、项目职责和真实交付，评估经历与目标方向的关系。",
     ["B1", "M6"],
   );
   const topPaper = ranked(papers)[0];
   if (best.length === 2)
-    best.forEach((p, i) => {
+    best.forEach((p) => {
       p.reason = (p.reason.startsWith("开源贡献")?"开源贡献 · ":"")+"项目原分 " + p.earned + " / 20";
-      p.max = i ? 6 : 14;
+      p.max = 10;
       p.earned = round((p.earned * p.max) / 20);
     });
   group(
-    "项目质量",
+    "project",
     best,
-    "选取有实现和验证依据的开源实践或个人项目，最多两项。两项按 7∶3 加权，重点看方案取舍和验证。",
+    "选取有实现和验证依据的开源实践或个人项目，最多两项。以最有力的项目为基准，重点看方案取舍和验证。",
     ["B2", "B3", "B4", "M1"],
   );
 
@@ -462,10 +522,10 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const tier = !ratedSchool ? 0 : elite ? 4 : honor?.rare ? 3 : band==="985" ? 2 : band ? 1 : 0;
   const schoolScore = [19,29,38,40,40][tier];
   const edu=[
-    row("院校背景",ratedSchool?40:0,ratedSchool?schoolScore:0,
+    row(criteria.university,ratedSchool?40:0,ratedSchool?schoolScore:0,
       !ratedSchool?"已关闭":band?band+" · 参考档位":"未定档，按中性基准计分"),
-    row("专业相关性",fit.rated?35:0,fit.points,fit.rated?fit.majorLabel||"未识别专业，暂按基础分计算":"当前方向不推断专业相关性"),
-    row("学历",25,degree ? degreeScore : 14,degree||"学历待确认，暂按基础分计算"),
+    row(criteria.major,fit.rated?35:0,fit.points,fit.rated?fit.majorLabel||"未识别专业，暂按基础分计算":"当前方向不推断专业相关性"),
+    row(criteria.degree,25,degree ? degreeScore : 14,degree||"学历待确认，暂按基础分计算"),
   ];
   const foundation = Math.round(100 * sum(edu,"earned") / sum(edu,"max"));
   const postgraduate = /博士/.test(degree) ? [22,24,25,33,40] :
@@ -474,30 +534,32 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const educationScore = Math.min(150, foundation + postgraduate[tier] +
     (degreeScore >= 19 ? distinction : 0));
   Object.assign(edu[1],{majorLabel:fit.majorLabel,summary:fit.summary});
-  group("教育背景",edu,"按最高学历对应的院校和专业评估，较早的对口专业可补充相关性。院校徽章仅展示。",[],!education.trim() || (!degree&&!fit.majorLabel&&!band));
-  group("科研论文",topPaper ? [topPaper] : [],"按研究方法、实验与个人贡献评价，发表成果由勋章计分。");
+  group("education",edu,"按最高学历对应的院校和专业评估，较早的对口专业可补充相关性。院校徽章仅展示。",[],!education.trim() || (!degree&&!fit.majorLabel&&!band));
+  group("research",topPaper ? [topPaper] : [],"按研究方法、实验与个人贡献评价，发表成果由勋章计分。");
   const {extra,extraPoints,possibleBonus,pending,awards,product,contribution,workAwards}=scoreMedals(f,r,evidence,work.flatMap(l=>l.work?[l.work]:[]));
   group(
-    primary.byJD ? "岗位匹配" : "方向覆盖",
+    "matching",
     primary.fit,
-    primary.byJD ? "自定义岗位按必备要求评估。" : "按主方向的核心实践评估，职位要求单独核对。",
+    primary.byJD ? "结合方向实践与岗位必备要求评估。" : "按主方向的核心实践评估，职位要求单独核对。",
     ["coverage", "M5"],
     !primary.available,
   );
   // Presentation is judged on what readers see, including unimplemented plans.
-  const presentation = f.entries.some(e=>e.originalPoints) ?
-    {...f,entries:f.entries.map(e=>e.originalPoints?{...e,points:e.originalPoints}:e)} : f;
+  const presentation = source.entries.some(e=>e.originalPoints) ?
+    {...source,entries:source.entries.map(e=>e.originalPoints?{...e,points:e.originalPoints}:e)} : source;
   const scanEvidence = scanLoad(presentation);
   const lacksLayout = !f.stable || (!scanEvidence && (
-    f.entries.reduce((n,e)=>n+e.points.length,0)>=3 ||
+    source.entries.reduce((n,e)=>n+e.points.length,0)>=3 ||
     [f.bodyPt,f.lineRatio,f.boldRatio].filter(n=>n!=null && Number.isFinite(n)).length < 2));
   const layout = visualScore(r.checks, presentation);
   const expression = base.dimensions[4];
-  const prose = writing(r, presentation);
-  group("表达质量", prose, expression.question, expression.ids, expression.score === null || !prose.length);
+  // A copy should not outweigh an unrelated weak description in the average.
+  const prose = writing(r, !kept.size ? presentation : {...presentation, entries:
+    presentation.entries.map((e,i) => kept.has(i) && !entries[i].points.length ? entries[i] : e)});
+  group("writing", prose, expression.question, expression.ids, !expression.available || !prose.length);
   const measured = base.dimensions[5];
-  group("视觉排版", layout.scored, measured.question, measured.ids,
-    measured.score === null || !layout.scored.length || lacksLayout,layout.limit);
+  group("visual", layout.scored, measured.question, measured.ids,
+    !measured.available || !layout.scored.length || lacksLayout,layout.limit);
   const denominator = round(groups.reduce((n, g) => n + g.weight, 0));
   const specialty = trackFor(r.target.roles[0] || "");
   const demonstrated = new Set<string>();
@@ -525,7 +587,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     ? "从「"+ displayName(first.j) +"」到「"+displayName(last.j)+"」，后面一段对个人负责的工作交代得更清楚，也给出了验证依据。":"";
   const specialtySummary = progression || (proven.length>=2 && specialty ?
     "「"+proven.slice(0,2).map(p=>p.title).join("」和「")+"」都展示了"+specialty.name+"相关的实现和验证过程。"+specialty.question : "");
-  const career = base.total == null ? undefined : careerPlan(
+  const career = !sufficient ? undefined : careerPlan(
     r, work.flatMap(line => line.work ? [line.work] : []), directions, education, options, date,profile,sustained,
   );
   if(career && specialty && !career.room && career.campus && !/核对毕业资格|先核对在校要求/.test(career.label)){
@@ -539,13 +601,19 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   }
   const planned = groups.map((g) => ({
     ...g,
-    plan: base.total == null ? undefined : improvement(
-      g === groups[4] ? {...g, lines:primary.fit} : g, mainReview, f,
+    plan: !sufficient ? undefined : improvement(
+      g.id === "matching" ? {...g, lines:primary.fit} : g, mainReview, f,
       !career?.campus || ((career.room || career.summerPlacement) && !career.depth),
       career?.summerPlacement,
     ),
   }));
-  const basis={denominator,available:base.total!=null,blocked:!!r.blockers.length,extraPoints};
+  const portfolio = {
+    work: established, project: r.target.stage.endsWith("实习"), stageWeight,
+    applicableWork,
+    independentWork: direct.some(w => w.owned && evidence[w.entry].tasks.some(t => t.mechanism)),
+    independentProject, upstream,
+  };
+  const basis={portfolio,denominator,available:sufficient,blocked:!!r.blockers.length,extraPoints};
   const scenarios=forecast(basis,planned,possibleBonus,pending);
   const routes=career?alternatives(basis,planned,primary.name,career,planned[4].plan?.skills??[],planned[4].plan?.verifiedSkill):[];
   const { core, raw, total } = scenarios[0];
@@ -561,7 +629,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     groups: planned,
     overview: overview(work.flatMap(l=>l.work ? [l.work] : []), projects, papers),
     // Score repeated evidence once, while still explaining every listed entry.
-    entryReviews: f.entries.flatMap((e,entry)=>{
+    entryReviews: source.entries.flatMap((e,entry)=>{
       const kind = r.kinds[entry];
       const job = kind === "工作实践";
       if(!job && kind !== "项目" && kind !== "开源贡献" && !projects.some(p=>p.entry===entry)) return [];

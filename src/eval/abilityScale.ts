@@ -1,3 +1,4 @@
+import {dimensionId} from "./domain/dimensions";
 import { entryEvidence } from "./practice";
 
 import { substantiated } from "./claims";
@@ -109,11 +110,11 @@ export function abilityScale(
   }
   return (label: string, base: number, lines: Evidence[]) => {
     let lift = 0;
-    if (label === "教育背景") return base;
+    if (dimensionId(label) === "education") return base;
     if (base < 65) return base;
-    if (label === "项目质量") {
+    if (dimensionId(label) === "project") {
       lift = practice(lines);
-    } else if (label === "科研论文") {
+    } else if (dimensionId(label) === "research") {
       const paper = lines[0];
       if (paper && base >= 85) {
         const primary = paper.parts?.some(

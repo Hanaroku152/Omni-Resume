@@ -189,7 +189,10 @@ it("回放七方向任职样本和五个客户项目，逐组比较原始、本�
     expect(slots).toBeDefined();
     expect(slots?.some((s) => s[1] === "current")).toBe(false);
     const assisted = adaptFacts(f, slots).facts;
-    for (const [group, facts] of [f, adaptFacts(f).facts, assisted].entries()) {
+    const local = adaptFacts(f).facts;
+    expect(local.entries[0].points).toEqual([f.entries[0].points[0], ""]);
+    expect(assisted.entries[0].points).toEqual(local.entries[0].points);
+    for (const [group, facts] of [f, local, assisted].entries()) {
       const score = scoreReport(
         evaluate(facts, target),
         facts,
@@ -205,5 +208,5 @@ it("回放七方向任职样本和五个客户项目，逐组比较原始、本�
   }
   expect(counts).toEqual([0, 7, 7]);
   expect(falseHits).toEqual([0, 0, 0]);
-  expect(excluded).toEqual([0, 11, 12]);
+  expect(excluded).toEqual([0, replay.length, replay.length]);
 });

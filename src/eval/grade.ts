@@ -1,6 +1,61 @@
+import { requiredReview } from "./scoring/policy";
 import { rubric, standards } from "./rubric";
 export { rubric };
 import type { Evaluation } from "./engine";
+// Only eligibility and coverage flow into scoreReport. The legacy diagnostic
+// worksheet below remains available for replay; it is never a second score.
+export function reviewCoverage(r: Evaluation, incomplete = false) {
+  const applicableIds = new Set(
+    r.checks
+      .filter((c) => c.state !== "unknown" && c.state !== "na" && c.id !== "M3")
+      .map((c) => c.id),
+  );
+  const dimensions = rubric.map(({ label, ids, question }) => {
+    const directional =
+      ids.includes("coverage") &&
+      !r.target.needs.some((n) => !n.semantic && !n.bonus);
+    return {
+      ids,
+      label: directional ? "方向覆盖" : label,
+      question: directional ? "目标方向有哪些能力能在经历中找到？" : question,
+      available: ids.some((id) =>
+        id === "coverage" ? r.coverage != null : applicableIds.has(id),
+      ),
+    };
+  });
+  const sufficient =
+    !incomplete &&
+    (!r.pdfSource ||
+      r.checks.some(
+        (c) => c.id === "B1" && c.state !== "unknown" && c.state !== "na",
+      )) &&
+    !r.checks.some((c) => requiredReview(c.id) && c.state === "unknown") &&
+    dimensions.filter((d) => d.available).length >= 4 &&
+    dimensions
+      .filter(
+        (d) =>
+          !d.ids.includes("coverage") &&
+          !d.ids.includes("B3") &&
+          !(r.pdfSource && d.ids.includes("L1")),
+      )
+      .every((d) => d.available) &&
+    !r.checks.some((c) => c.id === "L1" && c.state === "unknown");
+  const unknown = r.checks.filter((c) => c.state === "unknown").length,
+    skipped = r.checks.filter((c) => c.state === "na").length;
+  const applicable = r.checks.length - skipped;
+  return {
+    dimensions,
+    sufficient,
+    incomplete,
+    unknown,
+    skipped,
+    completed: applicable - unknown,
+    completeness: applicable
+      ? Math.floor(((applicable - unknown) * 100) / applicable)
+      : 0,
+  };
+}
+
 export function grade(r: Evaluation, incomplete = false) {
   const dimensions = rubric.map(({ label, weight, ids, question }) => {
     const breakdown: {
@@ -51,7 +106,8 @@ export function grade(r: Evaluation, incomplete = false) {
         )
       : null;
     const directional =
-      ids.includes("coverage") && !r.target.needs.some((n) => !n.bonus);
+      ids.includes("coverage") &&
+      !r.target.needs.some((n) => !n.semantic && !n.bonus);
     return {
       label: directional ? "方向覆盖" : label,
       weight,
@@ -64,36 +120,16 @@ export function grade(r: Evaluation, incomplete = false) {
   });
   const known = dimensions.filter((d) => d.score !== null);
   const denominator = known.reduce((s, d) => s + d.weight, 0);
-  const sufficient =
-    !incomplete &&
-    (!r.pdfSource || r.checks.some(c => c.id === "B1" && c.state !== "unknown" && c.state !== "na")) &&
-    !r.checks.some((c) => c.id !== "M3" && c.id.startsWith("M") && c.state === "unknown") &&
-    known.length >= 4 &&
-    dimensions
-      .filter((d) => !d.ids.includes("coverage") && !d.ids.includes("B3") && !(r.pdfSource && d.ids.includes("L1")))
-      .every((d) => d.score !== null) &&
-    !r.checks.some((c) => c.id === "L1" && c.state === "unknown");
+  const {
+    sufficient,
+    dimensions: _,
+    ...counts
+  } = reviewCoverage(r, incomplete);
   const raw = sufficient
     ? Math.round(
         known.reduce((s, d) => s + d.weight * d.score!, 0) / denominator,
       )
     : null;
-  const total =
-    raw === null ? null : r.blockers.length ? Math.min(65, raw) : raw;
-  const unknown = r.checks.filter((c) => c.state === "unknown").length,
-    skipped = r.checks.filter((c) => c.state === "na").length;
-  const applicable = r.checks.length - skipped;
-  return {
-    dimensions,
-    raw,
-    total,
-    denominator,
-    incomplete,
-    unknown,
-    skipped,
-    completed: applicable - unknown,
-    completeness: applicable
-      ? Math.floor(((applicable - unknown) * 100) / applicable)
-      : 0,
-  };
+  const total = raw;
+  return { dimensions, raw, total, denominator, ...counts };
 }

@@ -2,6 +2,7 @@
 export function academicAwards(education = "", awards = "") {
   let grade: { rare: boolean; reason: string } | undefined;
   let scholarship = false;
+  const gpas: {value:number; scale:number}[] = [];
   // Ignore the two unchanged education/award examples from the editor's block library.
   const text = [education, awards]
     .join("\n")
@@ -55,11 +56,13 @@ export function academicAwards(education = "", awards = "") {
         consider(position * 100 <= total * 3, m[0]);
     }
     for (const m of line.matchAll(
-      /(?:GPA|绩点)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*\/\s*4(?:\.0+)?(?![\d.%])/gi,
+      /(?:GPA|绩点)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*\/\s*(4\.3|[45](?:\.0+)?)(?![\d.%])/gi,
     )) {
       const value = Number(m[1]);
-      if (value >= 3.6 && value <= 4) consider(value >= 3.9, m[0]);
+      const scale = Number(m[2]);
+      if (value <= scale) gpas.push({value,scale});
+      if (scale === 4 && value >= 3.6 && value <= 4) consider(value >= 3.9, m[0]);
     }
   }
-  return { grade, scholarship };
+  return { grade, scholarship, gpas };
 }

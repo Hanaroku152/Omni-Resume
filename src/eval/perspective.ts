@@ -1,3 +1,4 @@
+import { originalQuote } from "./anchors";
 import { mask, requestSummary, type Packet } from "./judge";
 import { verifiedFindings, type Finding } from "./proofIssues";
 import { unsafeAdvice } from "./claims";
@@ -51,7 +52,8 @@ function reference(x: unknown, p: Packet): Ref | undefined {
   )
     return;
   const source = p.entries[entry]?.points[point];
-  if (source?.split(quote).length === 2) return { entry, point, quote };
+  const exact = source && originalQuote(source,quote);
+  if (exact) return { entry, point, quote:exact };
 }
 export function portfolioOf(raw: unknown, p: Packet): Portfolio | undefined {
   if (!raw || typeof raw !== "object") return;
@@ -151,24 +153,25 @@ export function perspectives(
         }
       }
       task.requested = true;
+      const timeout = AbortSignal.timeout(ms);
       const raw = await requestSummary(
         config,
         prompt,
         input,
-        AbortSignal.any([signal, AbortSignal.timeout(ms)]),
+        AbortSignal.any([signal, timeout]),
         recordUsage(task),
       );
       signal.throwIfAborted();
       const value = decode(raw);
-      if (value === undefined) throw Error();
+      if (value === undefined) { task.reason = "结构校验"; throw Error(); }
       task.state = "完成";
       cache.set(id, { key, optional: raw, rows: [] });
       return value;
-    } catch {
+    } catch (error) {
       task.state = "本地补充";
       task.reason = signal.aborted
         ? "已跳过"
-        : "未获得可核对的补充建议，保留原有分析。";
+        : task.reason ?? (error instanceof SyntaxError ? "JSON 格式" : error instanceof Error && error.name === "TimeoutError" ? "超时" : "请求异常");
     } finally {
       task.ms = Math.round(performance.now() - start);
       notify();

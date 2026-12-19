@@ -7,63 +7,8 @@ import { academicHonor } from "./honorSchools";
 import { projectScope } from "./structure";
 import { asserted } from "./claims";
 
-export const tiers = {
-  school: [
-    ["名校背景", 0],
-    ["顶尖学府", 0],
-  ],
-  grade: [
-    ["学业优异", 0.5],
-    ["学业翘楚", 1.5],
-  ],
-  scholarship: [["国家奖学金", 1.5]],
-  work: [
-    ["名企实习", 1],
-    ["顶级名企", 2],
-  ],
-  code: [
-    ["开源贡献者", 1],
-    ["核心维护者", 2.5],
-  ],
-  star: [
-    ["人气开源", 1],
-    ["高星项目", 2.5],
-  ],
-  paper: [
-    ["科研论文", 1.5],
-    ["顶会顶刊", 3],
-  ],
-  cup: [
-    ["竞赛获奖", 0.5],
-    ["竞赛巅峰", 2.5],
-  ],
-  product: [
-    ["独立开发者", 1],
-    ["万人产品", 2.5],
-  ],
-  share: [
-    ["技术分享", 0.5],
-    ["技术影响力", 2],
-  ],
-  patent: [["授权专利", 1]],
-  plan: [["开源计划结项", 1.5]],
-} as const;
-type Category = keyof typeof tiers;
-export const isRareTier = (symbol: Category, index: number) =>
-  symbol === "scholarship" || index === 1;
-export type Medal = {
-  symbol: Category;
-  name: string;
-  rare: boolean;
-  max: number;
-  earned: number;
-  reason: string;
-  occurrences?: string[];
-  sourceEntries?: number[];
-  entry?: number;
-  upgrade?: string;
-  progress: number;
-};
+import { tiers,medalId,isRareTier,type Category,type Medal } from "./achievements/catalog";
+export {tiers, isRareTier, type Medal} from "./achievements/catalog";
 const valid = (s: string) =>
   !/计划(?!结项|已结项|通过|完成)|拟申请|拟投稿|打算|争取|未获|未拿到|未通过|未结项|未授权|待授权|尚未|目标|预计|预期|模拟|压测|测试数据|填写|20XX|示例|计划达到|希望|力争|尚无|未达到|未达|未上线|待上线|未发布|未实现|未达到|没有达到|尚未合并/.test(
     s,
@@ -155,9 +100,10 @@ export function scoreMedals(
           name: !rare && max === 1.5 ? "核心贡献者" : name,
         });
     }
-    const bucket = matches.get(name) ?? new Map<string, string>();
+    const award = medalId({symbol,rare});
+    const bucket = matches.get(award) ?? new Map<string, string>();
     if (key && !bucket.has(key)) bucket.set(key, reason);
-    matches.set(name, bucket);
+    matches.set(award, bucket);
     const old = winners.get(symbol);
     if (old && (old.max > max || (old.max === max && old.progress >= progress)))
       return;
@@ -220,16 +166,12 @@ export function scoreMedals(
       : /实习/.test(header + e.group)
         ? "名企实习"
         : "名企经历";
-    const reason =
-      header +
-      " · " +
-      (job.promotion ?? (research ? "研究机构研发" : job.platform + " 档")) +
-      " · 同类取最高分";
+    const reason = header;
     workAwards.set(job.entry, { label, reason });
     award("work", rare, reason, job.entry, "", 0, value);
   }
   const awards = (f.awards || "")
-    .split("\n")
+    .split(/[\n，；;|｜]/)
     .filter(
       (s) =>
         valid(s) &&
@@ -461,10 +403,7 @@ export function scoreMedals(
   const available = Math.max(0, 12 - lines.reduce((sum, x) => sum + x.max, 0));
   let earned = 0;
   for (const m of lines) {
-    const tierName = tiers[m.symbol].find(
-      (_, i) => isRareTier(m.symbol, i) === m.rare,
-    )![0];
-    const sources = matches.get(tierName);
+    const sources = matches.get(medalId(m));
     if (m.symbol !== "code" && !m.occurrences && sources && sources.size > 1)
       m.occurrences = [...sources.values()];
     m.earned = Math.min(12 - earned, m.max);

@@ -1,3 +1,4 @@
+import { originalQuote } from "./anchors";
 import {unsafeAdvice} from "./claims";
 import {asserted} from "./claims";
 import {
@@ -54,20 +55,16 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
       )
         break;
       const source = packet.entries[r.entry]?.points[r.point];
-      if (
-        !source ||
-        source.indexOf(r.quote) < 0 ||
-        source.indexOf(r.quote) !== source.lastIndexOf(r.quote)
-      )
-        break;
+      const exact = source && originalQuote(source,r.quote);
+      if (!exact) break;
       if (
         refs.some(
           (x) =>
-            x.entry === r.entry && x.point === r.point && x.quote === r.quote,
+            x.entry === r.entry && x.point === r.point && x.quote === exact,
         )
       )
         break;
-      refs.push({ entry: r.entry, point: r.point, quote: r.quote });
+      refs.push({ entry: r.entry, point: r.point, quote: exact });
     }
     if (
       row.dimension === "前后一致性" &&

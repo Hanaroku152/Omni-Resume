@@ -1,3 +1,4 @@
+import {dimensionId} from "./domain/dimensions";
 import { performanceScore } from "./abilityScale";
 import { workScore, type WorkRecord } from "./experience";
 const round = (v: number) => Math.round(v * 10) / 10;
@@ -9,8 +10,8 @@ export function compositeScore(core: number, bonus: number) {
 export function conversion(label: string, score: number, ceiling: number) {
   if (ceiling === 100) return score;
   // Keep the normal range linear and reserve the final tenth for distinction.
-  if (label === "教育背景") return score <= 90 ? score : 90 + (score - 90) / 6;
-  if (label !== "实习与工作" || score <= 110) return performanceScore(score);
+  if (dimensionId(label) === "education") return score <= 90 ? score : 90 + (score - 90) / 6;
+  if (dimensionId(label) !== "experience" || score <= 110) return performanceScore(score);
   return Math.min(100, 96 + (score - 110) * 0.1);
 }
 
@@ -56,6 +57,7 @@ export function projectedDelivery(
 }
 
 type Group = {
+  id?: string;
   label: string;
   earned: number;
   score: number | null;
@@ -63,7 +65,44 @@ type Group = {
   ceiling: number;
   plan?: { stages: { target: number }[] };
 };
+export type PracticeBasis = {
+  work: boolean;
+  project: boolean;
+  stageWeight: number;
+  applicableWork: boolean;
+  independentWork: boolean;
+  independentProject: number;
+  upstream: number;
+};
+
+// A second, distinct delivery can earn part of the remaining room, never
+// another copy of the first delivery. Work and project scores stay intact.
+export function practiceCredit(
+  basis: PracticeBasis, pool: number, weighted: number,
+  work: number | null, project: number | null,
+) {
+  if (!pool || work == null || project == null) return weighted;
+  const w = basis.applicableWork ? conversion("experience", work, 150) : 0;
+  const p = performanceScore(project);
+  const share = basis.stageWeight / pool;
+  // Raising the work share on delivery must not penalize a stronger project.
+  const original = share * w + (1 - share) * p;
+  const anchor = Math.max(weighted * 100 / pool, original,
+    basis.work ? w : 0, basis.project ? p : 0, performanceScore(basis.upstream));
+  // Only the upper half of each scale contributes additional evidence.
+  // The harmonic mean needs both sides, varies with either one, and cannot
+  // consume more than half the remaining room (the stage shares sum to one).
+  const strength = (value: number) => Math.max(0, (value - 50) / 50);
+  const x = basis.independentWork ? share * strength(w) : 0;
+  // Routine projects add little alongside a proven delivery. Apply this
+  // discount only to their incremental value, never to the project floor.
+  const y = (1 - share) * strength(performanceScore(Math.min(project, basis.independentProject))) ** 2;
+  const support = x && y ? 2 * x * y / (x + y) : 0;
+  return Math.min(pool, round(pool * (anchor + (100 - anchor) * support) / 100));
+}
+
 type Basis = {
+  portfolio?: PracticeBasis;
   denominator: number;
   available: boolean;
   blocked: boolean;
@@ -76,18 +115,35 @@ function compute(
   bonusPoints: number,
   condition?: string,
 ) {
-  const { denominator, available, blocked } = basis;
+  const { denominator, available } = basis;
   const earned = groups.map((g, i) =>
     scores[i] == null || scores[i] === g.score
       ? g.earned
-      : credit(g.weight, scores[i]!, g.ceiling, g.label),
+      : credit(g.weight, scores[i]!, g.ceiling, g.id ?? g.label),
   );
+  const pool = groups[0].weight + groups[1].weight;
+  const weighted = round(earned[0] + earned[1]);
+  let practice = weighted;
+  if (basis.portfolio) {
+    const portfolio = { ...basis.portfolio };
+    // The work plan raises its score only for a completed delivery. A
+    // projected delivery must not grant credit to the current resume.
+    if ((scores[0] ?? 0) > (groups[0].score ?? 0)) {
+      portfolio.applicableWork = true;
+      portfolio.work = true;
+      portfolio.independentWork = true;
+    }
+    if (portfolio.independentProject > 0 && portfolio.independentProject === groups[1].score)
+      portfolio.independentProject = scores[1] ?? 0;
+    practice = practiceCredit(portfolio, pool, weighted, scores[0], scores[1]);
+  }
+  const protection = round(practice - weighted);
   const core = available
-    ? round((round(earned.reduce((a, b) => a + b, 0)) * 100) / denominator)
+    ? round((round(earned.reduce((a, b) => a + b, protection)) * 100) / denominator)
     : null;
   const raw = core == null ? null : compositeScore(core, bonusPoints);
-  const total = raw == null ? null : blocked ? Math.min(65, raw) : raw;
-  return { scores, earned, core, raw, total, bonusPoints, condition };
+  const total = raw;
+  return { scores, earned, protection, core, raw, total, bonusPoints, condition };
 }
 
 export function forecast(
@@ -104,11 +160,7 @@ export function forecast(
       index === 2 && pending && possibleBonus > extraPoints
         ? "若「" +
           pending.name +
-          "」的 PR 获采纳并有记录，附加分由 " +
-          extraPoints +
-          " 提至 " +
-          possibleBonus +
-          " 分。此项取决于上游决定，未计入预测。"
+          "」的 PR 仍在评审中，可补充回归用例和复现步骤。合并结果未计入预测。"
         : undefined;
 
     return compute(basis, planned, scores, bonusPoints, condition);
@@ -130,7 +182,7 @@ export function alternatives(
     description: string;
     result: ReturnType<typeof compute>;
   }[] = [];
-  if (!basis.available || options.limited || basis.blocked) return routes;
+  if (!basis.available || options.limited) return routes;
   const material = groups.map((g) => g.plan?.stages[0]?.target ?? g.score);
   const add = (
     kind: string,
@@ -169,7 +221,7 @@ export function alternatives(
           role +
           "实习，独立交付并上线一项任务，保留同条件对照结果。" +
           (skills.length ? "同时实际应用「" + skills.join("、") + "」。" : "") +
-          "仅获得录用不加分。",
+          "重点是实际交付。",
         scores,
       );
     }
@@ -199,13 +251,13 @@ export function alternatives(
       fit.score!=null && fit.plan && fit.plan.stages[2].target>fit.score) {
     const scores=material.slice();
     scores[4]=fit.plan.stages[2].target;
-    add("practice","技术深挖","用现有经历补足「"+selected.join("、")+"」的实践与验证记录。只有新增可复核的证据才计分，面试练习本身不加分。",scores);
+    add("practice","技术深挖","用现有经历补足「"+selected.join("、")+"」的实践与验证记录。",scores);
   }
   if (routes.length)
     add(
       "material",
       "仅改简历",
-      "只采用当天可完成的内容和排版调整，不计入新的项目、实习或开源成果。",
+      "先调整现有内容和排版。",
       material,
     );
   return routes;

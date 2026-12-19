@@ -53,11 +53,13 @@ if (report.evaluation) {
         item.current ? "本次 · " + item.current : "本次没有可回查的引文。",
       );
     }
-    for (const [title, items] of [
+    /** @type {[string, string[]][]} */
+    const changes = [
       ["新增实践线索", d.newHits],
       ["新增提醒", d.added],
       ["未再检出", d.absent],
-    ])
+    ];
+    for (const [title,items] of changes)
       if (items.length) add(diff, "p", title + "：" + items.join("、"));
   }
 }

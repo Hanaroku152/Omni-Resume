@@ -3,7 +3,7 @@ import { visualAxes, type VisualAxis, type Status } from "./engine";
 import {unsafeAdvice, unsupportedInference} from "./claims";
 import { asksForMoreProjects, contradictsBaseline, unsupportedDivision } from "./structure";
 import { placeholder, isAssessment } from "./tone";
-import { uniqueSpan } from "./anchors";
+import { originalQuote } from "./anchors";
 import { type Packet } from "./judge";
 
 import type { Sheet } from "./manuscript";
@@ -22,6 +22,7 @@ export function abilityNames(packet: Packet) {
 export function verifiedMatches(
   packet: Packet,
   raw: unknown,
+  keepQuote = false,
 ): NonNullable<Decision["matches"]> {
   if (!Array.isArray(raw)) return [];
   const names = new Set(abilityNames(packet));
@@ -42,7 +43,7 @@ export function verifiedMatches(
     )
       return [];
     names.delete(m.name);
-    return [{ name: m.name, entry: m.entry, point: m.point }];
+    return [{ name: m.name, entry: m.entry, point: m.point, ...(keepQuote ? {quote:m.quote} : {}) }];
   });
 }
 export function evidence(packet: Packet, sheets: Sheet[], facts: Facts) {
@@ -71,19 +72,6 @@ export function evidence(packet: Packet, sheets: Sheet[], facts: Facts) {
   };
 }
 // Restore whitespace from the actual PDF line. Never relax character or uniqueness checks.
-function originalQuote(text:string,quote:string,prefix?:string,suffix?:string){
-  const positions:number[]=[];
-  let normalized="";
-  for(let i=0;i<text.length;i++){
-    if(/[\s\u200b\u00ad]/u.test(text[i]))continue;
-    positions.push(i);
-    normalized+=text[i];
-  }
-  const exact=quote.replace(/[\s\u200b\u00ad]/gu,"");
-  if(exact.length<2||exact.includes("[隐藏]"))return;
-  const start=uniqueSpan(normalized,{exact,prefix,suffix});
-  if(start>=0)return text.slice(positions[start],positions[start+exact.length-1]+1);
-}
 export function validateGroup(
   group: number,
   data: ReturnType<typeof evidence>,
@@ -142,8 +130,7 @@ export function validateGroup(
           if(ref.point!==undefined && ref.point!==i || ref.quote.includes("[隐藏]"))return [];
           // Compare on whitespace-free text only: models routinely re-space "|" and
           // collapse double spaces, which made exact `includes` reject valid quotes.
-          const exact=visual?originalQuote(text,ref.quote,prefix,suffix)
-            :uniqueSpan(text.replace(/[\s\u200b\u00ad]/gu,""),{exact:ref.quote,prefix,suffix})>=0?ref.quote:undefined;
+          const exact=originalQuote(text,ref.quote,prefix,suffix);
           return exact?[{point:i,exact}]:[];
         });
         if(candidates.length!==1)continue;
@@ -282,7 +269,7 @@ export function instructionFor(i: number) {
     g.task +
 
     (g.id === "M5"
-      ? "在 reviews 同级输出 matches:[{name:从能力清单 abilities 逐字选取,entry:经历编号,point:从0开始的段落编号,quote:该段中连续唯一原文短语}]，每项能力只选最能说明实际做法的一段，宁缺毋滥。"
+      ? "在 reviews 同级输出 matches:[{name:从能力清单 abilities 逐字选取,entry:经历编号,point:从0开始的段落编号,quote:含个人动作和对象的连续唯一原文短语}]，每项能力只选最能说明实际做法的一段，宁缺毋滥。"
       : "") +
     " 针对每个" +
     "经历 entry" +

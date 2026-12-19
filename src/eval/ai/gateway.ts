@@ -1,0 +1,137 @@
+import type { AgentConfig } from "../../agent";
+import { observing, beginCall } from "../loop";
+import { parseUsage, type TokenUsage } from "./usage";
+export class OutputLimitError extends Error {}
+export class ProviderError extends Error {
+  constructor(public code: number) {
+    super("请求失败 " + code);
+  }
+}
+export function usesThinking(config: AgentConfig) {
+  return (
+    config.model === "deepseek-flash" &&
+    (/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(config.baseUrl) ||
+      /^http:\/\/127\.0\.0\.1:\d+\/__local_text\/v1$/.test(config.baseUrl))
+  );
+}
+export function requestJudge(
+  config: AgentConfig,
+  instruction: string,
+  input: unknown,
+  signal: AbortSignal,
+  usage?: (tokens: number, detail?: TokenUsage) => void,
+) {
+  return requestModel(config, instruction, input, signal, usage, false);
+}
+export function requestSummary(
+  config: AgentConfig,
+  instruction: string,
+  input: unknown,
+  signal: AbortSignal,
+  usage?: (tokens: number, detail?: TokenUsage) => void,
+) {
+  return requestModel(config, instruction, input, signal, usage, true);
+}
+async function requestModel(
+  config: AgentConfig,
+  instruction: string,
+  input: unknown,
+  signal: AbortSignal,
+  usage?: (tokens: number, detail?: TokenUsage) => void,
+  summarize = false,
+) {
+  const base = new URL(config.baseUrl);
+  if (
+    base.username ||
+    base.password ||
+    base.search ||
+    base.hash ||
+    !(
+      base.protocol === "https:" ||
+      (base.protocol === "http:" &&
+        ["localhost", "127.0.0.1"].includes(base.hostname))
+    )
+  )
+    throw Error("请使用 HTTPS 或本机接口");
+  const call = observing
+    ? beginCall(config.model, instruction, input)
+    : undefined;
+  const start = performance.now();
+  try {
+    const response = await fetch(
+      base.href.replace(/\/+$/, "") + "/chat/completions",
+      {
+        method: "POST",
+        signal,
+        redirect: "error",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        headers: {
+          "Content-Type": "application/json",
+          ...(config.apiKey
+            ? { Authorization: "Bearer " + config.apiKey }
+            : {}),
+        },
+        body: JSON.stringify({
+          model: config.model,
+          ...(usesThinking(config)
+            ? {
+                ...(summarize
+                  ? { thinking: { type: "disabled" }, temperature: 0 }
+                  : {
+                      thinking: { type: "enabled" },
+                      reasoning_effort: "high",
+                    }),
+                max_tokens: 16384,
+                response_format: { type: "json_object" },
+              }
+            : {
+                temperature: 0,
+                ...(((base.hostname === "api.deepseek.com" &&
+                  /^deepseek-(chat|reasoner)$/.test(config.model)) ||
+                  (base.hostname === "api.openai.com" &&
+                    /^gpt-4(o|\.1)/.test(config.model))) &&
+                /json/i.test(instruction)
+                  ? { response_format: { type: "json_object" } }
+                  : {}),
+              }),
+          messages: [
+            { role: "system", content: instruction },
+            { role: "user", content: input },
+          ],
+        }),
+      },
+    );
+    if (call) call.status = String(response.status);
+    if (!response.ok) throw new ProviderError(response.status);
+    const result = await response.json();
+    const content = result.choices?.[0]?.message?.content;
+    const detail = parseUsage(result.usage);
+    if (call) {
+      call.tokens = detail?.total;
+      if (typeof content === "string") call.content = content;
+      call.status = "invalid";
+    }
+    if (detail) usage?.(detail.total, detail);
+    if (result.choices?.[0]?.finish_reason === "length")
+      throw new OutputLimitError();
+    if (typeof content !== "string") throw Error("缺少回复");
+    const parsed = parseReply(
+      content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),
+    );
+    if (call) call.status = "parsed";
+    return parsed;
+  } finally {
+    if (call) call.ms = Math.round(performance.now() - start);
+  }
+}
+
+export function parseReply(raw: string) {
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    const start = raw.indexOf("{");
+    if (start <= 0 || /[\[\]}"]/.test(raw.slice(0, start))) throw error;
+    return JSON.parse(raw.slice(start));
+  }
+}

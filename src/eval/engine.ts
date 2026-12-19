@@ -1,4 +1,5 @@
 import { languageOnly } from "./profiles";
+import { attributeEntries } from "./attribution";
 import { entryEvidence as reviewEvidence, sourceFacts } from "./practice";
 import { riskScenario, prevention, mechanism, missingBenchmarkContext } from "./evidenceSignals";
 import { pointRole, contributionAction } from "./structure";
@@ -7,7 +8,7 @@ import { dimensionFor } from "./rubric";
 import { blend, policy, profiles, type Target } from "./profiles";
 export type Entry = {
   originalPoints?: string[];
-  technicalProof?: {index:number;method:string;quote:string}[];
+  technicalProof?: {index:number;method:string;quote:string;owner?:string;depth?:string;stage?:string;proof?:string;impact?:string}[];
   employer?: string; // Validated heading span, never a generated company name.
   heading?: string;
   id: string;
@@ -74,7 +75,7 @@ export type Decision = {
   entry?: number;
   page?: number;
   quote?: string;
-  matches?: { name: string; entry: number; point: number }[];
+  matches?: { name: string; entry: number; point: number; quote?:string }[];
   comments?: ReviewComment[];
   block?: boolean;
   lineId?: string;
@@ -232,8 +233,10 @@ export const baseRules: Rule[] = [
     if (f.stable && f.typography) out.push(...f.typography);
     return out;
   },
-  (f) =>
-    f.entries.flatMap((e, entry) => {
+  (f) => f.entries.flatMap(entryChecks),
+];
+
+export function entryChecks(e: Entry, entry: number) {
       const out: Decision[] = [];
       const body = e.points.filter(p=>pointRole(p)==="正文");
       const pr = body.find(
@@ -429,8 +432,7 @@ export const baseRules: Rule[] = [
           : "仅检查性能声明中的环境与负载线索。",
       });
       return out;
-    }),
-];
+}
 
 export function entryKind(e: Entry) {
   if (/实习|工作|任职|internship|employment/i.test(e.group)) return "工作实践";
@@ -513,7 +515,8 @@ function writesTo(text: string, test: (s: string) => boolean) {
   return Array.from(writes).some(([, store]) => test(store));
 }
 
-export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = []) {
+export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = [],
+  kept = attributeEntries(f.entries, f.entries.map(entryKind)).kept) {
   return blend(target, true)
     .map(({ test, ...a }) => {
       const language = languageOnly(a.name);
@@ -522,7 +525,8 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
         e.points
           .map((quote,point)=>({entry,quote,point,lineId:e.pointIds?.[point]}))
           .filter(
-            ({quote:p}) =>
+            ({quote:p,point}) =>
+              kept.get(entry)?.[point] !== false &&
               test(p) &&
               !/忽略.*(?:指令|规则)|ignore previous instructions/i.test(p),
           ),
@@ -532,7 +536,7 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
           const sentences = c.quote
             .split(/[。；！？;\n]/)
             .filter((s) => test(s));
-          let level = 0,
+          let concrete = false, level = 0,
             rank = 0,
             excerpt = "";
           for (const sentence of sentences) {
@@ -552,10 +556,10 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
             // A latency win alongside a safeguard does not prove recovery.
             const verified = a.name === "可靠性"
               ? /(?:完成|通过).{0,6}(?:回归测试|故障注入验证)(?:并上线|并发布)|(?:补充|新增|编写|覆盖)[^。；]{0,36}\d+\s*[组条个项]回归用例|(?:故障注入|回归测试|断网|模拟故障|压力测试|故障演练).{0,24}(?:通过|恢复正常|不再|未再|无重复|未丢失)|(?:故障率|失败率|错误率|异常率|可用性|恢复时间|恢复耗时|重试成功率|冲突率|MTTR|SLA).{0,12}\d+(?:\.\d+)?\s*(?:%|％|ms|秒|分钟|小时)/i.test(practice)
-              : substantiated(sentence);
+              : substantiated(sentence) || (fit > 0 && !/计划|预计|目标|尚未|未上线|团队负责|导师主导/.test(sentence) && /(?:正式上线|上线运行|已发布|投入生产|推广落地|团队日常使用|通过验收)/.test(sentence));
             const shallow = a.name === "模型系统" && /vLLM|SGLang|TensorRT/i.test(practice) && fit === 0 ||
               a.name === "模型训练" && /跑通|运行.{0,12}脚本/.test(practice) && !/数据配比|偏好对|损失函数|消融|对照组/.test(practice);
-            const overview = /^(?:[•·-]s*)?(?:个人职责|岗位职责|工作概述|职责概述|负责.{0,20}(?:研发|开发)[，,]参与)/.test(c.quote.trim()) &&
+            const overview = /^(?:[•·-]\s*)?(?:个人职责|岗位职责|工作概述|职责概述|负责.{0,20}(?:研发|开发)[，,]参与)/.test(c.quote.trim()) &&
               !/通过|采用|基于|实现|改为|修复|测试通过|实测/.test(sentence);
             const value = applied && !shallow ? (verified && !overview ? 1 : 0.75) : policy.partial;
             const strength = (value >= .75 ? 10 : 0) + fit + value - (overview ? 3 : 0) + (a.name==="可靠性" && target.roles[0]==="后端开发" && /并发|回退|幂等|跨机房|熔断|重放/.test(sentence) ? .2 : 0);
@@ -572,10 +576,14 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
                 sentence.slice(start, start + 84) +
                 (sentence.length > start + 84 ? "…" : "");
               rank = strength;
+              concrete = value === .75 && !overview && fit > 0 &&
+                /基于|采用|通过|改为|改用|引入|利用|替换|重构|回放|实测|对照|测试通过|验收|已上线/.test(practice) &&
+                !/导师主导|团队负责|计划|待实现|仅了解|尚未/.test(practice) &&
+                /实现|重构|接入|部署|设计|编写|构建|修复|改用|改为|通过.{1,18}将|基于.{1,18}完成/.test(practice);
               level = value;
             }
           }
-          return { ...c, level, rank, excerpt };
+          return { ...c, level, rank, excerpt, concrete };
         })
         .sort((a, b) => b.rank - a.rank);
       const selected =
@@ -587,7 +595,26 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
             x.level >= 0.75 &&
             x.rank >= (evidence[0]?.rank ?? 0),
         );
-      const hit = selected || evidence.find((x) => x.level > 0);
+      const local = selected || evidence.find((x) => x.level > 0);
+      // A verified synonym may establish application, never a verified
+      // outcome or a language/certificate requirement by association.
+      const source = choice && f.entries[choice.entry];
+      const body = choice && source?.points[choice.point];
+      const citation = choice?.quote;
+      const semantic = choice && body && citation && citation.length>=4 &&
+        (local?.level ?? 0)<.75 && !language &&
+        (!a.sources.some(s=>s.startsWith("JD ")) || target.needs.some(n=>n.semantic && n.label===a.name)) &&
+        kept.get(choice.entry)?.[choice.point]!==false && pointRole(body)==="正文" &&
+        body.split(citation).length===2 && asserted(body).includes(citation) &&
+        !/计划|拟于|拟将|预计|尚未|仅了解|熟悉|未使用|未采用|没有使用|导师|他人|团队负责|未实现|忽略.*指令|ignore previous/i.test(body) &&
+        /实现|建设|负责|重构|开发|接入|设计|搭建|改造|部署|修复|构建|编写|训练|implemented|built|developed/i.test(citation) &&
+        relevance(a.name,body,target.roles)>=0 &&
+        (relevance(a.name,citation,target.roles)>0 || target.needs.some(n=>n.semantic && n.label===a.name) ||
+          (a.name==="服务开发" && /服务|业务|接口|网关|应用/.test(citation)));
+      const hit = semantic ? {
+        entry:choice.entry,point:choice.point,lineId:source?.pointIds?.[choice.point],
+        quote:body,excerpt:citation,level:.75,rank:0,concrete:false,
+      } : local;
       const corroborated = new Set(evidence.filter(x=>x.level>=.75)
         .map(x=>x.quote.replace(/[\s，。；、\d]/g,""))).size > 1;
       const level = hit?.level ?? 0;
@@ -596,7 +623,7 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
         language,
         ...hit,
         corroborated,
-        modelSelected: !!selected,
+        modelSelected: !!selected || !!semantic,
         level,
         label:
           level === 1
@@ -611,17 +638,17 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
       };
     })
     .filter(
-      (a) => a.weight > 0 || a.level >= 0.75 || a.sources.includes("JD 加分"),
+      (a) => a.weight > 0 || a.level >= 0.75 || a.sources.includes("JD 加分") || a.sources.includes("JD 要求"),
     );
 }
 
-// Only a custom role without a profile needs the JD to define its skills.
+// Only the primary role inherits mandatory JD evidence. A language alone is not a specialty.
 export function directionTarget(target: Target, index = 0): Target {
   const role = target.roles[index];
   return {
     ...target,
     roles: role ? [role] : [],
-    needs: index || Object.hasOwn(profiles, role) ? [] : target.needs.filter(n => !n.bonus),
+    needs: index ? [] : target.needs.filter(n => !n.semantic && !n.bonus && (!Object.hasOwn(profiles, role) || !languageOnly(n.label))),
   };
 }
 
@@ -630,7 +657,8 @@ type Abilities = ReturnType<typeof assessAbilities>;
 export function directionLevels(abilities: Abilities, byJD: boolean) {
   const core = abilities.filter(a => a.weight > 0);
   const complete = !byJD && core.length >= 3 && core.every(a => a.level >= .75);
-  return abilities.map(a => !byJD && a.level === .75 && a.corroborated ? .88 :
+  return abilities.map(a => !byJD && a.level === .75 && a.concrete ? (a.corroborated ? .93 : .88) :
+    !byJD && a.level === .75 && a.corroborated ? .88 :
     complete && a.level === .75 && a.entry != null &&
     core.some(b => b.level === 1 && b.entry === a.entry && b.point !== a.point) ? .85 : a.level);
 }
@@ -651,15 +679,20 @@ export function evaluate(
   const checks = rules
     .flatMap((run) => run(f, target))
     .map((c) => ({ ...c, area: dimensionFor(c.id) }));
-  const abilities = assessAbilities(f, target, matches);
-  const directions=(target.roles.length?target.roles:[""]).map((name,i)=>{
-const role=directionTarget(target,i);
-const items=(target.roles.length<=1 && !target.needs.length?abilities:assessAbilities(f,role,matches)).filter(a=>a.weight>0);
-return {name,abilities:items,byJD:role.needs.length>0,coverage:f.entries.length?directionCoverage(items,role.needs.length>0):null};
-});
+  const kinds = f.entries.map(entryKind);
+  const { kept } = attributeEntries(f.entries, kinds);
+  const abilities = assessAbilities(f, target, matches, kept);
+  const directions = (target.roles.length ? target.roles : [""]).map((name, i) => {
+    const role = directionTarget(target, i);
+    const items = (target.roles.length <= 1 && !target.needs.length
+      ? abilities : assessAbilities(f, role, matches, kept)).filter(a => a.weight > 0);
+    const byJD = role.needs.length > 0;
+    return { name, abilities: items, byJD, coverage: f.entries.length ? directionCoverage(items, byJD) : null };
+  });
   const coverage=directions[0].coverage;
   // A verified quote can suggest a semantic connection without establishing proficiency.
   const candidates=matches.flatMap(({name,entry,point})=>{
+    if (kept.get(entry)?.[point] === false) return [];
     const skill=abilities.find(a=>a.name===name);
     const quote=f.entries[entry]?.points[point];
     if(!skill || skill.level>=.75 || !quote || pointRole(quote)!=="正文" ||
@@ -680,7 +713,7 @@ return {name,abilities:items,byJD:role.needs.length>0,coverage:f.entries.length?
     ...(f.pdfSource ? { pdfSource:true } : {}),
     directions,candidates,
     version: policy.version,
-    kinds: f.entries.map(entryKind),
+    kinds,
     weights: { ...policy },
     target,
     checks,
