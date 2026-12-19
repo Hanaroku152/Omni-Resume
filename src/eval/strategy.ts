@@ -1,5 +1,5 @@
 import type { Evaluation } from "./engine";
-import type { WorkRecord } from "./experience";
+import { provenWork, type WorkRecord } from "./experience";
 import { profiles } from "./profiles";
 
 export function strategy(
@@ -23,9 +23,7 @@ export function strategy(
   );
   const practice = skills.filter((a) => a.level >= 0.75);
   if (!Object.hasOwn(profiles, primary) && !skills.length) return;
-  const direct = jobs.filter(
-    (j) => j.relevant && j.match >= 14 && j.owned && j.quality >= 25,
-  );
+  const direct = jobs.filter(provenWork);
   const campus = stage.endsWith("实习") || stage === "应届校招";
   const focus =
     practice

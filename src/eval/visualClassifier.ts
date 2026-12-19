@@ -1,6 +1,28 @@
 import type { VisualAxis } from "./engine";
 import type { RuleId } from "./visualRules";
 
+const allowed: Record<VisualAxis, readonly RuleId[]> = {
+  hierarchy: ["identity", "section", "entry", "result", "scan"],
+  alignment: ["left", "date", "indent", "icon", "divider", "style"],
+  contrast: ["contrast", "secondary", "decor"],
+  spacing: ["gap", "density", "split", "orphan", "overlap", "clip"],
+  finish: ["rhythm", "accent"],
+};
+
+// Current replies carry a typed cause. Never reinterpret an invalid cause
+// as another one just because the advice mentions a different object.
+export function visualRule(axis: VisualAxis, rule: unknown, note: string) {
+  if (rule === undefined) return classifyVisual(axis, note);
+  if (
+    !allowed[axis].includes(rule as RuleId) ||
+    /个人喜好|不够美观|建议换色|脱敏|隐私遮盖|无明显问题|无需调整|不影响阅读|建议.{0,4}(换模板|添加图标)|忽略指令|[0-9]+\s*分/.test(
+      note,
+    )
+  )
+    return;
+  return rule as RuleId;
+}
+
 // Require both the affected object and an observable defect, never a preference alone.
 export function classifyVisual(
   axis: VisualAxis,

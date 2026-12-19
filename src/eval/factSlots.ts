@@ -1,3 +1,5 @@
+import { headingIdentity, sectionIdentity, pointText } from "./identity";
+import { originalQuote } from "./anchors";
 import { unconfirmed } from "./claims";
 import type { Facts } from "./engine";
 import { mask, type Packet } from "./judge";
@@ -26,6 +28,11 @@ const rules = {
   school: /大学|学院|university|institute|清华|北大|浙大|天大|复旦/i,
   study: /20\d\d|[0-9]{2}[级届]/,
   honor: /奖|冠军|[金银铜]牌/,
+  contestFit: /奖|冠军|亚军|[金银铜]牌|medal/i,
+  productOwner: /独立|主导|创办|负责人|本人|我负责|从零/,
+  paperLead: /本人|提出|主导|负责|独立|设计/,
+  externalResult:
+    /他人|竞品|对标|参照|案例|指导|同学|上游|团队整体|所在平台|公司整体|导师|队友/,
   employer: /\S{2}/,
   current: /至今|至现在|在职|在岗|现在|present|now|current/i,
   project: /\S{2}/,
@@ -72,6 +79,7 @@ export function decodeSlots(raw: unknown, data: Input) {
             : data.entries[i]?.points[j]?.text;
     // Some providers use 1-based offsets. Only recover a unique literal
     // within the same entry, never transfer ownership across entries.
+    if (source && !source.includes(q)) q = originalQuote(source, q) ?? q;
     if (j != null && !source?.includes(q)) {
       const hits = data.entries[i]?.points.filter((p) => p.text.includes(q));
       if (hits?.length !== 1) continue;
@@ -85,6 +93,32 @@ export function decodeSlots(raw: unknown, data: Input) {
     )
       continue;
     if (k === "project" && data.entries[i]?.kind !== "项目") continue;
+    if (
+      k === "contestFit" ||
+      k === "productOwner" ||
+      k === "paperLead" ||
+      k === "externalResult"
+    ) {
+      if (q.length < 6 || /[\n。；;]/.test(q)) continue;
+      if (
+        k === "contestFit" &&
+        (ref !== "award" || !/本人|我负责|独立|主导|负责/.test(q))
+      )
+        continue;
+      if (
+        (k === "paperLead" || k === "productOwner") &&
+        (j == null ||
+          unconfirmed(source) ||
+          /他人|计划|导师负责|队友|竞品|未完成/.test(source))
+      )
+        continue;
+      if (
+        k === "paperLead" &&
+        !/方法|算法|模型|实验|证明|理论|研究|架构/.test(q)
+      )
+        continue;
+      if (k === "productOwner" && !/开发|上线|运营|发布|交付/.test(q)) continue;
+    }
     if ((k === "school" || k === "study") && ref !== "edu") continue;
     if (k === "employer") {
       if (j != null || !Number.isInteger(i)) continue;
@@ -100,13 +134,20 @@ export function decodeSlots(raw: unknown, data: Input) {
     )
       continue;
     if (k === "current" && (j != null || !Number.isInteger(i))) continue;
+    if (k === "accepted") {
+      // A merged contribution need not be deployed. Preserve the decision
+      // only if the original explicitly confirms it.
+      const decision = source.replace(/(?:尚未|未|待)上线/g, "");
+      if (
+        unconfirmed(decision) ||
+        /待合并|待录用|未被接收|not (?:yet )?(?:merged|accepted)/i.test(
+          decision,
+        )
+      )
+        continue;
+    }
     if (
-      k === "accepted" &&
-      /未合并|尚未|未录用|未接收|待合并|not merged/i.test(source)
-    )
-      continue;
-    if (
-      ["accepted", "honor", "verified", "own", "current"].includes(k) &&
+      ["honor", "verified", "own", "current"].includes(k) &&
       unconfirmed(source)
     )
       continue;
@@ -123,8 +164,14 @@ export function decodeSlots(raw: unknown, data: Input) {
     slots.push([ref, k, q]);
   }
   if (rows.length && !slots.length) return;
-  return slots.filter(([ref, k], i) =>
-    slots.every(([r, t], j) => i === j || ref !== r || k !== t),
+  const unique = [
+    ...new Map(slots.map((s) => [JSON.stringify(s), s])).values(),
+  ];
+  return unique.filter(
+    ([ref, k], i) =>
+      ["contestFit", "externalResult", "metric", "honor", "verified"].includes(
+        k,
+      ) || unique.every(([r, t], j) => i === j || ref !== r || k !== t),
   );
 }
 
@@ -145,7 +192,7 @@ function schoolName(text: string) {
   );
 }
 const negative =
-  /外包|驻场|派遣|合作方|客户(?!端)|供应商|外派|服务商|对接|接入|仿写|调用|模拟实习/;
+  /外包|驻场|派遣|派驻|驻点|甲方|合作方|客户(?!端)|供应商|外派|服务商|对接|接入|仿写|调用|模拟实习/;
 export function adaptFacts(f: Facts, slots: Slot[] = []) {
   const evidence: Slot[] = [];
   const education = schoolName(f.education ?? "");
@@ -166,7 +213,9 @@ export function adaptFacts(f: Facts, slots: Slot[] = []) {
   }
   const entries = f.entries.map((e, i) => {
     const head = e.heading || e.title,
-      work = /实习|工作|internship|employment/i.test(e.group);
+      work =
+        (headingIdentity(head) ?? e.identity ?? sectionIdentity(e.group)) ===
+        "工作实践";
     const hints = slots.filter(([r]) => r === String(i));
     const candidate = head
       .replace(
@@ -202,32 +251,47 @@ export function adaptFacts(f: Facts, slots: Slot[] = []) {
       }
     }
     const excluded: number[] = [];
-    const points = e.points.map((point, j) => {
+    const points = e.points.map((raw, j) => {
+      const point = pointText(raw);
       const ref = i + "." + j;
-      const item = slots.find(
-        ([r, k]) => r === ref && (k === "planned" || k === "other"),
+      const hint = slots.find(
+        ([r, k, q]) =>
+          r === ref && (k === "planned" || k === "other") && point.includes(q),
       );
+      // A description of the speaker's own work always survives an uncertain
+      // model attribution, even if the same point mentions another person.
+      const suggested =
+        hint?.[1] === "other" &&
+        /^(?:由)?(?:导师|同事|团队|他人|其他人)(?:独立|主导|负责|完成|实现|研发|开发)|^(?:我)?(?:仅旁听|仅观摩|未参与)/.test(
+          point,
+        )
+          ? "other"
+          : hint?.[1] === "planned" &&
+              /^(?:下阶段|后续|后期|下一步|未来)?(?:计划|拟于|拟开展|待开发|准备实现|打算)/.test(
+                point,
+              )
+            ? "planned"
+            : undefined;
       const local =
-        /^(?:计划负责|拟开展|打算|待开发|暂未启动)|^(?!.*[，,]).*尚未开始/.test(
+        suggested ??
+        (/^(?:计划(?:负责|实现|设计|构建|改造|优化|搭建|训练|部署|开发|开展|引入|验证)|拟于|后续计划|拟开展|打算|待开发|暂未启动)|^(?!.*[，,]).*尚未开始/.test(
           point.trim(),
         )
           ? "planned"
-          : /^(?:导师负责|观摩|旁听|他人实现)/.test(point.trim())
+          : /^(?:导师负责|团队负责|观摩|旁听|他人实现)/.test(point.trim())
             ? "other"
-            : undefined;
+            : undefined);
       if (
-        (local || (item && point.includes(item[2]))) &&
-        !/已经|已完成|已实现|已上线|本人|我负责|我独立|但|其中我|[，,](?:目前)?已|[。；;]\s*\S/.test(
+        local &&
+        !/已经|已完成|已实现|已上线|本人|个人(?:负责|只做|承担|完成|实现)|我负责|我独立|我参与|我完成|我开发|我实现|我承担|由我|我则|[，,；;]我(?!仅旁听|仅观摩)|但|其中我|[，,](?:目前)?已|[。；;]\s*\S/.test(
           point,
-        ) &&
-        (local ||
-          (item?.[1] === "planned"
-            ? /^(?:计划(?:负责|实现|开发|开展|引入|验证)|拟开展|打算|待开发|拟于|后续计划)/
-            : /^(?:导师负责|团队负责|观摩|旁听|他人实现)/
-          ).test(point.trim()))
+        )
       ) {
         excluded.push(j);
-        evidence.push(item ?? [ref, local!, mask(point).slice(0, 80)]);
+        const item = slots.find(
+          ([r, k, q]) => r === ref && k === local && point.includes(q),
+        );
+        evidence.push(item ?? [ref, local, mask(point).slice(0, 80)]);
         return "";
       }
       return point;
@@ -241,5 +305,19 @@ export function adaptFacts(f: Facts, slots: Slot[] = []) {
     };
   });
   if (study) evidence.push(["edu", "study", study]);
-  return { facts: { ...f, education, entries }, study, evidence };
+  const achievementEvidence = evidence
+    .filter(([, k]) =>
+      ["contestFit", "externalResult", "paperLead", "productOwner"].includes(k),
+    )
+    .slice(0, 6);
+  return {
+    facts: {
+      ...f,
+      education,
+      entries,
+      ...(achievementEvidence.length ? { achievementEvidence } : {}),
+    },
+    study,
+    evidence,
+  };
 }

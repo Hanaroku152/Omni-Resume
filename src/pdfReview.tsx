@@ -217,9 +217,11 @@ function PdfReview() {
       );
       controller.signal.throwIfAborted();
       const doc = pdfDocument(file.name, pages);
-      const warning = pages.some((p) => p.confidence != null)
+      const warning = pages.some((p) => p.confidence===0)
+        ? "部分图片文字没读清，建议先核对识别结果。"
+        : pages.some((p) => p.confidence != null)
         ? "扫描件读完啦，记得核对姓名、日期和数字。"
-        : !doc.data.entries.length
+        : !doc.data.entries.length || doc.data.entries.some(e=>!e.points.length)
           ? "没能分清项目和工作经历，建议先核对识别结果。"
           : "";
       const linked =

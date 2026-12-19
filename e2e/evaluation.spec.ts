@@ -4,9 +4,16 @@ import { test, expect } from "@playwright/test";
 test("compact review setup keeps the target, service, and consent accessible", async ({ page }) => {
   const calls = await mockChecks(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "简历评测", exact: true }).click();
+  const trigger = page.getByRole("button", { name: "简历评测", exact: true });
+  await expect(trigger).toBeVisible();
+  const scripts = () => page.evaluate(() =>
+    performance.getEntriesByType("resource").map(e => new URL(e.name).pathname).join("\n"),
+  );
+  expect(await scripts()).not.toMatch(/\/assets\/(ReviewPanel|RewriteDialog|output)-/);
+  await trigger.click();
   const setup = page.locator(".oe-setup");
   await expect(setup.locator(".oe-head")).toHaveText("简历评测");
+  expect(await scripts()).toMatch(/\/assets\/ReviewPanel-/);
   await expect(setup.locator(".oe-role button:first-child")).toHaveText(["Agent 开发","后端","前端","AI Infra","搜广推算法","测开/测试","LLM 算法"]);
   await expect(setup.locator(".oe-keys input")).toHaveCount(1);
   await expect(setup.getByLabel("图文 API Key")).toHaveValue("");
@@ -94,9 +101,9 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(badge.locator("div").first()).toBeVisible();
   await badge.locator("summary").press("Escape");
   await expect(badge.locator("div").first()).not.toBeVisible();
-  await expect(first.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「大厂实战派」候选人$/);
+  await expect(first.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
   await expect(first.locator(".brief .portraitLabel")).toHaveCount(1);
-  await expect(first.locator(".brief p").first()).toContainText("滚木能力建设");
+  await expect(first.locator(".brief p").first()).toContainText("在线服务和流程自动化");
   await expect(first.locator(".coverAdvice")).toHaveCount(0);
   await expect(first.locator("#appendix,footer,.runSummary")).toHaveCount(0);
   await expect(first.locator("#interview, nav a[href='#interview']")).toHaveCount(0);
@@ -116,7 +123,8 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(scene.locator(".paperName")).not.toBeEmpty();
   await expect(scene.locator(".center small")).toHaveText("综合评分");
   await expect(scene.locator(".scoreParts")).toContainText("附加分 +");
-  await expect(scene.locator(".awards button")).toHaveCount(2);
+  await expect(scene.locator(".awards button")).toHaveCount(3);
+  await expect(scene.locator(".awards")).toContainText("人气开源");
   await scene.locator(".awards button").first().click();
   await expect(first.locator(".honor small")).toContainText("附加分 +");
   await first.locator(".honor").getByText("返回报告").click();
@@ -169,7 +177,14 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   // Day-one focus follows the largest gain, which changes with the measured layout.
   const buttons=first.locator(".scores button");
   const gains=await buttons.evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute("aria-label")?.match(/提升 (\d+) 分/)?.[1]??0)));
-  await expect(insight.locator("h3")).toContainText(axes[gains.indexOf(Math.max(...gains))]);
+  // A day with no measurable gain focuses the first actionable suggestion.
+  if (Math.max(...gains)>0) {
+    await expect(insight.locator("h3")).toContainText(axes[gains.indexOf(Math.max(...gains))]);
+  } else {
+    const label=await first.locator('.scores button[aria-pressed="true"] span').textContent();
+    await expect(insight.locator("h3")).toContainText(label!);
+    await expect(insight.locator(".nextStep")).not.toBeEmpty();
+  }
   await buttons.nth(axes.indexOf("视觉排版")).click();
   await expect(insight.locator("h3")).toContainText("视觉排版");
   await expect(insight.locator(".nextStep")).toHaveCount(1);
@@ -181,7 +196,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await first.locator(".scores button").nth(axes.indexOf("项目质量")).click();
   await expect(insight.locator("h3")).toContainText("项目质量");
   await expect(insight.locator(".nextStep")).toContainText("EchoFrame");
-  await expect(insight.locator(".nextStep")).toContainText("能用实测结果解释方案取舍");
+  await expect(insight.locator(".nextStep")).toContainText("保留能复测的步骤和结果");
   await first.locator(".timeLabels button").last().click();
   await expect(slider).toHaveValue("3");
   await expect(outline).toBeVisible();
@@ -228,10 +243,10 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
     }
     if (axes[i] === "表达质量") {
       await expect(insight.locator(".nextStep")).toBeEmpty();
-      await expect(insight.locator(".quickTake")).toContainText("部分符合 STAR 原则");
-      await expect(insight.locator(".quickTake")).not.toContainText(/EchoFrame|拾页|缓存一致性|字节跳动/);
-      await expect(insight.locator(".writingGrid dt")).toHaveCount(6);
-      await expect(insight.locator(".writingQuote,.writingDraft")).toHaveCount(0);
+      await expect(insight.locator(".quickTake")).toBeVisible();
+      await expect(insight.locator(".quickTake")).not.toHaveText("");
+      await expect(insight).not.toContainText(/STAR 原则|五项等级|writing\s*[:：]/);
+      await expect(insight.locator(".writingGrid")).toHaveCount(0);
       }
     if (axes[i] === "视觉排版") {
       await expect(insight).toContainText("已检查的排版项目没有明显问题");
@@ -250,8 +265,11 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       await expect(insight.locator(".quickTake")).toContainText("院校背景很强");
       await expect(insight).not.toContainText("字节跳动");
     }
-    if (axes[i] === "项目质量")
-      await expect(insight.locator(".keyPhrase").first()).toBeVisible();
+    if (axes[i] === "项目质量") {
+      const project = insight.locator(".experienceReview").filter({ hasText: "EchoFrame" });
+      await expect(project.locator("p")).toContainText("P95 延迟为 69 ms");
+      await expect(project).toContainText("人气开源");
+    }
     if (axes[i] === "方向匹配度") {
       await expect(insight.locator(".quickTake")).toContainText("主投职位仍有必备项待确认");
       await expect(insight).toContainText("Redis");
@@ -270,7 +288,9 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       await first.locator(".timeLabels button").last().click();
       await expect(insight.locator(".nextStep .fitLine")).toHaveCount(2);
       await expect(insight.locator(".nextStep .fitTitle b")).toHaveText(scores.map(s=>s[0]===s[3]?s[0]+"%":s[0]+"% → "+s[3]+"%"));
-      await expect(insight.locator(".nextStep")).toContainText("固定输入");
+      // The selected project verification is the only investment in this fixture.
+      expect(scores.map(s=>s[3])).toEqual(scores.map(s=>s[0]));
+      await expect(insight.locator(".nextStep")).not.toContainText("固定输入");
       await expect(insight.locator(".scoreReason")).toBeHidden();
       await slider.press("Home");
       await expect(insight.locator(".scoreReason")).toBeVisible();
@@ -345,7 +365,10 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
     first.locator('.marginCard:visible:not([data-dimension="成果说服力"])'),
   ).toHaveCount(0);
   await dims.selectOption({ index: 0 });
-  const pin = first.locator('.pin[aria-label*="这组数据在哪个环境下测得"]').first();
+  const resultCard = pane.locator('.marginCard[data-dimension="成果说服力"]').first();
+  const resultName = await resultCard.getAttribute("aria-label");
+  expect(resultName).toBeTruthy();
+  const pin = first.locator('.pin[aria-label*='+JSON.stringify(resultName)+']').first();
   await pin.locator("b").click();
   await expect(first.locator(".marginCard.chosen b")).toContainText(
     "成果说服力",
@@ -383,7 +406,13 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       }),
     );
   expect(Math.min(...inkRatios)).toBeGreaterThan(0.02);
-  await first.locator('.pin[aria-label*="这组数据在哪个环境下测得"]').first().click();
+  // Keep tracking the same editable task even when this dimension only has highlights.
+  const issue = pane.locator('.marginCard:is([data-level="2"],[data-level="3"]):not(:has(.refChip))').first();
+  const resultTitle = await issue.getAttribute("aria-label", {timeout: 5000});
+  expect(resultTitle).toBeTruthy();
+  const number = parseInt(await issue.locator("b").first().innerText(), 10);
+  await first.locator('.pin[aria-label^="批注 '+number+' "]').first().click();
+  await expect(pane.locator(".marginCard.chosen")).toHaveAttribute("aria-label", resultTitle!);
   await first.getByRole("button", { name: "标为已核对" }).click();
   await expect(first.locator(".marginCard.reviewed")).toHaveCount(1);
   const filter = first.getByLabel("状态", { exact: true });
@@ -396,11 +425,13 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(first.locator("#assessment .roleReading summary strong")).toHaveText([
     "后端开发",
     "Agent 开发",
-    "岗位要求",
   ]);
+  const jd = first.locator(".jobMatrix").filter({hasText:"岗位要求逐项核对"});
+  await expect(jd.locator("table")).toBeHidden();
+  await jd.locator("summary").click();
   await expect(first.locator('.comparison table[aria-label="岗位要求逐项核对"]')).toBeVisible();
   await expect(first.locator("#assessment .roleReading details[open]")).toHaveCount(2);
-  await expect(first.locator(".roleGap")).toHaveCount(3);
+  await expect(first.locator(".roleReading")).not.toContainText("方向分");
   await expect(
     first.locator("#assessment button"),
   ).toHaveCount(0);
@@ -425,7 +456,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   const processed = card.locator(".review-filters button").nth(1);
   await expect(processed).toContainText("已处理 1");
   await processed.click();
-  await expect(card.locator("[data-active]")).toContainText("这组数据在哪个环境下测得");
+  await expect(card.locator("[data-active]")).toContainText(resultTitle!);
   await card.getByRole("button", { name: "恢复待处理" }).click();
   await expect(first.locator(".marginCard.reviewed")).toHaveCount(0);
   await card.getByRole("button", { name: "标为已核对" }).click();
@@ -471,6 +502,8 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await reopened.locator(".editOrigin").click();
   await expect(reopened.locator(".editOrigin")).toContainText("此处已修改");
   await expect(card).toContainText("批注对应的是原稿");
+  await expect(card.locator(".review-filters")).toContainText("待复评");
+  await expect(reopened.locator(".proofProgress")).toContainText("待复评");
   await expect(page.locator(".review-trigger")).toHaveAttribute("title","上次报告");
   await expect(card.locator(".review-revise")).toHaveCount(0);
   await page.locator(".review-marks > button").click();
@@ -536,7 +569,8 @@ test("image consent sends isolated inputs and verifies qualitative judgements", 
     prompts.push(route.request().postDataJSON().messages[0].content);
     const visual = Array.isArray(content);
     if(!visual && JSON.parse(content).batchReview)return answerBatch(route,JSON.parse(content));
-    expect(JSON.parse(visual?content[0].text:content).roles[0]).toBe("Agent 开发");
+    if (visual) expect(JSON.parse(content[0].text)).not.toHaveProperty("roles");
+    else expect(JSON.parse(content).roles[0]).toBe("Agent 开发");
     if(!visual && JSON.parse(content).pointReview) return answerPoint(route, JSON.parse(content));
     kinds.push(
       visual ? "image" : JSON.parse(content).synthesis ? "summary" : "text",
@@ -651,8 +685,9 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
       kind === "summary"
         ? {
             headline: "你是有后端工程实践经验的实习候选人",
-            strength: "测试岗位分析",
-            improvement: "跨端同步已经写清了版本校验，但断网重连后的处理还不明确，招聘者难以判断结果是否可靠。",
+            strength: "你在任务编排中让模型描述意图，把校验和执行交给程序，职责划分很清楚。",
+            strengthRefs:["0.0"],improvementRefs:["0.0"],
+            improvement: "任务编排提到缩短任务耗时，建议写清解耦前后两次计时的起点和终点。",
             impression: "测试第一印象",
             findings:[{
               dimension:"前后一致性",title:"对照两处描述",body:"核对两处描述是否对应同一任务。",
@@ -661,10 +696,10 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
             dimensions: [
               {
                 kind: "工作实践",
-                headline: "跨端同步有真实的使用场景",
+                headline: "任务编排有明确的职责划分",
                 assessment:
-                  "素材库跨端同步说明你能从用户看到的异常出发，找到不同终端之间的数据差异。",
-                recommendation: "保留重连后的验证过程。",
+                  "任务编排说明你能拆分模型和程序的职责，让程序负责校验和执行。",
+                recommendation: "如果留有记录，可说明解耦前后如何计时。",
                 evidenceIds: ["0.0"],
               },
             ],
@@ -749,15 +784,15 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
   ]);
   await expect(tab.locator(".brief")).not.toContainText(/(?:预估|约)前\s*[\d.]+%|百分位/);
   await expect(tab.locator(".brief")).not.toContainText("非真实排名");
-  await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「大厂实战派」候选人$/);
+  await expect(tab.locator(".brief h2")).toHaveText(/^你是一个.{3,8}的「实践派」候选人$/);
   await expect(tab.locator(".coverAdvice")).toHaveCount(0);
-  await expect(tab.locator(".brief p").first()).toHaveText("测试岗位分析");
-  await expect(tab.locator(".brief p[data-summary=ai]")).toContainText(["测试岗位分析","断网重连后的处理还不明确"]);
+  await expect(tab.locator(".brief p").first()).toHaveText("你在任务编排中让模型描述意图，把校验和执行交给程序，职责划分很清楚。");
+  await expect(tab.locator(".brief p[data-summary=ai]")).toContainText(["任务编排","两次计时的起点和终点"]);
   await expect(tab.locator(".marginCard",{hasText:"对照两处描述"}).locator(".refChip")).toHaveCount(2);
   await expect(tab.locator('.pin[aria-label*="对照两处描述"]')).toHaveCount(2);
   await tab.locator(".scores button").first().click();
   await expect(tab.locator(".insight")).toContainText(
-    "可以迁移到后端开发方向",
+    "直接对应后端开发方向",
   );
   await expect(
     tab.locator(".summarySources, .tagScore, .tagNotes"),
@@ -896,12 +931,18 @@ for(const skip of [false,true]) test(skip?"综合解读期间可跳过等待并�
     if(data.batchReview)return answerBatch(route,data,true);
     if(data.pointReview){
       const points:string[]=data.entries[0].points;
-      const point=points.findIndex(p=>p.includes("滚木能力建设"));
+      const point=points.findIndex(p=>p.includes("规则校验和模型评审"));
       if(point<0)return answerPoint(route,data);
-      const findings=[{dimension:"语言表达",title:"滚木能力建设",body:"先交代滚木能力建设里的个人分工。",refs:[{entry:0,point,quote:"滚木能力建设"}]}];
+      const findings=[{dimension:"技术合理性",impact:"core",title:"说明评审分歧的处理方式",body:"规则校验和模型评审得出不同结论时，如何处理？举一个核验步骤。",refs:[{entry:0,point,quote:"规则校验和模型评审"}]}];
       return route.fulfill({json:{choices:[{message:{content:JSON.stringify({checked:points.map((_,i)=>i),findings})}}]}});
     }
-    if(data.synthesis){summary=true;expect(data.pointReviews[0][1]).toBe("滚木能力建设");await pending;}
+    if(data.synthesis){
+      summary=true;
+      expect(data.pointReviews).toContainEqual(expect.objectContaining({
+        title:"说明评审分歧的处理方式",refs:expect.arrayContaining([expect.stringMatching(/^\d+\.\d+$/)]),
+      }));
+      await pending;
+    }
     const reviews=data.entries.map((e:{points:string[]},index:number)=>({index,state:"pass",quote:e.points[0].slice(0,8),note:"原文"}));
     await route.fulfill({json:{choices:[{message:{content:JSON.stringify({reviews})}}]}});
   });
@@ -949,7 +990,7 @@ for(const skip of [false,true]) test(skip?"综合解读期间可跳过等待并�
   }
   const [report]=await Promise.all([page.waitForEvent("popup"),(skip ? d.locator(".oe-main") : page.locator(".review-trigger")).click()]);
   expect(images).toBe(1);
-  await expect(report.locator(".marginCard",{hasText:"滚木能力建设"})).toHaveCount(1);
+  await expect(report.locator(".marginCard",{hasText:"说明评审分歧的处理方式"})).toHaveCount(1);
   await expect(report.locator("body")).not.toContainText("独立产品 0 /");
   await expect(report.locator(".bonusSummary")).toContainText("顶级名企附加分 +2 分");
   await expect(report.locator(".awards")).toContainText("顶级名企");
@@ -1001,11 +1042,11 @@ test("段落批注合并、加粗预览、待填保护和试排应用",async({pa
   await expect(page.locator(".trialSample .ink").first()).toBeVisible();
   await expect(page.getByText(/按当前版式试排/)).toContainText("行 →");
   await page.getByText("确认应用",{exact:true}).click();
-  await expect(tab.locator(".proofProgress")).toContainText("已处理 1");
+  await expect(tab.locator(".proofProgress")).toHaveText(/^已处理 0 \/ \d+ · 待复评 1$/);
   await expect(page.locator(".review-filters button").first()).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".review-card [data-active] .review-actions")).toBeVisible();
   await page.keyboard.press("Control+z");
-  await expect(tab.locator(".proofProgress")).toContainText("已处理 0");
+  await expect(tab.locator(".proofProgress")).toHaveText(/^已处理 0 \/ \d+$/);
 });
 
 async function answerPoint(route:import("@playwright/test").Route,data:{entries:{points:string[]}[]}){

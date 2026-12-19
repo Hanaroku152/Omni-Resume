@@ -1,6 +1,6 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { prepare } from "./judge";
-import { perspectives, portfolioOf, adviceOf } from "./perspective";
+import { perspectives, pitchesOf, portfolioOf, adviceOf, growthOf } from "./perspective";
 import { technicalContext } from "./technical";
 const packet = prepare(
   [
@@ -164,4 +164,41 @@ it("复核必须同时保留两处原文，且不能修改评分", async () => {
   expect(result?.finding?.refs).toEqual([lead, companion]);
   expect(result?.finding).not.toHaveProperty("score");
   expect(run.tasks.every((t) => t.notesOnly)).toBe(true);
+});
+
+it("同次规划只采纳有原文且符合阶段的任务，拒绝错引、暗示加分和越权实习", async () => {
+  const choice = {kind:"project",ref:lead,task:"模拟同一笔退款重复到达。",check:"核对重试前后的退款流水。"};
+  const options = [{kind:"project" as const,entry:0}];
+  expect(growthOf(choice,packet,options)).toEqual(choice);
+  for (const change of [{kind:"placement"},{ref:companion},{ref:{...lead,quote:"按用户号去重"}},
+    {task:"已上线并获得加分。"},{check:"验证准确率达到百分之九十，得分上升。"},{check:"核对审核通过率达到98%。"}])
+    expect(growthOf({...choice,...change},packet,options)).toBeUndefined();
+  const fetch = vi.fn(async()=>answer({growth:choice}));
+  vi.stubGlobal("fetch",fetch);
+  const run = perspectives(packet,config,new Map(),new AbortController().signal,()=>{});
+  const career = {asOf:"2026-02",manual:false,campus:true,label:"日常实习",title:"",route:"",decision:"",
+    steps:[],room:false,limited:true,depth:false,summerPlacement:false,graduation:"2027-06"};
+  expect((await run.plan(career,{lead},options))?.growth).toEqual(choice);
+  expect((await run.plan(career,{lead},options))?.growth).toEqual(choice);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("规划复用同一个请求，按原句核对岗位，追问与成长分别校验",async()=>{
+  const option={role:"后端开发",entry:0,point:0,skill:"可靠性",fields:["业务后端"],transfer:false,adjacent:false};
+  const pitch={id:0,quote:lead.quote,angle:"先讲订单号去重与回放验证，少讲验证结果。",field:"业务后端"};
+  const reply={picks:[pitch],ref:[lead],action:"整理重复请求的回放步骤。",defer:"暂缓重复整理项目背景。",question:"回放如何确认没有重复退款？",
+    growth:{kind:"prepare",ref:[lead],task:"整理退款记录与回放条件。",check:"能说明去重方式的选择和原因。"}};
+  const send=vi.fn(async()=>answer(reply));
+  vi.stubGlobal("fetch",send);
+  const run=perspectives(packet,config,new Map(),new AbortController().signal,()=>{});
+  const career={asOf:"2026-02",label:"求职准备",room:false,limited:true,depth:false,summerPlacement:false,graduation:""};
+  const result=await run.plan(career,undefined,[{kind:"prepare",entry:0}],[option]);
+  expect(result?.advice?.ref).toEqual(lead);
+  expect(result?.growth?.ref).toEqual(lead);
+  expect(result?.picks).toMatchObject([{role:"后端开发",field:"业务后端",angle:"先讲订单号去重与回放验证。"}]);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(adviceOf({...reply,ref:[lead,companion]},packet)).toBeUndefined();
+  for (const bad of [{id:1},{quote:companion.quote},{angle:"上线后准确率提高到95%。"},{angle:"保证录用，直接投递。"},{angle:"先写已上线的退款流程。"}])
+    expect(pitchesOf([{...pitch,...bad}],packet,[option])).toEqual([]);
+  expect(pitchesOf([{...pitch,field:"算法研究"}],packet,[option])[0].field).toBeUndefined();
 });

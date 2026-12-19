@@ -36,10 +36,10 @@ function make(
 const inspect = (regions: Region[]) =>
   layoutMeasurements([{ regions, width: 800, height: 1000, image: "" }]);
 
-it("34 个独立细项与六项权重一致", () => {
-  expect(new Set(groups.flatMap((g) => g[1].map((r) => r[0]))).size).toBe(34);
+it("35 个独立细项与六项权重一致", () => {
+  expect(new Set(groups.flatMap((g) => g[1].map((r) => r[0]))).size).toBe(35);
   expect(groups.map((g) => g[1].reduce<number>((n, r) => n + r[2], 0))).toEqual(
-    [25, 15, 20, 20, 10, 10],
+    [20, 15, 20, 25, 10, 10],
   );
 });
 it("日期取样只覆盖日期，并检测同级日期右边界", () => {

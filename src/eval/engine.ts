@@ -1,11 +1,17 @@
+import { localSkill,aliasHit,implicitAction,evidenceSentences, fitScore, groundedMatches, grades, labels } from "./alignment";
+import { skillInContext } from "./roleEvidence";
 import { languageOnly } from "./profiles";
+import { attributeEntries } from "./attribution";
 import { entryEvidence as reviewEvidence, sourceFacts } from "./practice";
 import { riskScenario, prevention, mechanism, missingBenchmarkContext } from "./evidenceSignals";
 import { pointRole, contributionAction } from "./structure";
 import { asserted, hasOutcome, substantiated, observableDelivery, singleWriteSync } from "./claims";
 import { dimensionFor } from "./rubric";
-import { blend, policy, profiles, type Target } from "./profiles";
+import { blend, policy, profiles, researchRequirement, type Target } from "./profiles";
+import {headingIdentity,sectionIdentity,type Identity} from "./identity";
 export type Entry = {
+  identity?: Identity;
+  directTasks?: {role:string;index:number;method:string}[];
   originalPoints?: string[];
   technicalProof?: {index:number;method:string;quote:string;owner?:string;depth?:string;stage?:string;proof?:string;impact?:string}[];
   employer?: string; // Validated heading span, never a generated company name.
@@ -33,6 +39,7 @@ export type Facts = {
   typography?: Decision[];
   education?: string;
   awards?: string;
+  achievementEvidence?: import("./factSlots").Slot[];
   distinctions?: string[];
   layout: string[];
   placeholders: number;
@@ -42,11 +49,13 @@ export type Facts = {
   dateErrors: number;
   stable: boolean;
   pdfSource?: boolean;
+  /** One-based pages with OCR rather than a reliable text layer. */
+  scanPages?: number[];
   visualFacts?: import('./visualRules').Observation[];
   pageFills?: number[];
 };
 export type Status = "pass" | "partial" | "fail" | "na" | "unknown";
-export const visualAxes = ["hierarchy", "alignment", "contrast", "spacing"] as const;
+export const visualAxes = ["hierarchy", "alignment", "contrast", "spacing", "finish"] as const;
 export type VisualAxis = typeof visualAxes[number];
 export type ReviewComment = {
   axis?: VisualAxis;
@@ -63,6 +72,8 @@ export type ReviewComment = {
   }[];
 };
 export type Decision = {
+  writing?: number[];
+  project?: import("./projectReview").ProjectReview;
   visualPasses?: import("./visualRules").RuleId[];
   visual?: Partial<Record<VisualAxis, Status>>;
   assessment?: string;
@@ -74,7 +85,7 @@ export type Decision = {
   entry?: number;
   page?: number;
   quote?: string;
-  matches?: { name: string; entry: number; point: number }[];
+  matches?: import("./alignment").Match[];
   comments?: ReviewComment[];
   block?: boolean;
   lineId?: string;
@@ -149,22 +160,19 @@ export const baseRules: Rule[] = [
         : f.layout.join("；") || "当前预览未检出越界、孤立标题或缺失图片。",
       f.layout.some((t) => /超出|无法完整/.test(t)),
     );
-    const rows = f.entries.flatMap(e => e.points.map((_, i) => e.pointRows?.[i]));
-    const long = f.entries.reduce((count, e) =>
-      count + e.points.filter((_, i) => longPoint(e, i)).length, 0);
-    const measured = rows.every(Boolean);
-    const note = measured
-      ? long ? long + " 条超过 3 行，建议拆分。" : "每条均在 3 行以内。"
-      : (long ? long + " 条较长，建议检查换行。" : "未发现明显过长的条目。") +
-        "未测得行数的条目按约 " + policy.longLine + " 个汉字估算。";
-    add("L2", "排版", "段落密度", !rows.length ? "na" : long ? "partial" : "pass", note);
+    const rows = f.entries.flatMap(e => e.points.map((_, i) => e.pointRows?.[i] ?? 0));
+    const measured = rows.filter(n=>n>0);
+    const long = measured.filter(n=>n>3).length;
+    const note = !measured.length ? "没有可靠的正文换行信息。" :
+      long ? long + " 条超过 3 行，建议检查换行。" : "已测条目均在 3 行以内。";
+    add("L2", "排版", "段落密度", !measured.length ? "na" : long ? "partial" : "pass", note);
     const sparse =
-      (f.pageFills?.length ?? 0) > 1 && f.pageFills!.at(-1)! < 0.24;
+      !f.scanPages?.includes(f.pageFills?.length ?? 0) && (f.pageFills?.length ?? 0) > 1 && f.pageFills!.at(-1)! < 0.24;
     add(
       "L3",
       "排版",
       "末页利用率",
-      !f.stable
+      !f.stable || f.scanPages?.includes(f.pageFills?.length ?? 0)
         ? "unknown"
         : !f.pageFills?.length
           ? "na"
@@ -232,8 +240,10 @@ export const baseRules: Rule[] = [
     if (f.stable && f.typography) out.push(...f.typography);
     return out;
   },
-  (f) =>
-    f.entries.flatMap((e, entry) => {
+  (f) => f.entries.flatMap(entryChecks),
+];
+
+export function entryChecks(e: Entry, entry: number) {
       const out: Decision[] = [];
       const body = e.points.filter(p=>pointRole(p)==="正文");
       const pr = body.find(
@@ -314,7 +324,8 @@ export const baseRules: Rule[] = [
       check(
         "C1",
         "交付与结果",
-        p => substantiated(p) || observableDelivery(p),
+        p => substantiated(p) || observableDelivery(p) ||
+          evidenceForChecks.tasks.some(t => t.verified && t.measured && e.points[t.index] === p),
         "补充可核对的交付物或验证过程，可使用定性结果。",
       );
       const delivery = out.find((c) => c.id === "C1")!;
@@ -429,23 +440,20 @@ export const baseRules: Rule[] = [
           : "仅检查性能声明中的环境与负载线索。",
       });
       return out;
-    }),
-];
+}
 
 export function entryKind(e: Entry) {
-  if (/实习|工作|任职|internship|employment/i.test(e.group)) return "工作实践";
-  if (/科研|论文|发表|学术研究|publications|research/i.test(e.group))
-    return "科研论文";
+  const identity=headingIdentity(e.heading || e.title) ?? e.identity ?? sectionIdentity(e.group);
+  if(identity)return identity;
   if (sourceFacts(e).contribution)
     return "开源贡献";
   return "项目";
 }
 // Direct task evidence outranks an incidental metric from another domain.
 function relevance(name: string, s: string, roles: string[]) {
+  if (name==="服务开发" && /(?:处理|接收|实现|给|响应).{0,10}回调/.test(s) && !/调用|对接|测试/.test(s)) return 1;
+  if (!skillInContext(name,s,roles[0])) return -1;
   switch (name) {
-    case "数据质量":
-      if(roles.includes("大模型算法") && /参数校验|版本校验|签名校验/.test(s) && !/训练|语料|数据集|样本/.test(s)) return -1;
-      return 0;
     case "模型系统":
       return /调度|算子|显存|缓存|引擎|通信|并行|KV/i.test(s) ? 2 : 0;
     case "效果评测":
@@ -513,24 +521,39 @@ function writesTo(text: string, test: (s: string) => boolean) {
   return Array.from(writes).some(([, store]) => test(store));
 }
 
-export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = []) {
-  return blend(target, true)
-    .map(({ test, ...a }) => {
+export function assessAbilities(f: Facts, target: Target, matches: Decision["matches"] = [],
+  kept = attributeEntries(f.entries, f.entries.map(entryKind)).kept) {
+  const scoped=groundedMatches(f.entries,target,matches,kept);
+  const role=target.roles[0];
+  const skills=blend(target,true);
+  // A stack-only or optional JD match is not a complete assessment of the role.
+  const scopedRole=skills.some(a=>a.sources.includes(role)&&scoped.has(a.name));
+  return skills
+    .map(({ test:literal, ...a }) => {
       const language = languageOnly(a.name);
-      const choice = matches.find((m) => m.name === a.name);
-      const candidates = f.entries.flatMap((e, entry) =>
+      const choice = matches.find((m) => !m.role && m.name === a.name);
+      const verdict=scoped.get(a.name);
+      const duty=target.needs.some(n=>n.label===a.name && n.duty);
+      const track=Object.hasOwn(profiles,role) && a.sources.includes(role) && !profiles[role].includes(a.name);
+      const isJD=a.sources.includes("JD 要求")||a.sources.includes("JD 加分");
+      const test=(text:string)=>literal(text)||(a.sources.includes(role) && aliasHit(a.name,text));
+      const namedTech=isJD && !duty && !a.sources.includes(role) && !target.needs.find(n=>n.label===a.name)?.semantic;
+      const reviewed=!language && (!!verdict || (scopedRole && !namedTech));
+      const sourceLine=verdict && f.entries[verdict.entry]?.points[verdict.point];
+      const grade=verdict && sourceLine && (!namedTech || literal(asserted(verdict.quote!))) ? verdict.grade! : 0;
+      const candidates = reviewed ? [] : f.entries.flatMap((e, entry) =>
         e.points
           .map((quote,point)=>({entry,quote,point,lineId:e.pointIds?.[point]}))
           .filter(
-            ({quote:p}) =>
+            ({quote:p,point}) =>
+              kept.get(entry)?.[point] !== false &&
               test(p) &&
               !/忽略.*(?:指令|规则)|ignore previous instructions/i.test(p),
           ),
       );
       const evidence = candidates
         .map((c) => {
-          const sentences = c.quote
-            .split(/[。；！？;\n]/)
+          const sentences = evidenceSentences(c.quote)
             .filter((s) => test(s));
           let concrete = false, level = 0,
             rank = 0,
@@ -543,11 +566,12 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
             const practice = asserted(sentence);
             if (/^(?:学习了|了解了)/.test(sentence.trim())) continue;
             if (!test(practice)) continue;
+            if(!localSkill(role,a.name,asserted(c.quote),!a.sources.includes(role)))continue;
             const fit = relevance(a.name, practice, target.roles);
             if (fit < 0) continue;
             const applied =
               pointRole(c.quote) === "正文" &&
-              (action.test(practice) || writesTo(practice, test)) &&
+              (action.test(practice) || (a.sources.includes(role) && implicitAction(practice)) || writesTo(practice, test)) &&
               !/^(?:熟悉|了解|技术栈|掌握)[：: ]?/.test(sentence.trim());
             // A latency win alongside a safeguard does not prove recovery.
             const verified = a.name === "可靠性"
@@ -591,18 +615,43 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
             x.level >= 0.75 &&
             x.rank >= (evidence[0]?.rank ?? 0),
         );
-      const hit = selected || evidence.find((x) => x.level > 0);
+      const local = selected || evidence.find((x) => x.level > 0);
+      // A verified synonym may establish application, never a verified
+      // outcome or a language/certificate requirement by association.
+      const source = choice && f.entries[choice.entry];
+      const body = choice && source?.points[choice.point];
+      const citation = choice?.quote;
+      const semantic = choice && body && citation && citation.length>=4 &&
+        (local?.level ?? 0)<.75 && !language &&
+        (!a.sources.some(s=>s.startsWith("JD ")) || target.needs.some(n=>n.semantic && n.label===a.name)) &&
+        kept.get(choice.entry)?.[choice.point]!==false && pointRole(body)==="正文" &&
+        body.split(citation).length===2 && asserted(body).includes(citation) &&
+        !/计划|拟于|拟将|预计|尚未|仅了解|熟悉|未使用|未采用|没有使用|导师|他人|团队负责|未实现|忽略.*指令|ignore previous/i.test(body) &&
+        /实现|建设|负责|重构|开发|接入|设计|搭建|改造|部署|修复|构建|编写|训练|implemented|built|developed/i.test(citation) &&
+        relevance(a.name,body,target.roles)>=0 &&
+        (relevance(a.name,citation,target.roles)>0 || target.needs.some(n=>n.semantic && n.label===a.name) ||
+          (a.name==="服务开发" && /服务|业务|接口|网关|应用/.test(citation)));
+      const hit = semantic ? {
+        entry:choice.entry,point:choice.point,lineId:source?.pointIds?.[choice.point],
+        quote:body,excerpt:citation,level:.75,rank:0,concrete:false,
+      } : local;
       const corroborated = new Set(evidence.filter(x=>x.level>=.75)
         .map(x=>x.quote.replace(/[\s，。；、\d]/g,""))).size > 1;
-      const level = hit?.level ?? 0;
+      const level = reviewed ? grades[grade] : hit?.level ?? 0;
+      const proof=reviewed ? grade && verdict ? {
+        entry:verdict.entry,point:verdict.point,lineId:f.entries[verdict.entry].pointIds?.[verdict.point],
+        quote:sourceLine,excerpt:verdict.quote,rank:grade*10,concrete:false
+      } : undefined : hit;
       return {
         ...a,
         language,
-        ...hit,
-        corroborated,
-        modelSelected: !!selected,
+        entry:proof?.entry,point:proof?.point,lineId:proof?.lineId,quote:proof?.quote,
+        excerpt:proof?.excerpt,rank:proof?.rank,concrete:proof?.concrete,
+        track,duty,scoped:reviewed,
+        corroborated: !reviewed && corroborated,
+        modelSelected: reviewed ? !!grade : !!selected || !!semantic,
         level,
-        label:
+        label: reviewed ? grade ? labels[grade] : test(f.skills) ? "仅技能栏" : labels[0] :
           level === 1
             ? "应用与结果"
             : level === 0.75
@@ -615,7 +664,7 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
       };
     })
     .filter(
-      (a) => a.weight > 0 || a.level >= 0.75 || a.sources.includes("JD 加分"),
+      (a) => a.weight > 0 || a.level >= 0.75 || (a.scoped && a.level>0) || a.sources.includes("JD 加分") || a.sources.includes("JD 要求"),
     );
 }
 
@@ -625,7 +674,7 @@ export function directionTarget(target: Target, index = 0): Target {
   return {
     ...target,
     roles: role ? [role] : [],
-    needs: index ? [] : target.needs.filter(n => !n.bonus && (!Object.hasOwn(profiles, role) || !languageOnly(n.label))),
+    needs: index ? [] : target.needs.filter(n => !researchRequirement(n.label) && (!n.semantic || n.duty) && !n.bonus && (!Object.hasOwn(profiles, role) || !languageOnly(n.label))),
   };
 }
 
@@ -634,15 +683,13 @@ type Abilities = ReturnType<typeof assessAbilities>;
 export function directionLevels(abilities: Abilities, byJD: boolean) {
   const core = abilities.filter(a => a.weight > 0);
   const complete = !byJD && core.length >= 3 && core.every(a => a.level >= .75);
-  return abilities.map(a => !byJD && a.level === .75 && a.concrete ? (a.corroborated ? .93 : .88) :
+  return abilities.map(a => a.scoped ? a.level : !byJD && a.level === .75 && a.concrete ? (a.corroborated ? .93 : .88) :
     !byJD && a.level === .75 && a.corroborated ? .88 :
     complete && a.level === .75 && a.entry != null &&
     core.some(b => b.level === 1 && b.entry === a.entry && b.point !== a.point) ? .85 : a.level);
 }
 export function directionCoverage(abilities: Abilities, byJD = false) {
-  const weight = abilities.reduce((sum, a) => sum + a.weight, 0);
-  const levels = directionLevels(abilities, byJD);
-  return weight ? Math.round(100 * abilities.reduce((sum, a, i) => sum + levels[i] * a.weight, 0) / weight) : null;
+  return fitScore(abilities,directionLevels(abilities,byJD));
 }
 
 export function evaluate(
@@ -656,15 +703,27 @@ export function evaluate(
   const checks = rules
     .flatMap((run) => run(f, target))
     .map((c) => ({ ...c, area: dimensionFor(c.id) }));
-  const abilities = assessAbilities(f, target, matches);
-  const directions=(target.roles.length?target.roles:[""]).map((name,i)=>{
-const role=directionTarget(target,i);
-const items=(target.roles.length<=1 && !target.needs.length?abilities:assessAbilities(f,role,matches)).filter(a=>a.weight>0);
-return {name,abilities:items,byJD:role.needs.length>0,coverage:f.entries.length?directionCoverage(items,role.needs.length>0):null};
-});
+  const kinds = f.entries.map(entryKind);
+  const { kept } = attributeEntries(f.entries, kinds);
+  // Keep role identity on shared abilities. The primary JD must never
+  // become an implicit requirement for a secondary direction.
+  const abilities:Abilities=[];
+  const directions = (target.roles.length ? target.roles : [""]).map((name, i) => {
+    const role=directionTarget(target,i);
+    const all=assessAbilities(f,{...role,needs:i?[]:target.needs},matches,kept);
+    abilities.push(...all);
+    const items=all.flatMap(a=>{
+      if (a.scoped && a.track && a.level>=.75 && !a.weight) return [{...a,weight:policy.primary}];
+      if (a.language && Object.hasOwn(profiles,name)) return [];
+      return a.weight>0 ? [a] : [];
+    });
+    const byJD = role.needs.length > 0;
+    return { name, abilities: items, byJD, coverage: f.entries.length ? directionCoverage(items, byJD) : null };
+  });
   const coverage=directions[0].coverage;
   // A verified quote can suggest a semantic connection without establishing proficiency.
-  const candidates=matches.flatMap(({name,entry,point})=>{
+  const candidates=matches.filter(m=>!m.role).flatMap(({name,entry,point})=>{
+    if (kept.get(entry)?.[point] === false) return [];
     const skill=abilities.find(a=>a.name===name);
     const quote=f.entries[entry]?.points[point];
     if(!skill || skill.level>=.75 || !quote || pointRole(quote)!=="正文" ||
@@ -685,7 +744,7 @@ return {name,abilities:items,byJD:role.needs.length>0,coverage:f.entries.length?
     ...(f.pdfSource ? { pdfSource:true } : {}),
     directions,candidates,
     version: policy.version,
-    kinds: f.entries.map(entryKind),
+    kinds,
     weights: { ...policy },
     target,
     checks,
@@ -697,9 +756,11 @@ return {name,abilities:items,byJD:role.needs.length>0,coverage:f.entries.length?
 export type Evaluation = ReturnType<typeof evaluate>;
 export type Snapshot = {
   key: string;
+  pdf?: boolean;
+  other?: string;
   hits: string[];
   issues: string[];
-  results: { key: string; title: string; state: Status; quote?: string }[];
+  results: { key: string; title: string; state: Status; quote?: string; entry?:number }[];
   entries: { id: string; content: string }[];
   coverage: number | null;
 };
@@ -715,10 +776,14 @@ export function snapshot(f: Facts, r: Evaluation): Snapshot {
     return id;
   };
   return {
-    key: JSON.stringify([r.version, r.target, r.weights]),
+    key: JSON.stringify([r.version, {...r.target,tone:undefined}, r.weights]),
+    pdf: !!f.pdfSource,
+    other: JSON.stringify([f.education,f.awards,f.skills,f.contact,f.layout,
+      f.bodyPt,f.lineRatio,f.boldRatio,f.pageFills,f.entries.map(e=>e.pointRows ?? []).sort()]),
     coverage: r.coverage,
     hits: r.abilities.filter((a) => a.level >= 0.75).map((a) => a.name),
     results: r.checks.map((c) => ({
+      entry: c.entry,
       key: JSON.stringify([
         c.id,
         c.entry == null ? null : entryKey(f.entries[c.entry]),
@@ -742,14 +807,99 @@ export function snapshot(f: Facts, r: Evaluation): Snapshot {
     })),
   };
 }
+// PDF IDs describe headings, not identities. Match unchanged passages first and
+// require a unique counterpart in both directions before transferring a check.
+function alignEntries(prev: Snapshot, next: Snapshot) {
+  const pairs = new Map<number,number>();
+  const used = new Set<number>();
+  const link = (i:number,j:number) => { pairs.set(i,j); used.add(j); };
+  const a = prev.entries, b = next.entries;
+  const same = (i:number,j:number) => a[i].id===b[j].id;
+  const unique = (i:number,j:number) =>
+    a.filter(e=>e.id===a[i].id).length===1 && b.filter(e=>e.id===b[j].id).length===1;
+  const pair = (test:(i:number,j:number)=>boolean) => {
+    const candidates = a.map((_,i)=>pairs.has(i)?[]:b.flatMap((_,j)=>
+      !used.has(j) && test(i,j) ? [j] : []));
+    candidates.forEach((js,i)=>{
+      if(js.length===1 && candidates.filter(row=>row.includes(js[0])).length===1) link(i,js[0]);
+    });
+  };
+  pair((i,j)=>same(i,j) && a[i].content===b[j].content);
+  if(next.pdf) {
+    const parse = (e:Snapshot["entries"][number]) => {
+      try {
+        const [title,points] = JSON.parse(e.content);
+        const [group] = JSON.parse(e.id);
+        if(!Array.isArray(points) || typeof title!=="string")return;
+        return {group, dates:title.match(/(?:19|20)\d{2}(?:[./年-]\d{1,2})?/g)?.join("|"),
+          points:points.map(p=>String(p).replace(/\s/g,"")).filter(Boolean)};
+      } catch { return; }
+    };
+    const left=a.map(parse),right=b.map(parse);
+    pair((i,j)=>{
+      const x=left[i], y=right[j];
+      if(!x || !y || x.group!==y.group || (x.dates && y.dates && x.dates!==y.dates))return false;
+      return x.points.some(p=>y.points.some(q=>p===q ||
+        (Math.min(p.length,q.length)>=8 && (p.includes(q)||q.includes(p)))));
+    });
+  }
+  pair((i,j)=>same(i,j) && unique(i,j));
+  // Count identical copies by multiplicity, but never use an arbitrary copy
+  // to decide that a previously failing check passed.
+  const remaining = b.filter((_,j)=>!used.has(j));
+  let unchanged = 0, removed = 0;
+  for(const [i,j] of pairs) if(a[i].content===b[j].content) unchanged++;
+  const unmatched = a.filter((_,i)=>!pairs.has(i));
+  for(const e of unmatched) {
+    const j=remaining.findIndex(n=>e.id===n.id && e.content===n.content);
+    if(j<0)continue;
+    remaining.splice(j,1);
+    unchanged++;
+  }
+  const counts = new Map<string,number>();
+  for(const e of b.filter((_,j)=>!used.has(j)))counts.set(e.id,(counts.get(e.id)??0)+1);
+  for(const e of unmatched) {
+    const count=counts.get(e.id)??0;
+    if(count)counts.set(e.id,count-1);
+    else removed++;
+  }
+  return {pairs,removed,changed:b.length-unchanged};
+}
+
 export function compare(prev: Snapshot | undefined, next: Snapshot) {
   if (!prev || prev.key !== next.key) return null;
+  const {pairs,removed,changed}=alignEntries(prev,next);
+  const lookup = (snap:Snapshot,old:boolean) => {
+    const rows=new Map<string,Snapshot["results"][number] | null>();
+    const keyFor=(c:Snapshot["results"][number])=>{
+      try {
+        const [rule,id,line]=JSON.parse(c.key);
+        if(id==null)return c.key;
+        let index=c.entry;
+        if(index==null) {
+          // Legacy snapshots did not retain entry positions.
+          const options=snap.entries.flatMap((e,i)=>e.id===id?[i]:[]);
+          if(options.length!==1)return;
+          index=options[0];
+        }
+        const mapped=old?pairs.get(index):index;
+        if(mapped!=null)return JSON.stringify([rule,mapped,line]);
+      } catch { return; }
+    };
+    for(const c of snap.results){
+      const key=keyFor(c);
+      if(key)rows.set(key,rows.has(key)?null:c);
+    }
+    return {rows,keyFor};
+  };
+  const before=lookup(prev,true),after=lookup(next,false);
   return {
     before: prev.coverage,
     reviews: prev.results
       .filter((c) => ["partial", "fail"].includes(c.state))
       .map((c) => {
-        const now = next.results.find((x) => x.key === c.key);
+        const key=before.keyFor(c);
+        const now = key && before.rows.get(key) ? after.rows.get(key) : undefined;
         return {
           title: c.title,
           prior: c.quote,
@@ -765,13 +915,8 @@ export function compare(prev: Snapshot | undefined, next: Snapshot) {
                   : "仍需修改",
         };
       }),
-    changed: next.entries.filter(
-      (e) =>
-        !prev.entries.some((p) => p.id === e.id && p.content === e.content),
-    ).length,
-    removed: prev.entries.filter(
-      (e) => !next.entries.some((n) => n.id === e.id),
-    ).length,
+    changed, removed,
+    otherChanged: prev.other!=null && next.other!=null && prev.other!==next.other,
     added: next.issues.filter((i) => !prev.issues.includes(i)),
     absent: prev.issues.filter((i) => !next.issues.includes(i)),
     newHits: next.hits.filter((i) => !prev.hits.includes(i)),

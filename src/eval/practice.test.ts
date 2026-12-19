@@ -88,6 +88,34 @@ it.each(tracks)("%s 可复核的工作与使用工具分开评估", (role, weak,
     b.score.groups[0].lines[0].parts?.find((p) => p.name === "技术难度")?.quote,
   ).toBe(strong);
 });
+it("同一项压测不会因操作放在动词前面而丢失", () => {
+  const test = "，通过消息队列缓冲写入。单机压测 500 个并发连接，P95 延迟低于 80 ms。";
+  for (const text of ["将事件推送与存储解耦", "事件推送与存储拆开", "事件推送和存储分离"]) {
+    expect(practice([text + test], "后端开发")).toMatchObject({ mechanism: true, measured: true });
+  }
+  expect(practice(["计划将事件推送与存储拆开，目标延迟低于 30 ms。"], "后端开发")?.verified).not.toBe(true);
+  expect(practice(["负责推动系统解耦。"], "后端开发")?.mechanism).not.toBe(true);
+});
+
+it.each([
+  ["Agent 开发", "为客服 Agent 设计结构化输出协议，按字段进行意图校验"],
+  ["后端开发", "采用唯一索引实现接口幂等"],
+  ["前端开发", "通过虚拟列表优化页面渲染"],
+  ["AI Infra", "为 GPU 推理服务实现连续批处理"],
+  ["测试开发", "设计接口自动化测试，增加异常路径的自动断言"],
+  ["推荐算法", "改用负采样训练推荐模型"],
+  ["大模型算法", "对大模型微调训练引入分层采样"],
+])("%s 保留脱敏的实测区间和原文，不把约数升级为受控实验", (role, method) => {
+  const read = (tail: string) => practice([method + "。" + tail], role);
+  const approx = read("线上耗时降低约 30%。");
+  expect(approx).toMatchObject({ measured: true, controlled: false });
+  expect(approx?.text).toContain("约 30%");
+  expect(approx?.depth).toBe(read("线上耗时降低 30%。")?.depth);
+  expect(read("耗时从 1 秒以上降至 500 毫秒以内。")?.measured).toBe(true);
+  for (const tail of ["预计线上耗时降低约 30%。", "线上耗时降低约 30%，未实测。", "目标为线上耗时降低约 30%。", "耗时明显下降。"])
+    expect(read(tail)?.measured).not.toBe(true);
+});
+
 it("无实践的名词、计划、否定和团队成果不可计入个人技术深度", () => {
   for (const tail of [
     "未涉及并发、重试、异步队列",

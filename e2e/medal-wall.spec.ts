@@ -54,10 +54,11 @@ test("勋章墙引导测评，展示和记住这份简历的勋章", async ({ pa
   await page.reload();
   await expect(btn.locator("i")).toBeVisible();
   await btn.click();
-  await expect(wall.locator("[data-earned=true]")).toHaveCount(2);
+  await expect(wall.locator("[data-earned=true]")).toHaveCount(3);
   await expect(wall.locator(".mw-card b")).toHaveText(order);
-  await expect(wall.locator(".mw-top")).toContainText("附加分 +2");
-  await expect(wall.getByRole("button",{name:"顶级名企，已获得"})).toContainText("+2 分");
+  await expect(wall.locator(".mw-top")).toContainText("附加分 +3");
+  await expect(wall.getByRole("button", { name: /^人气开源，已获得/ })).toContainText("+1 分");
+  await expect(wall.getByRole("button",{name:/^顶级名企，已获得/})).toContainText("+2 分");
   await page.mouse.move(2, 2);
   await wall.screenshot({ path: info.outputPath("after.png") });
   await expect(wall.locator(".mw-grid")).toBeVisible();

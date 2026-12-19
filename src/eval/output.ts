@@ -1,3 +1,4 @@
+import runtime from "./report/runtime.ts?offline";
 import { reportView } from "./reportView";
 import icon from "./honorIcon.js?raw";
 import guidance from "./guidance.js?raw";
@@ -17,7 +18,7 @@ export function reviewHtml(data: ReviewData) {
     .replace("</style>", () => brand + paperStyle + journal + honorStyle + "\n</style>")
     .replace(
       "/*EVALUATION_WIDGETS*/",
-      () => icon.replace("export function", "function") + honors + "\n" + guidance + "\n" + widgets + "\n" + paperView,
+      () => runtime + "\n" + icon.replace("export function", "function") + honors + "\n" + guidance + "\n" + widgets + "\n" + paperView,
     )
     .replace("/*REPORT_DATA*/null", () => payload);
 }

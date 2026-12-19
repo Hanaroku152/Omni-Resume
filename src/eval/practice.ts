@@ -1,5 +1,5 @@
 import type { Entry } from "./engine";
-import { asserted, comparisonEvidence, substantiated } from "./claims";
+import { actorClaims, asserted, comparisonEvidence, substantiated } from "./claims";
 import { pointRole } from "./structure";
 
 // A track describes what was built, how it works and how to check it.
@@ -112,6 +112,9 @@ export function trackFor(role: string) {
 }
 const action =
   /承担|负责|主导|参与|设计|改造|自主|实现|引入|构建|创建|开发|通过|采用|基于|利用|使用|改为|改用|重构|定位|修复|拆分|优化|增加|加入|新增|改写|编写|搭建|将|按|提取|复现|接入|迁移/;
+// Concrete operations can also precede the verb ("推送与存储拆开").
+const operation = "推送|发送|广播|采集|计算|读取|写入|存储|持久化|渲染|加载|训练|推理|调度|执行";
+const separateOperations = new RegExp("(" + operation + ")(?:与|和|跟|、)(" + operation + ")(?:拆开|分离|解耦)");
 const decision =
   /取舍|权衡|替代|对比|改为|改用|瓶颈|为避免|为解决|为防止|针对|相比|根因|导致|规避|原方案|为降低|为减少/;
 const validation =
@@ -124,7 +127,7 @@ type Source = Pick<Entry, "points"> &
   Partial<Pick<Entry, "group" | "title" | "heading" | "technicalProof">>;
 const responsibility =
   /^(?:我的职责|本人职责|个人职责|负责范围|团队分工|项目职责|主要职责|我的角色|角色|职责)[：:]/;
-const continuation =
+export const continuation =
   /^(?:(?:使用|采用|在)?(?:相同|同一|固定).{0,20}(?:负载|并发|设备|单卡|环境|题集|回归|验证|测试|场景)|在(?:测试|预发|沙箱|相同|固定|同一)|(?:修复|优化|改动|调整)前|(?:经|通过)?(?:复测|回放|重放|实测|压测)[，：:]|验证[：:]|测试结果[：:]|该(?:方案|模块|改动|优化|策略)|上述(?:方案|改动)|针对该|对此|验证结果[：:])/;
 const newSubject =
   /(?:^|[。；，;])\s*(?=(?:另一个|另一项|另一段|另外一|其他|其它|另有|另负责|同时负责|另外负责|另一)(?:[^，。；]{0,12})(?:项目|模块|接口|任务|系统|实验|链路|服务|应用|组件|功能|页面|模型|团队|平台|数据集))/;
@@ -133,8 +136,8 @@ function taskUnits(points: string[]) {
   points.forEach((p, index) => {
     if (pointRole(p) !== "正文") return;
     const previous = units.at(-1);
-    const parts = p.split(newSubject).filter(Boolean);
-    if (previous && previous.index === index - 1 && continuation.test(p))
+    const parts = p.split(newSubject).flatMap(actorClaims).filter(Boolean);
+    if (previous && previous.index === index - 1 && parts.length && continuation.test(p))
       previous.raw += "。" + parts.shift();
     for (const raw of parts) units.push({ index, raw });
   });
@@ -246,15 +249,25 @@ export function entryEvidence(entry: Source, role = "") {
   const cases = taskUnits(points).flatMap(({ raw, index }) => {
     const text = asserted(raw).trim();
     const s = text;
-    const backed = entry.technicalProof?.some(p=>p.index===index && s.includes(p.method) && s.includes(p.quote)) ?? false;
-    if ((!backed && !action.test(s)) || /^(?:技术栈|熟悉|了解|掌握|学习)/.test(s)) return [];
+    // Resolve a scoped before/after pair from the same task, even when an
+    // auxiliary reader timed out. A difficulty adjective is not evidence.
+    const checked=entry.technicalProof?.some(p=>p.index===index && p.proof==="对照" &&
+      s.includes(p.method.replace(/[。；]$/,"")) && s.includes(p.quote.replace(/[。；]$/,"")) &&
+      /同一|相同|固定|对照|同等|同批|基线/.test(p.quote) && /\d.*(?:降至|升至|提高到|缩短至|→|->)\s*\d/.test(p.quote));
+    const backed = checked || !/团队负责|导师负责|同事负责|他人|仅记录|仅旁听|未实测|未验证|计划|预计|尚未|未实现|无基线|不具可比性|目标是|未达成|期望|预期/.test(raw) &&
+      /(?:设计|实现|修复|采用|引入|改造|重构|改为|补齐|拆分|改用|基于|重写|替换)[^，。；]{4,48}/.test(s) &&
+      /(?:同一|固定|同等|相同|基线|对照|A\/B|同批|同样)[^。；]{1,36}\d+(?:\.\d+)?[^，。；]{0,9}(?:降至|提升至|降到|提高到|缩短至|升至|减至|增至|→|->)\s*\d/.test(s);
+    const parts = separateOperations.exec(s);
+    const separated = !!parts && parts[1] !== parts[2]
+      && !/(?:计划|打算|准备|尚未|没有|未将|未把|考虑|建议|目标是|仅了解|未实现|未能)/.test(raw);
+    if ((!backed && !separated && !action.test(s)) || /^(?:技术栈|熟悉|了解|掌握|学习)/.test(s)) return [];
     // Context can disambiguate a technique. It cannot supply the method, result or test.
     const matches = tracks.filter(
       (t) =>
         t.method.test(s) && (t.domain.test(text) || t.domain.test(background)),
     );
     const track = matches.find((t) => t === preferred) || matches[0];
-    const mechanism = backed ||
+    const mechanism = backed || separated ||
       /(?:构建|设计|实现|引入|采用|增加|增加了|改为|补齐|完善|复用|封装|建立|优化)[^。；]{0,50}(?:协议适配|适配层|事件翻译|动态路由|分层.{0,6}索引|向量化|多路召回|状态构造|状态清理|回退|重试|断点续传|异常路径|关键帧抽取|兼容旧|虚拟列表|懒加载|显存池|负采样|语料清洗|自动断言)/.test(s) ||
       /(?:实现|设计|采用|通过|基于|引入|改为|支持|提供)[^。；]{0,50}(?:条件更新|带条件的并发更新|多版本存储|版本回退|令牌桶|延迟队列|分片路由|联合达标|动态路由|分层.{0,4}索引|Checkpoint|状态清理|回退机制|失败分流)/i.test(s) ||
       !!track ||
@@ -283,7 +296,7 @@ export function entryEvidence(entry: Source, role = "") {
       matches.some((t) => t.check.test(text)) ||
       (!matches.length && validation.test(text));
     const invalid =
-      /未实测|未经验证|没有验证|未验证|(?:未通过|失败|尚未|仍未|仅有|未经)(?:验证|压测|测试|对照)|未设对照|没有基线|未做对比/.test(
+      /未实测|未经验证|没有验证|未验证|(?:未通过|失败|尚未|仍未|仅有|未经)(?:验证|压测|测试|对照)|未设对照|没有基线|未做对比|(?:目标(?:是|为|值)?|预计|期望|预估|有望|力争|计划|拟将)[^，。；]{0,24}\d/.test(
         raw,
       );
     const leakage =
@@ -294,9 +307,9 @@ export function entryEvidence(entry: Source, role = "") {
     const field =
       /[1-9]\d*\s*(?:万|千)?(?:余)?\s*(?:个|条|组|次|份|道|台)?\s*(?:[\u4e00-\u9fff]{0,5})\s*(?:请求|样本|用户|用例|并发|连接|任务|设备|case|图片|页面|查询|记录|跨度|span)/i.test(
         s,
-      ) || /(?:线上|日均|生产环境|每月|灰度|真实流量)/.test(s);
+      ) || /(?:线上|日均|生产环境|每月|灰度|真实流量|团队使用)/.test(s);
     const paired =
-      /(?:耗时|延迟|吞吐|成本|准确率|成功率|时延|P(?:50|95|99)|LCP|TTFT|QPS)[^，。；]{0,12}(?:从|由)\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)?\s*(?:降低|缩短|提升|提高|降|升|增|减少)?(?:到|至)\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)/i.test(
+      /(?:耗时|延迟|吞吐|成本|准确率|成功率|时延|P(?:50|95|99)|LCP|TTFT|QPS)[^，。；]{0,12}(?:从|由)\s*约?\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)?\s*(?:以上|以下|左右)?\s*(?:降低|缩短|提升|提高|降|升|增|减少)?(?:到|至)\s*约?\s*\d+(?:\.\d+)?\s*(?:ms|s|min|分钟|秒|毫秒|%|元|次)/i.test(
         s,
       );
     const fieldResult =
@@ -307,7 +320,7 @@ export function entryEvidence(entry: Source, role = "") {
       ) &&
       (paired ||
         (field &&
-          /(?:耗时|时长|延迟|吞吐|准确性|准确率|一致率|成功率|错误率|成本|通过率|CTR|CVR|召回率|带宽|帧率|LCP|TTFT|P95)[^，。；]{0,12}(?:降低|提高|缩短|提升|降至|达|下降|增加|减少|[+-])\s*\d+(?:\.\d+)?\s*(?:%|％|ms|s|秒|分钟|倍|元)/i.test(
+          /(?:耗时|时长|延迟|吞吐|准确性|准确率|一致率|成功率|错误率|成本|通过率|CTR|CVR|召回率|带宽|帧率|LCP|TTFT|P95)[^，。；]{0,12}(?:降低|提高|缩短|提升|降至|达到?|下降|增加|减少|接近|[+-])\s*约?\s*\d+(?:\.\d+)?\s*(?:%|％|ms|s|秒|分钟|倍|元)/i.test(
             s,
           )));
     const scoped = measured && bounded && !leakage;
@@ -392,12 +405,7 @@ export function entryEvidence(entry: Source, role = "") {
   const engineering = mechanisms.length ? Math.min(.8,
     .4 + .1*Math.min(2,new Set(mechanisms.map(t=>t.text.replace(/[\s\d，。；、]/g,""))).size-1)
       + .1*Math.min(2,constraints) + (mechanisms.some(t=>t.trade) ? .1 : 0)) : 0;
-  const independent = new Set(
-    verified.map((c) => c.text.replace(/[\s，。；、]/g, "")),
-  );
-  const depth = best?.depth
-    ? Math.min(15, best.depth + Math.min(2, independent.size - 1))
-    : 0;
+  const depth = verifiedDepth(verified);
   return {
     ...source,
     open:
@@ -416,4 +424,10 @@ export function entryEvidence(entry: Source, role = "") {
 export type EntryEvidence = ReturnType<typeof entryEvidence>;
 export function practice(points: string[], role: string) {
   return entryEvidence({ points }, role).best;
+}
+
+/** Verified tasks are ordered by descending depth by entryEvidence. */
+export function verifiedDepth(verified: {depth:number; text:string}[]) {
+  const independent = new Set(verified.map(t => t.text.replace(/[\s，。；、]/g, "")));
+  return verified.length ? Math.min(15, verified[0].depth + Math.min(2, independent.size-1)) : 0;
 }

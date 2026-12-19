@@ -19,7 +19,7 @@ export function scanLoad(f: Facts) {
   const emphasis = Math.min(.45, Math.max(0, ((f.boldRatio ?? 0) - 20) / 24));
   // Count only measured rows. Compact type and a full page amplify one another.
   const totalRows = rows.reduce((a,b)=>a+b,0);
-  const density = Math.min(1,totalRows / (Math.max(1,f.pageFills?.length ?? 1)*24));
+  const density = Math.min(1,totalRows / (Math.max(1,(f.pageFills?.length ?? 1)-(f.scanPages?.length ?? 0))*24));
   const smallType = compact ? Math.min(1,(9.5-f.bodyPt!) / 1.5) * density : 0;
   // Wrapping, type size, leading and emphasis each belong to one scoring axis.
   const load = Math.min(1, crowded * 0.4 +

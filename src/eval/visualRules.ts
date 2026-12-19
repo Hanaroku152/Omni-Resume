@@ -1,14 +1,16 @@
-// Weights apply only to observed checks. The model never supplies points.
+// Fixed point budgets across sources. Unobserved checks remain unverified.
 export const groups = [
   [
     "基础可读性",
     [
-      ["size", "正文字号", 6],
-      ["leading", "行距与局部拥挤", 5],
-      ["font", "字体与字号一致性", 4],
-      ["tracking", "字距与粘连", 3],
-      ["mixed", "中英文混排", 3],
-      ["breaks", "标点与断行", 4],
+      ["size", "正文字号", 5],
+      ["leading", "行距与局部拥挤", 4],
+      ["font", "字体与字号一致性", 2],
+      ["tracking", "字距与粘连", 1],
+      ["mixed", "中英文混排", 1],
+      ["breaks", "标点与断行", 2],
+      ["contrast", "正文对比度", 4],
+      ["secondary", "辅助信息辨识度", 1],
     ],
   ],
   [
@@ -36,11 +38,11 @@ export const groups = [
     "视觉层次与重点",
     [
       ["identity", "姓名与个人信息", 2],
-      ["section", "板块辨识度", 4],
-      ["entry", "经历与职位层次", 4],
-      ["result", "关键成果突出程度", 4],
+      ["section", "板块辨识度", 6],
+      ["entry", "经历与职位层次", 5],
+      ["result", "关键成果突出程度", 5],
       ["bold", "加粗使用", 3],
-      ["scan", "首屏扫读", 3],
+      ["scan", "首屏扫读", 4],
     ],
   ],
   [
@@ -55,12 +57,11 @@ export const groups = [
     ],
   ],
   [
-    "配色与对比度",
+    "整体美观与专业感",
     [
-      ["contrast", "正文对比度", 4],
-      ["secondary", "辅助信息辨识度", 2],
+      ["rhythm", "整体节奏与阅读顺序", 5],
       ["accent", "强调色一致性", 2],
-      ["decor", "装饰干扰", 1],
+      ["decor", "装饰干扰", 2],
       ["gray", "灰度打印辨识度", 1],
     ],
   ],

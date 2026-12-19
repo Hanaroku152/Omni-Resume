@@ -1,0 +1,376 @@
+import { expect, it, vi } from "vitest";
+import { parseBatchReply, parseReply } from "./ai/gateway";
+import { atPosition, readItem } from "./batchReview";
+import { evidence } from "./deep";
+import type { Entry, Facts, Decision } from "./engine";
+import { prepare } from "./judge";
+import { portfolioOf } from "./perspective";
+import { entryEvidence } from "./practice";
+import { projectReview, retainedReview } from "./projectReview";
+import {
+  assessProject,
+  projectPortfolio,
+  projectValue,
+} from "./projectQuality";
+import { runReview } from "./scheduler";
+import { beginEvaluation } from "./scoring/evaluate";
+
+const examples = [
+  [
+    "后端开发",
+    "仓库回调偶尔重复扣库存。我在同一事务写入事件唯一键和库存流水，冲突时返回首次结果。注入提交后断连并重放 300 次，账本只有一条扣减记录。",
+    "使用 Redis 锁防重，设置 5 秒过期，保证订单永不重复。",
+  ],
+  [
+    "Agent 开发",
+    "我为开票工具记录请求指纹，超时先查票据再决定补发，避免盲目重试。用 64 条未参与调试的超时轨迹回放，重复开票从 9 次降到 0 次。",
+    "我接入工具调用并调试提示词，在同一批调试工单上测得 99% 成功率，证明可泛化。",
+  ],
+  [
+    "前端开发",
+    "长表格展开行后视口跳动，我用前缀高度索引和行锚点补偿滚动偏移。同一安卓机重放 40 次展开操作，最大偏移由 96px 降至 2px。",
+    "我用懒加载优化首屏，优化前用低端手机蜂窝网络，优化后用桌面有线网络，LCP 从 5s 降至 1s。",
+  ],
+  [
+    "AI Infra",
+    "长请求占满显存时，我按剩余页数限制预填充批次，给解码预留页。同一张 A10、相同请求序列压测，P99 从 420ms 降至 240ms，吞吐下降 2%。",
+    "我做了推理批处理，吞吐从 60 提升至 180 tokens/s，测试卡数从一张改为四张。",
+  ],
+  [
+    "推荐算法",
+    "我按曝光时间重建历史特征快照，避免召回用到未来点击。按周滚动留出，固定候选集与负样本，消融时间衰减后 NDCG@10 从 0.44 降至 0.39。",
+    "我用全量点击构建用户画像后随机划分训练测试集，离线 AUC 达 0.98，证明线上收益。",
+  ],
+  [
+    "测试开发",
+    "我在支付回调测试中以账本差额替代状态码断言，注入乱序与重复消息。用相同 24 个已知缺陷回放，检出从 15 个增至 23 个，另用正常样本确认未新增误报。",
+    "我搭建了接口自动化平台，失败用例重跑成功就计为首次通过，通过率 99%。",
+  ],
+  [
+    "大模型算法",
+    "我先按文档来源分组去重再切分问答集，固定底座与训练预算，对照 LoRA 和冻结基线。留出来源上准确率由 71% 提至 79%，通用题下降 1 个百分点。",
+    "我将同一篇文章切成重叠窗口后随机分到训练集和验证集，微调后准确率 99%，证明泛化能力。",
+  ],
+];
+const job = (point: string, id = "p"): Entry => ({
+  group: "项目经历",
+  id,
+  title: "示例" + id,
+  points: [point],
+});
+const facts = (entries: Entry[]): Facts => ({
+  entries,
+  skills: "",
+  contact: true,
+  layout: [],
+  placeholders: 0,
+  bodyPt: 10,
+  lineRatio: 1.5,
+  boldRatio: 8,
+  dateErrors: 0,
+  stable: true,
+  education: "大学 本科 计算机科学与技术",
+});
+const target = { stage: "日常实习", roles: ["后端开发"], needs: [] };
+function raw(body: string, levels = [3, 3, 3, 3, 3, 2]) {
+  const [method, test] = body.split("。");
+  return { levels, method: [0, method], test: [0, test], impact: [0, test] };
+}
+function batch(e: Entry, project: unknown) {
+  const packet = prepare([e], target);
+  const r = {
+    point: 0,
+    quote: e.points[0].slice(0, 12),
+    state: "pass",
+    note: "原文明确说明做法",
+  };
+  return readItem(evidence(packet, [], facts([e])), packet.entries[0], {
+    project,
+    M1: r,
+    M2: r,
+    M4: r,
+    M6: r,
+    checked: [0],
+    findings: [],
+  });
+}
+const report = (entries: Entry[], rows: Decision[] = [], role = "后端开发") =>
+  beginEvaluation({
+    facts: facts(entries),
+    target: { ...target, roles: [role] },
+    planning: {},
+  }).assess(rows, [], true).score.groups[1];
+
+it.each(examples)(
+  "%s 有引文的等级可升可降，不凭栏目、主方向、语气加分",
+  (role, point) => {
+    const e = job(point);
+    const strong = batch(e, raw(point)).rows;
+    const weak = batch(e, raw(point, [1, 1, 1, 1, 1, 0])).rows;
+    expect(strong[0].project).toBeDefined();
+    const scored = report([e], strong, role);
+    expect(scored.score).toBe(projectValue([3, 3, 3, 3, 3, 2]));
+    expect(scored.score).toBeGreaterThan(report([e], weak, role).score!);
+    expect(
+      report(
+        [{ ...e, group: "开源经历", title: "示例 | 开源贡献" }],
+        strong,
+        "前端开发",
+      ).score,
+    ).toBe(scored.score);
+    expect(report([e, e], strong).score).toBe(scored.score);
+    expect(report([e]).score).toBe(
+      report([{ ...e, title: "示例｜个人开源" }]).score,
+    );
+    expect(report([e]).score).toBe(report([job("为降低开销，" + point)]).score);
+    expect(scored.lines[0].parts?.map((p) => p.max)).toEqual([
+      2, 6, 3, 3, 4, 2,
+    ]);
+  },
+);
+it.each(examples)("%s 原文、角色和失效引用隔离", (role, point, weak) => {
+  const a = job(point),
+    b = job(weak, "b");
+  const item = batch(a, raw(point));
+  const moved = atPosition(item, 1);
+  expect(report([b, a], moved.rows, role).lines[0].entry).toBe(1);
+  expect(report([b], item.rows, role).score).toBe(report([b], [], role).score);
+  expect(batch(b, raw(point)).rows[0].project).toBeUndefined();
+  expect(
+    batch({ ...a, group: "实习经历" }, raw(point)).rows[0].project,
+  ).toBeUndefined();
+});
+it("无效或含糊的枚举和引文不进计分，缺可选项不引发重试", () => {
+  const text = examples[0][1],
+    input = raw(text);
+  for (const change of [
+    { levels: [5] },
+    { levels: [5, 5, 5, 5, 5, 6] },
+    { method: [1, text] },
+    { method: [0, "[隐藏]"] },
+    { method: "实现架构" },
+  ])
+    expect(projectReview({ ...input, ...change }, [text])).toBeUndefined();
+  expect(
+    projectReview({ ...input, method: input.method[1] }, [text, text]),
+  ).toBeUndefined();
+  expect(projectReview({ ...input, method: input.method[1] }, [text])).toEqual(
+    projectReview(input, [text]),
+  );
+  expect(
+    projectReview({ ...input, method: [0, "库存流水"] }, [
+      "技术栈：库存流水",
+      text,
+    ]),
+  ).toBeUndefined();
+});
+it("单条验证不能冒充另一任务的测试，采纳、Star、上线不能证明技术深度", () => {
+  const method = "我设计订单去重流程",
+    test = "压测后没有重复扣减";
+  const run = (suffix: string, quote: string) => {
+    const e = job(method + "。" + suffix);
+    const rows = batch(e, {
+      levels: [5, 5, 5, 5, 5, 5],
+      method: [0, method],
+      test: [0, quote],
+      impact: [0, quote],
+    }).rows;
+    return assessProject(e, 0, rows, entryEvidence(e), rows[0].project)!;
+  };
+  for (const [suffix, q] of [
+    ["另一个模块" + test, test],
+    ["仅在本地部署", "仅在本地部署"],
+    ["PR #23 已合并", "PR #23 已合并"],
+    ["仓库 800 Stars", "仓库 800 Stars"],
+  ]) {
+    const g = run(suffix, q);
+    expect(g.value, suffix).toBeLessThan(100);
+    expect(g.levels[4]).toBe(0);
+  }
+  expect(run(test, test).value).toBeLessThan(150);
+  expect(projectValue([5, 5, 5, 5, 5, 5])).toBe(150);
+});
+it("只在两段均有独立验证且关联通过核验时，给予有界互补收益", () => {
+  const entries = [job(examples[0][1]), job(examples[1][1], "2")];
+  const grades = entries.map(
+    (e, i) =>
+      assessProject(
+        e,
+        i,
+        [],
+        entryEvidence(e),
+        batch(e, raw(e.points[0])).rows[0].project,
+      )!,
+  );
+  const [a, b] = entries.map((e, entry) => ({
+    entry,
+    point: 0,
+    quote: e.points[0].slice(0, 12),
+  }));
+  const links = portfolioOf(
+    {
+      lead: a,
+      projects: [
+        [a, b],
+        [a, a],
+        [b, { ...a, quote: "编造的引文" }],
+      ],
+    },
+    prepare(entries, target),
+  );
+  expect(links?.projects).toEqual([[a, b]]);
+  const single = projectPortfolio(grades, []).score;
+  const combined = projectPortfolio(grades, [
+    [0, 1],
+    [1, 0],
+  ]);
+  expect(combined.score).toBeGreaterThan(single);
+  expect(combined.score).toBeLessThanOrEqual(single + 4);
+  expect(projectPortfolio(grades.slice().reverse(), [[1, 0]]).score).toBe(
+    combined.score,
+  );
+  expect(
+    projectPortfolio([grades[0], { ...grades[1], evaluated: false }], [[0, 1]])
+      .score,
+  ).toBe(single);
+  const low = { ...grades[1], value: 17, levels: [1, 1, 0, 1, 0, 0] };
+  expect(
+    projectPortfolio([grades[0], low], []).projectAfter(1, "validation"),
+  ).toBe(single);
+});
+it("批审只还原对象之间多出的单个闭括号，保留引文原样", () => {
+  const a = { entry: 0, quote: '代码示例 }}, {"entry":1}' },
+    b = { entry: 1 };
+  const raw =
+    '{"reviews":[' + JSON.stringify(a) + "}," + JSON.stringify(b) + "]}";
+  expect(() => parseReply(raw)).toThrow();
+  expect(parseBatchReply(raw)).toEqual({ reviews: [a, b] });
+  expect(() => parseBatchReply(raw + "garbage")).toThrow();
+  expect(() => parseBatchReply(raw.slice(0, -4))).toThrow();
+});
+
+it("只移除重复任务，保留其余引文和对应的模型判定", () => {
+  const v = {
+    levels: [3, 3, 2, 2, 3, 2],
+    method: { point: 1, quote: "实现新增记录" },
+    test: { point: 2, quote: "验证结果一致" },
+  };
+  expect(retainedReview(v, [false, true, true])).toMatchObject({
+    method: { point: 0 },
+    test: { point: 1 },
+  });
+  expect(retainedReview(v, [true, false, true])).toBeUndefined();
+  expect(retainedReview(v, [true, true, false])).toBeUndefined();
+});
+
+it("纯项目批审复用已有请求，换序缓存重定位，混合批审保留推理", async () => {
+  const models = {
+    baseUrl: "https://api.deepseek.com/v1",
+    apiKey: "",
+    model: "deepseek-flash",
+  };
+  const entries = [job(examples[0][1]), job(examples[1][1], "b")];
+  const modes: string[] = [];
+  const cache = new Map();
+  async function check(es: Entry[]) {
+    return runReview({
+      data: evidence(prepare(es, target), [], facts(es)),
+      models: { text: models, vision: models },
+      cache,
+      combined: true,
+      jd: "",
+      sheets: [],
+      visual: false,
+      timeout: 5000,
+      signal: new AbortController().signal,
+      progress: () => {},
+    });
+  }
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const req = JSON.parse(String(init.body));
+    const x = JSON.parse(req.messages[1].content);
+    if (x.batchReview) modes.push(req.thinking.type);
+    const reviews = (x.entries ?? []).map(
+      (e: { points: string[] }, entry: number) => {
+        const r = {
+          point: 0,
+          state: "pass",
+          quote: e.points[0].slice(0, 12),
+          note: "说明实现细节",
+        };
+        return x.batchReview
+          ? {
+              entry,
+              checked: [0],
+              findings: [],
+              M1: r,
+              M2: r,
+              M4: r,
+              M6: r,
+              project: raw(e.points[0]),
+            }
+          : {
+              index: entry,
+              state: r.state,
+              comments: [
+                { note: r.note, refs: [{ point: 0, quote: r.quote }] },
+              ],
+            };
+      },
+    );
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ reviews }) } }],
+      }),
+    );
+  });
+  try {
+    const first = await check(entries);
+    expect(first.rows.filter((row) => row.project)).toHaveLength(2);
+    const swapped = await check(entries.slice().reverse());
+    expect(
+      swapped.rows.find((row) => row.entry === 0 && row.project)?.project
+        ?.method.quote,
+    ).toContain("开票");
+    expect(modes).toEqual(["disabled"]);
+    const mixed = await check([
+      entries[0],
+      { ...entries[1], group: "实习经历" },
+    ]);
+    expect(modes).toEqual(["disabled", "enabled"]);
+    expect(mixed.rows.filter((row) => row.project)).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("独立项目不改变两段对口大厂交付的画像和勋章", () => {
+  const jobs = [
+    {
+      id: "j",
+      title: "腾讯 | 后端开发实习生",
+      group: "实习",
+      points: [
+        "独立负责设计订单服务接口，通过 Redis SETNX 实现请求幂等，使用消息队列重试失败任务。上线后在相同流量下，重复订单率从 2% 降至 0.1%。",
+      ],
+    },
+    {
+      id: "k",
+      title: "字节跳动 | 后端开发实习生",
+      group: "实习",
+      points: [
+        "独立负责设计缓存同步服务接口，通过版本校验实现乱序事件去重。上线后在相同流量下，缓存错误率从 4% 降至 0.3%。",
+      ],
+    },
+  ];
+  const run = (entries: Entry[]) =>
+    beginEvaluation({ facts: facts(entries), target, planning: {} }).assess()
+      .score;
+  const first = run(jobs),
+    next = run([...jobs, job(examples[1][1])]);
+  expect(first.portrait?.label).toBe("大厂实战派");
+  expect(next.portrait?.label).toBe(first.portrait?.label);
+  expect(next.groups[0].score).toBe(first.groups[0].score);
+  expect(first.extra?.lines.some((x) => x.symbol === "work")).toBe(true);
+  expect(next.extra?.earned).toBe(first.extra?.earned);
+});

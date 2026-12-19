@@ -9,12 +9,32 @@ const unsupported =
   /(?:技术栈|相关技能|技术选型列表)[：:]|(?:未曾|未|没有|并非|不曾|不|尚未)(?:由我|由本人|本人|我)?(?:涉及|参与|担任|主导|独立|负责|牵头|引入|掌握|用过|开展|执行|做过|承担|使用|配置|做|实现|采用|支持过)|(?:后续|未来|准备|计划|拟于|拟在|打算|考虑)(?:在下个版本|于近期|进一步|将|再|尝试|增加|添加|加入|学习|开展|优化|支持|设计|接入|实现|使用|开发|引入|完成|负责|做|部署|上线|测试)|(?:仅|只|正在|自学)?(?:学习了|了解了|接触过|听说过)|(?:[：:])\s*(?:熟悉|了解|学习|掌握)(?!率)|(?:未合并|未合入|未被采纳|尚待合并|未验证|未测试|未上线|未交付|未落地|未曾负责|不属于我的工作|并非我负责|并非我主导|尚无计划|预计完成)/;
 const otherActor =
   /(?:研发人员|开发人员|研发同学|开发同学|研发|导师|同事|组长|其他人|团队成员|他人|团队|小组|带教|架构师)(?:来|共同|独立|主要|最终|全程)?(?:负责|主导|牵头|设计|实现|完成|开发|上线|部署|交付|取得|达成)|(?:由|交给)(?:导师|同事|团队|他人|组长)/;
-// Keep attribution and completion scope across commas. A new sentence or
-// an explicit subject/status transition starts a separate claim.
 export function unconfirmed(text:string) {
   return pending.test(text) || failed.test(text) ||
     /未(?:获|任|曾|入|达|开始|合并|接收|录用|执行|实测|复现|做|经|能)|无权|并非|不再(?:任职|在岗|担任)|离职|拟(?:任|获|于)|计划|待上线|not |pending/i.test(text);
 }
+// A result without its own subject inherits the preceding actor. Keep
+// source point indexes intact while separating an explicit hand-off.
+const foreignTask = /^(?:由)?(?:团队|导师|同事|他人|队友)(?:主要|独立|全程)?(?:负责|完成|主导|实现|开发|设计|验证|上线|部署|交付|取得)/;
+const selfTask = /本人|我(?!们|仅旁听|仅观摩|未参与)|个人(?:负责|完成|独立|承担|实现)/;
+export function actorClaims(text: string) {
+  const parts: string[] = [];
+  let foreign = false;
+  for (const sentence of text.split(/(?<=[。；;])/)) {
+    const clause = sentence.trimStart();
+    if (foreignTask.test(clause)) foreign = true;
+    if (foreign && !selfTask.test(clause)) continue;
+    const resumed = foreign;
+    foreign = false;
+    if (resumed || !parts.length || /^(?:后续计划|未来计划|下一步计划)/.test(clause))
+      parts.push(sentence);
+    else parts[parts.length - 1] += sentence;
+  }
+  return parts;
+}
+
+// Keep attribution and completion scope across commas. A new sentence or
+// an explicit subject/status transition starts a separate claim.
 export function claimScope(text: string) {
   let excluded = false;
   return text
@@ -26,13 +46,13 @@ export function claimScope(text: string) {
       }
       if (/^[，,]$/.test(part)) return part;
       const self =
-        /(?:本人|我(?!们)|个人独立|实际已|目前已|已经完成|现已|已完成|已实现|已交付|已验证)/;
+        /(?:本人|我(?!们)|个人(?:独立|负责|只做|承担|完成|实现)|实际已|目前已|已经完成|现已|已完成|已实现|已交付|已验证|已上线|已通过)/;
       const change = part.search(self);
       if (excluded && change < 0) return "";
       if (excluded) part = part.slice(change);
       excluded = false;
       const start = part.search(
-        /(?:研发人员|开发人员|研发同学|开发同学|研发|导师|带教|架构师|其他人|他人|同事|团队成员|组长|团队|小组)(?:来|共同|独立|主要|最终|全程)?(?:负责|主导|牵头|设计|实现|完成|开发|上线|部署|交付|取得|达成)|(?:尚未|还未|并未|未能|没有)(?:完成|实现|开展|执行|进行|验证|压测|开始|交付)|(?:计划|打算|拟于|预计|准备)(?:为降低|为提升|为解决|在|于|下|明|开展|执行|进行|压测|部署|实现|引入|改用|采用|完成|验证|将)/,
+        /(?:研发人员|开发人员|研发同学|开发同学|研发|导师|带教|架构师|其他人|他人|同事|团队成员|组长|团队|小组)(?:来|共同|独立|主要|最终|全程)?(?:负责|主导|牵头|设计|实现|完成|开发|上线|部署|交付|取得|达成)|(?:尚未|还未|并未|未能|没有)(?:完成|实现|开展|执行|进行|验证|压测|开始|交付)|(?:计划|打算|拟于|预计|准备|拟将|将要|将会|拟(?=负责|开发|改造|搭建|参与|训练))\s*(?:负责|主导|参与|协助|设计|开发|搭建|构建|优化|训练|微调|改造|编写|接入|部署|上线|发布|交付|落地|为降低|为提升|为解决|在|于|下|明|开展|执行|进行|压测|部署|实现|引入|改用|采用|完成|验证|将)/,
       );
       if (start < 0) return part;
       const next = part.slice(start + 1).search(self);
@@ -175,6 +195,15 @@ export function unsafeAdvice(message: string, source: string) {
   });
 }
 
+// Only a held-out dataset may qualify a negative participation clause.
+// Keep "我未参与训练" as a denial, even when the quote starts after it.
+export function heldOutSamples(text: string) {
+  return text.replace(
+    /未参与(?=(?:调试|调参|训练|微调)的(?:留出|独立|外部|测试|验证|超时|失败|历史|真实|回放)?(?:样本|数据|用例|语料|轨迹|任务集|测试集))/g,
+    "独立于",
+  );
+}
+
 export function asserted(text: string) {
   return claimScope(text)
     .replace(
@@ -236,7 +265,7 @@ export function comparisonEvidence(point: string) {
     );
   const pair =
     pairedTest ||
-    /\d+(?:[.,]\d+)*\s*(?:[KMGT]?B|ms|s|min|分钟|秒|毫秒|%|倍|万|个|道|条|次|张)?\s*(?:→|->|下降至|降至|提升至|提高至|缩短至|增至|到|至)\s*\d/i.test(
+    /\d+(?:[.,]\d+)*\s*(?:[KMGT]?B|ms|s|min|分钟|秒|毫秒|%|倍|万|个|道|条|次|张)?\s*(?:以上|以下|左右)?\s*(?:→|->|下降至|降至|提升至|提高至|缩短至|增至|到|至)\s*约?\s*\d/i.test(
       text,
     );
   const corpus =

@@ -45,12 +45,12 @@ it.each(pairs)("%s 教育明细、投递窗口与岗位追问一致", (role, maj
   const { r, facts } = fixture(role, major);
   const score = scoreReport(r, facts, false, {}, new Date(2026, 11, 16));
   const edu = score.groups[2];
-  expect(edu).toMatchObject({ score: 94, adjustment: -0.3, ceiling: 150 });
+  expect(edu).toMatchObject({ score: 94, adjustment: -1.1, ceiling: 150 });
   expect(edu.lines[1].summary).toContain("很对口");
   expect(score.career?.room).toBe(false);
   expect(score.career?.steps.join("")).toContain("2027 年 3 月");
   expect(score.career?.steps.join("")).toContain(trackFor(role)!.question);
-  expect(score.routes.some((x) => x.kind === "placement")).toBe(false);
+  expect(score).not.toHaveProperty("routes");
   expect(score.scenarios[3].scores[0]).toBe(score.scenarios[0].scores[0]);
   const cross = fixture(role, "环境工程");
   expect(scoreReport(cross.r, cross.facts).groups[2].score!).toBeLessThan(
@@ -163,6 +163,6 @@ it.each(pairs)("%s 暑期投递前与实际交付分开，视觉建议当天可�
   expect(s.scenarios[1].scores[0]).toEqual(s.scenarios[0].scores[0]);
   expect(s.scenarios[3].scores[0]).toBeGreaterThan(s.scenarios[0].scores[0]!);
   expect(s.scenarios[1].scores[6]).toBeGreaterThan(s.scenarios[0].scores[6]!);
-  expect(s.scenarios[1].scores[6]).toBe(100);
+  expect(s.scenarios[1].scores[6]).toBeLessThan(100);
   expect(scoreReport(r,facts,false,{availability:"limited"},day).career?.summerPlacement).toBe(false);
 });

@@ -1,30 +1,40 @@
 import { getDocument, GlobalWorkerOptions, Util } from "pdfjs-dist";
 import workerURL from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { mergeRecognized, needsSupplement } from "./pdfCoverage";
 import type { PdfPage, Run } from "./pdfLayout";
 GlobalWorkerOptions.workerSrc = workerURL;
 const assets = new URL("../reader/", new URL(import.meta.url)).href;
 
 // Local timings contain no document or file identifiers.
-function measureOCR(stage:string,start:number) {
-  const name="omni.ocr."+stage;
-  if (performance.getEntriesByName(name).length>=32) performance.clearMeasures(name);
-  performance.measure(name,{start});
+function measureOCR(stage: string, start: number) {
+  const name = "omni.ocr." + stage;
+  if (performance.getEntriesByName(name).length >= 32)
+    performance.clearMeasures(name);
+  performance.measure(name, { start });
 }
 async function scanner() {
-  let started=performance.now();
+  let started = performance.now();
   const { createWorker, OEM } = await import("tesseract.js");
-  measureOCR("module",started);
-  started=performance.now();
+  measureOCR("module", started);
+  started = performance.now();
   return createWorker(["chi_sim", "eng"], OEM.LSTM_ONLY, {
     workerPath: assets + "worker.min.js",
     corePath: assets + "tesseract-core-lstm.wasm.js",
     langPath: assets.slice(0, -1),
     cacheMethod: "none",
     workerBlobURL: false,
-    logger: ({status,progress})=>{
-      if (progress===1 && ["loading tesseract core","initializing tesseract","loading language traineddata","initializing api"].includes(status)) {
-        measureOCR(status,started);
-        started=performance.now();
+    logger: ({ status, progress }) => {
+      if (
+        progress === 1 &&
+        [
+          "loading tesseract core",
+          "initializing tesseract",
+          "loading language traineddata",
+          "initializing api",
+        ].includes(status)
+      ) {
+        measureOCR(status, started);
+        started = performance.now();
       }
     },
   });
@@ -90,7 +100,7 @@ export async function parsePDF(
           !h ||
           !w ||
           Math.abs(b) > Math.abs(a) ||
-          x < -0.5 ||
+          x + w <= 0 ||
           base < 0 ||
           base > height + h ||
           x >= width
@@ -105,52 +115,66 @@ export async function parsePDF(
           text: item.str,
           x,
           y,
-          w: Math.min(w, width - x),
+          // Retain the original extent so a clipped run remains measurable.
+          w,
           h,
           bold: !!font?.bold || /bold|heavy/i.test(font?.name ?? ""),
         });
       }
       const text = runs.map((r) => r.text).join("");
-      if (force || text.trim().length < 16 || /[\uFFFD\u0000]{2}/.test(text)) {
+      const full =
+        force || text.trim().length < 16 || /[\uFFFD\u0000]{2}/.test(text);
+      if (full || needsSupplement(canvas, runs, width, height)) {
+        const native = full ? [] : runs;
         status("正在本机识别第 " + n + " 页的图片文字，首次加载需要一些时间");
-        const cold=!ocr;
-        ocr ??= await scanner();
-        signal.throwIfAborted();
-        const recognitionStart=performance.now();
-        const { data: result } = await ocr.recognize(
-          canvas,
-          {},
-          { blocks: true, text: true },
-        );
-        measureOCR(cold?"firstPage":"nextPage",recognitionStart);
-        confidence = result.confidence;
-        runs = [];
-        for (const block of result.blocks ?? [])
-          for (const para of block.paragraphs)
-            for (const line of para.lines) {
-              for (const word of line.words) {
-                const { x0, x1 } = word.bbox;
-                const { y0, y1 } = line.bbox;
-                if (word.text.trim())
-                  runs.push({
-                    text: word.text,
-                    x: x0 / scale,
-                    y: y0 / scale,
-                    w: (x1 - x0) / scale,
-                    h: (y1 - y0) / scale,
-                  });
-              }
-            }
-        if (
-          confidence < 35 ||
-          runs
-            .map((r) => r.text)
-            .join("")
-            .trim().length < 8
-        )
-          throw Error(
-            "第 " + n + " 页无法可靠识别。请检查文件或重新导出文字版 PDF。",
+        try {
+          const cold = !ocr;
+          ocr ??= await scanner();
+          signal.throwIfAborted();
+          const recognitionStart = performance.now();
+          const { data: result } = await ocr.recognize(
+            canvas,
+            {},
+            { blocks: true, text: true },
           );
+          measureOCR(cold ? "firstPage" : "nextPage", recognitionStart);
+          confidence = result.confidence;
+          runs = [];
+          for (const block of result.blocks ?? [])
+            for (const para of block.paragraphs)
+              for (const line of para.lines) {
+                for (const word of line.words) {
+                  const { x0, x1 } = word.bbox;
+                  const { y0, y1 } = line.bbox;
+                  if (word.text.trim())
+                    runs.push({
+                      text: word.text,
+                      x: x0 / scale,
+                      y: y0 / scale,
+                      w: (x1 - x0) / scale,
+                      h: (y1 - y0) / scale,
+                    });
+                }
+              }
+          if (!full) runs = mergeRecognized(native, runs);
+          if (
+            confidence < 35 ||
+            runs
+              .map((r) => r.text)
+              .join("")
+              .trim().length < 8
+          )
+            throw Error(
+              "第 " + n + " 页无法可靠识别。请检查文件或重新导出文字版 PDF。",
+            );
+        } catch (error) {
+          signal.throwIfAborted();
+          if (full) throw error;
+          // Supplementing a searchable page may fail offline. Preserve its
+          // native text and flag the missing region for manual review.
+          runs = native;
+          confidence = 0;
+        }
       }
       if (!runs.length)
         throw Error(

@@ -261,6 +261,13 @@ it("19 每个深度维度有独立提示词、证据约束和豁免", () => {
   groups.forEach((g, i) => {
     const prompt = instructionFor(i);
     expect(prompt).toContain(g.area);
+    if(g.id==="M3"){
+      expect(prompt).toContain("只判断已有内容的视觉表现");
+      expect(prompt).toContain("行内唯一连续");
+      expect(prompt).toContain("na 无依据");
+      expect(prompt).toContain("勿引用隐藏内容");
+      return;
+    }
     expect(prompt).toContain("不推断合并");
     expect(prompt).toContain("唯一的连续短语");
     expect(prompt).toContain("unknown");

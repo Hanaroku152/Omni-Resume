@@ -7,6 +7,16 @@ import { substantiated } from "./claims";
 import { issueGroups } from "./proofAdvice";
 import { missingBenchmarkContext } from "./evidenceSignals";
 import { parseJD } from "./profiles";
+import { samePerson } from "./pdfHistory";
+
+it("PDF 同名需有共同正文或联系方式，显式冲突时不继承旧报告",()=>{
+  const lines=(...text:string[])=>new Map(text.map((s,i)=>[String(i),s]));
+  const work="实现异步任务失败后的重试和补偿机制";
+  const first=lines("示例同学",work);
+  expect(samePerson(first,lines("示例同学","整理上传文件"),"示例同学","示例同学")).toBe(false);
+  expect(samePerson(first,lines("示例同学",work),"示例同学","示例同学")).toBe(true);
+  expect(samePerson(lines("a@example.test",work),lines("b@example.test",work),"同名","同名")).toBe(false);
+});
 
 const target = { roles: ["AI Infra"], stage: "日常实习", needs: [] };
 const sample: PdfPage = {
@@ -38,6 +48,17 @@ const sample: PdfPage = {
   })),
 };
 const input = pdfDocument("demo.pdf", [sample]);
+it.each(["","• "])("PDF 无独立标题的项目正文保留原稿坐标 %s",prefix=>{
+  const body = "独立开发订单服务，基于 Kafka 实现异步投递。";
+  const runs = ["示例同学","项目经历",prefix+body,"技能清单"].map((text,i)=>({
+    text,x:32,y:20+i*20,w:320,h:11,
+  }));
+  const doc = pdfDocument("example.pdf",[{...sample,runs}]);
+  const entry = doc.facts.entries[0];
+  expect(entry?.points[0]).toContain(body);
+  expect(doc.originals.get(entry.pointIds![0])).toContain(body);
+  expect(entry.pointRows).toEqual([1]);
+});
 const run = (facts: Facts) => evaluate(facts, target);
 const facts = input.facts;
 const base = run(facts);

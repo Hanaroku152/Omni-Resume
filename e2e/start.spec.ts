@@ -50,9 +50,11 @@ test("opens the A4 demo as a separate document", async ({ page }) => {
   await expect(paper).toHaveCount(1);
   await expect(paper).toHaveCSS("height", "1123px");
   await expect(paper).toContainText("项目经历");
+  await expect(paper.locator('a[href="https://github.com/Hanaroku152/EchoFrame"]')).toBeVisible();
+  await expect(paper.getByText("滚木事业部", { exact: false })).toHaveCount(3);
   await expect(paper).toContainText("开源贡献");
-  await expect(paper).toContainText("滚木能力建设");
-  await expect(paper).toContainText("花绿青事业部");
+  await expect(paper).toContainText("任务编排");
+  await expect(paper).toContainText("自动化评测");
   await expect(paper).toContainText("专业技能");
   const name = page.getByLabel("简历名称");
   await name.fill("原稿");

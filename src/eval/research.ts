@@ -1,4 +1,24 @@
 import type { Entry } from "./engine";
+import { asserted } from "./claims";
+import type { ProjectReview } from "./projectReview";
+
+// A project experiment is evidence for methods, never for publication.
+export function experimentSignals(e: Entry, related: boolean, review?: ProjectReview) {
+  const points = e.points.flatMap(p => p.split(/[。；！\n]/)).map(asserted).filter(point =>
+    /消融实验|消融对照|对照实验|基线对比|复现实验|ablation|baseline/i.test(point) &&
+    /模型|算法|训练|样本|评测集|数据集|测试集|假设|论文|推理|消融|ablation/i.test(point) &&
+    /负责|提出|设计|独立|构建|复现|实施|完成|验证|开展|改进/.test(point) &&
+    !/仅阅读|阅读论文|未进行|未开展|未设计|拟开展|未做|他人主导/.test(point));
+  if (!points.length) return;
+  const result = paperSignals({...e, title:"", points}, related);
+  const quote = review?.test?.quote;
+  if (review && quote && points.some(p => p.includes(quote))) {
+    const part = result.parts.find(([name]) => name === "实验设计")!;
+    part[2] = Math.min(part[2], [0, 5, 10, 15, 20, 20][review.levels[4]] ?? part[2]);
+  }
+  return {...result, status: "实验实践"};
+}
+
 export function paperSignals(e: Entry, relevant: boolean) {
   const raw = [e.title, ...e.points].join("。");
   const text = raw
@@ -35,7 +55,7 @@ export function paperSignals(e: Entry, relevant: boolean) {
   const exp = text.match(
     /(?:消融实验|对照实验|基线|baseline|ablation|实验验证|复现实验)[^。]{0,36}/i,
   )?.[0];
-  const data = /数据集|样本|测试集|置信区间|随机种子|误差分析/.test(text);
+  const data = /数据集|样本|测试集|评测集|置信区间|随机种子|误差分析/.test(text);
   const measured =
     !!exp &&
     /(?:提升|提高|下降|降低|减少|增加|优于|准确率|误差|AUC|F1|结果|从|对比|相比)[^。；]{0,18}\d|置信区间|未见显著差异|无显著差异/i.test(

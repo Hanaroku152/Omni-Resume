@@ -64,6 +64,13 @@ export function reviewReady(doc: Resume) {
   return education && content >= 100;
 }
 
+// A running task owns exact line IDs and image geometry. History labels may
+// tolerate punctuation edits, but retries must always use the captured source.
+export function sameReviewSource(a: Resume, b: Resume) {
+  const keys = ["template", "lines", "settings", "templateStyle", "pictures", "freeform"] as const;
+  return a === b || keys.every(k => a[k] === b[k] || JSON.stringify(a[k]) === JSON.stringify(b[k]));
+}
+
 export function reviewStamp(doc: Resume) {
   // Keep decimal points, language names such as C++ and inline emphasis.
   const content = doc.lines

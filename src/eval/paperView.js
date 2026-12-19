@@ -1,7 +1,6 @@
 if (report.score) {
-  const { groups, total, extra } = report.score;
-  const dimensions = groups.filter((d) => d.score != null).map(d=>
-    ["方向覆盖","岗位匹配"].includes(d.label) ? {...d,label:"方向匹配度"} : d);
+  const { total, extra } = report.score;
+  const dimensions = reportUI.visibleDimensions(report.score);
 
   const ev = report.evaluation;
   const cover = add($("scorehead"), "div", "", "folio");
@@ -14,11 +13,12 @@ if (report.score) {
   const toneLabel = ev.target.tone || "经典";
   const contextLabel = [ev.target.stage, roles, toneLabel].filter(Boolean).join(" · ");
   add(metaLine, "small", contextLabel);
+  if(report.score.educationHint) add(metaLine,"small",report.score.educationHint);
   if(report.score.layoutBasis) add(metaLine,"small",report.score.layoutBasis);
   renderCover(intro, metaLine, ev);
   const previousScore = report.run?.previous;
   if (Number.isFinite(previousScore) && Number.isFinite(total) && ev.diff &&
-      (ev.diff.changed || ev.diff.removed)) {
+      (ev.diff.changed || ev.diff.removed || ev.diff.otherChanged)) {
     const change = Math.round((total - previousScore) * 10) / 10;
     const passed = ev.diff.reviews.filter(item => item.status === "已通过").length;
     const summary = change ? "较上次 " + (change > 0 ? "+" : "−") + Math.abs(change) + " 分" : "与上次同分";
@@ -121,8 +121,9 @@ if (report.score) {
     add(parts,"span","基础分 " + report.score.core);
     add(parts,"span","附加分 +" + (extra?.earned ?? 0));
     mountHonors(scene,dimensions,extra,index=>{
-      if(phase) radar.querySelector(".timeLabels button")?.click();
-      numbers.children[index].click();
+      const first = radar.querySelector(".timeLabels button");
+      if(phase && first instanceof HTMLButtonElement) first.click();
+      numbers.querySelectorAll("button")[index].click();
     });
   }
   if (total != null && !reduce) {
@@ -133,7 +134,7 @@ if (report.score) {
     requestAnimationFrame(function count(t) {
       const u = Math.max(0, Math.min(1, (t - start - 220) / 840));
       const progress = total * (1 - (1 - u) ** 3);
-      figure.textContent = u === 1 ? total : Math.round(progress);
+      figure.textContent = String(u === 1 ? total : Math.round(progress));
       arc.setAttribute("stroke-dasharray", progress + " 112");
       if (u < 1) requestAnimationFrame(count);
     });
@@ -165,35 +166,7 @@ if (report.score) {
   }
   if (total == null)
     add(splitScore, "p", "还没有足够的依据给出总分，可以先看看逐段批注。");
-  const numbers = add(hero, "div", "", "scores");
-  dimensions.forEach((d, i) => {
-    const row = add(numbers, "button", "", "gradeLine");
-    add(row, "span", d.label);
-    add(row, "b", d.score);
-    if (d.score > 100) row.classList.add("beyond");
-    row.setAttribute(
-      "aria-label",
-      d.label + " " + d.score + " 分" + (d.plan?.target > d.score ? "，改进后预计 " + d.plan.target + " 分" : ""),
-    );
-    row.onclick = () => {
-      pinned = true;
-      selectDimension(i);
-    };
-    row.onkeydown = (e) => {
-      const delta = {
-        ArrowRight: 1,
-        ArrowLeft: -1,
-        Home: -i,
-        End: dimensions.length - 1 - i,
-      }[e.key];
-      if (delta === undefined) return;
-      e.preventDefault();
-      const next =
-        numbers.children[(i + delta + dimensions.length) % dimensions.length];
-      next.focus();
-      next.click();
-    };
-  });
+  const numbers = reportUI.renderScores(hero, dimensions, i => { pinned = true; selectDimension(i); });
   const radar = add(hero, "div", "", "radar");
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -203,16 +176,6 @@ if (report.score) {
   const targets = series[3];
   const scenarios = report.score.scenarios.slice();
   const career = report.score.career;
-  const routes = report.score.routes || [];
-  let chosen = null;
-  const combined = scenarios[3];
-  const combinedSeries = series[3];
-  function chooseRoute(route) {
-    chosen = route;
-    scenarios[3] = route?.result ?? combined;
-    series[3] = route ? dimensions.map(d=>route.result.scores[groups.findIndex(g=>g.label===d.label ||
-      (d.label==="方向匹配度" && ["方向覆盖","岗位匹配"].includes(g.label)))]) : combinedSeries;
-  }
   const showGoal = total != null && (career || dimensions.some(d=>d.plan) || report.score.scenarios[3].condition);
   let phase = 0;
   const peak = Math.max(100, ...targets);
@@ -250,19 +213,19 @@ if (report.score) {
     const [x, y] = xy(i, 96);
     draw("line", { x1: 195, y1: 140, x2: x, y2: y, stroke: "#e2e5df" });
     const angle = (i * 2 * Math.PI) / dimensions.length;
-    const row = numbers.children[i];
+    const row = numbers.querySelectorAll("button")[i];
     row.style.left =
       50 + (100 * Math.sin(angle) * (146 + pad)) / (390 + 2 * pad) + "%";
     row.style.top =
       50 - (100 * Math.cos(angle) * (141 + pad)) / (364 + 2 * pad) + "%";
   });
   const reference = dimensions.length >= 3 && draw("polygon", {
-    points: pts.map(p=>p.join(",")).join(" "), fill:"none", stroke:"#8096ad",
+    points: pts.filter((_,i)=>!dimensions[i].futureOnly).map(p=>p.join(",")).join(" "), fill:"none", stroke:"#8096ad",
     "stroke-dasharray":"4 3", "stroke-width":1.25, "pointer-events":"none",
     class:"goalOutline", visibility:"hidden"
   });
   const plotGroup = draw("g", { class: "radarData" });
-  const outline = pts;
+  const outline = pts.filter((_,i)=>!dimensions[i].futureOnly);
   if (outline.length >= 3) {
     const wash = draw("radialGradient", {
       id: "abilityWash",
@@ -348,7 +311,7 @@ if (report.score) {
   function selectDimension(index, refresh = false) {
     const d = dimensions[index];
     if (!refresh && index === lastIndex) return;
-    halo.style.opacity = d.score == null ? "0" : "1";
+    halo.style.opacity = d.futureOnly && phase!==3 ? "0" : "1";
     const [x, y] = pts[index];
     halo.style.transform = "translate(" + x + "px," + y + "px)";
     const dir = lastIndex === undefined ? 0 : Math.sign(index - lastIndex);
@@ -361,7 +324,7 @@ if (report.score) {
       const page = document.createElement("div");
       page.className="dimensionPage";
       renderCompetition(page,d);
-      if(d.label==="视觉排版" && ev.localLayout){
+      if(d.id==="visual" && ev.localLayout){
         const c=ev.visualCoverage;
         const note=add(page,"small",c && c.missing.length<c.total
           ? "第 "+c.missing.join("、")+" 页仅做了本地检查。"
@@ -369,12 +332,12 @@ if (report.score) {
         page.querySelector("h3").after(note);
       }
       const badge=add(page.querySelector("h3"),"span","","currentValue");
-      if(d.label==="方向匹配度" && ev.target.roles.length>1) add(badge,"small","主方向 ");
-      add(badge,"b",series[phase][index]);
+      if(d.id==="matching" && ev.target.roles.length>1) add(badge,"small","主方向 ");
+      add(badge,"b",d.futureOnly && phase!==3 ? "—" : series[phase][index]);
       add(badge,"small"," 分");
       const panel=add(page,"section","","nextStep");
-      if(d.label==="视觉排版") page.querySelector(".scoreReason").before(panel);
-      if (!["表达质量","方向匹配度"].includes(d.label)) emphasizeReport(page.querySelector(".scoreReason"));
+      if(d.id==="visual") page.querySelector(".scoreReason").before(panel);
+      if (!["writing","matching"].includes(d.id)) emphasizeReport(page.querySelector(".scoreReason"));
       insight.replaceChildren(page);
       if(dir && !reduce && page.animate) page.animate([
         {opacity:.35,transform:"translateY(5px)"},{opacity:1,transform:"none"}
@@ -383,30 +346,25 @@ if (report.score) {
     const badge=insight.querySelector(".currentValue");
     badge.classList.toggle("highValue",series[phase][index]>100);
     const next=insight.querySelector(".nextStep");
-    const isFit = d.label==="方向匹配度";
+    const isFit = d.id==="matching";
     const current=insight.querySelector(".scoreReason");
+    if (!(current instanceof HTMLElement) || !(next instanceof HTMLElement)) return;
     if(next.dataset.view===String(phase)) return;
     next.dataset.view=String(phase);
     next.replaceChildren();
-    if (phase===3 && chosen) {
-      current.hidden=false;
-      const gain=series[3][index]-d.score;
-      if(gain>0){
-        add(next,"strong",chosen.name+" · "+d.score+" → "+series[3][index]+" 分");
-        const action=d.plan?.stages.filter(s=>s.target===series[3][index] && s.steps.length).at(-1);
-        for(const text of action?.steps || [])add(next,"p",text);
-      }
-      return;
+    if(d.futureOnly){
+      badge.querySelector("small").hidden=phase!==3;
+      current.textContent="目前按项目评估实践能力。完成首段实习并拿到验收结果后，再单独评估实习表现。";
     }
     const stages=d.plan?.stages || [];
-    const workPlan=career && d.label==="实习与工作" && phase===3;
+    const workPlan=career && d.id==="experience" && phase===3;
     const actions=stages.slice(0,phase).filter(s=>s.steps.length);
-    const immediate=["表达质量","视觉排版"].includes(d.label);
+    const immediate=["writing","visual"].includes(d.id);
     const action=actions.at(-1);
     const showPlan=phase && (workPlan || isFit || action?.steps.length || series[phase][index]>d.score);
-    current.hidden=!!showPlan && d.label!=="视觉排版";
+    current.hidden=!!showPlan && (d.id!=="visual" || action?.steps.length>0);
     if(!showPlan) {
-      if(phase && d.label==="视觉排版" && d.lines.some(l=>(l.name==="扫读负担" || l.name==="信息密度与留白") && l.needsWork))
+      if(phase && d.id==="visual" && d.lines.some(l=>(l.rule==="scan" || l.rule==="density") && l.needsWork))
         add(next,"p","精简后需要重新测量换行和留白，暂时保留当前排版分。");
       return;
     }
@@ -414,23 +372,23 @@ if (report.score) {
     const improved=series[phase][index]>d.score;
     const period=action ? horizons[stages.indexOf(action)+1] : horizons[phase];
     const heading=add(next,"strong",workPlan?"数月 · "+career.label:immediate?"当天可调整":period+(improved?" · 完成后预估":isFit?" · 方向匹配度":" · 可尝试"));
-    if(!isFit && series[phase][index]!==d.score) add(heading,"span",d.score+" → "+series[phase][index]+" 分");
+    if(!isFit && !d.futureOnly && series[phase][index]!==d.score) add(heading,"span",d.score+" → "+series[phase][index]+" 分");
     if(workPlan){
-      add(next,"b",improved && career.summerPlacement ? "争取第二段实习，优先看大厂核心团队" : career.title);
-      if(!improved) add(next,"p","没有新增可验证的工作成果，实习分保持不变。投递安排见第四章。");
+      add(next,"b",career.title);
+      if(!improved) add(next,"p",career.campus ? "实习分保持不变。投递安排见第四章。" : "工作分保持不变。投递安排见第四章。");
       if(improved) {
         add(next,"p",action.steps.join(" "));
       }
       return;
     }
-    if(!improved && actions.length && d.label==="项目质量") add(next,"p","这项测试用于发现问题。完成后有可复核的结果，再更新项目评分。");
+    if(!improved && actions.length && d.id==="project") add(next,"p","这项测试用于发现问题。完成后有可复核的结果，再更新项目评分。");
     if(isFit) directionPanel(next,phase);
     for(const action of (isFit ? actions : actions.slice(-1))){
       if(action.title && !immediate) add(next,"b",(isFit?horizons[stages.indexOf(action)+1]+" · ":"")+action.title);
       for(const text of action.steps) add(next,"p",text);
     }
   }
-  if (!dimensions.some(d=>d.label==="方向匹配度") && ev.target.roles.length) {
+  if (!dimensions.some(d=>d.id==="matching") && ev.target.roles.length) {
     const comparison = add(hero,"aside","","unratedFit");
     add(comparison,"h3","方向匹配度");
     directionPanel(comparison,0);
@@ -440,7 +398,7 @@ if (report.score) {
     renderCompetition(bonus, extra);
     const head = bonus.querySelector("h3");
     add(head, "b", extra.lines.length + " 枚勋章");
-    add(head, "span", "综合加分 +" + extra.earned);
+    add(head, "span", "综合加分 +" + extra.earned + (extra.earned === 12 ? "（已满）" : ""));
 
   }
   if (showGoal) {
@@ -451,10 +409,10 @@ if (report.score) {
     const bar = add(panel,"div","","timeBar");
     const input = add(bar,"input");
     input.type = "range";
-    input.min = 0;
-    input.max = 3;
+    input.min = "0";
+    input.max = "3";
     input.step = "any";
-    input.value = 0;
+    input.value = "0";
     input.setAttribute("aria-label","提升阶段");
     const labels = add(panel,"div","","timeLabels");
     horizons.forEach((name,i)=>{
@@ -463,24 +421,6 @@ if (report.score) {
       btn.onclick = () => snap(i);
     });
 
-    const switcher=add(panel,"div","","forecastRoutes");
-    switcher.setAttribute("role","group");
-    switcher.setAttribute("aria-label","比较提升方式");
-    for (const route of [null,...routes]) {
-      const button=add(switcher,"button",route?.name ?? "综合提升");
-      button.type="button";
-      button.onclick=()=>{
-        if(phase!==3 || chosen===route)return;
-        cancelAnimationFrame(animation);
-        radar.classList.remove("timeDragging");
-        chooseRoute(route);
-        input.value=3;
-        pinned=false;
-        if(insight.querySelector(".nextStep"))insight.querySelector(".nextStep").dataset.view="";
-        update(3);
-        paint(3);
-      };
-    }
     const shape = plotGroup.querySelector("polygon");
     const dots = plotGroup.querySelectorAll("circle:not(.axisHalo)");
     let animation;
@@ -491,18 +431,17 @@ if (report.score) {
     const scoreDelta=add(summary,"span");
     function update(next) {
       phase = next;
-      if(phase!==3 && chosen)chooseRoute(null);
-      switcher.hidden=phase!==3 || !routes.length;
-      [...switcher.children].forEach((b,i)=>b.setAttribute("aria-pressed",String((routes[i-1]??null)===chosen)));
       const forecast = scenarios[phase];
       const flat = phase && forecast.total === total;
       const reason = flat && (series[phase].some((n,i) => n > series[0][i])
           ? "单项有提升，加权后综合分暂时不变。"
           : "这一阶段的建议还不足以改变评分。");
-      condition.textContent = chosen?.description || forecast.condition || reason || "";
+      const plateau=phase===3 && !flat && forecast.total===scenarios[2].total &&
+        series[3].every((n,i)=>n===series[2][i]);
+      condition.textContent = forecast.condition || (plateau ? "沿用数周后的预估，新增成果经验证后再评。" : reason) || "";
       condition.hidden = !condition.textContent;
       panel.style.setProperty("--phase",colors[phase]);
-      scoreText.textContent=phase ? (phase===1?"当天调整后预计":horizons[phase]+"后预计") : "当前综合分";
+      scoreText.textContent=phase ? (phase===1?"当天调整后预计":horizons[phase]+" · 完成后预计") : "当前综合分";
       input.setAttribute("aria-valuetext",horizons[phase]+"，"+forecast.total+" 分");
       [...labels.children].forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===phase)));
       if (reference) reference.setAttribute("visibility",phase?"visible":"hidden");
@@ -511,10 +450,12 @@ if (report.score) {
 
       values.forEach((n,i)=>{
         const btn = numbers.children[i];
-        const delta = n - dimensions[i].score;
+        const future = dimensions[i].futureOnly;
+        dots[i].style.visibility=future && phase!==3 ? "hidden" : "";
+        const delta = future ? 0 : n - dimensions[i].score;
         btn.classList.toggle("beyond",n>100);
 
-        const name = dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分"+(delta?"，提升 "+delta+" 分":"");
+        const name = future && phase!==3 ? "实习与工作 暂未计分" : dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分"+(delta?"，提升 "+delta+" 分":"");
         btn.setAttribute("aria-label",name);
         dots[i].querySelector("title").textContent = name;
         dots[i].setAttribute("fill",n>100?"#df9d1c":colors[phase]);
@@ -544,9 +485,10 @@ if (report.score) {
       series[left].forEach((start,i)=>{
         const n = start+(series[left+1][i]-start)*fraction;
         const [x,y] = pts[i] = xy(i,radiusFor(n));
-        const rounded = Math.round(n);
-        const delta = rounded-dimensions[i].score;
-        if(valuesText[i].textContent!==String(rounded)) valuesText[i].textContent = rounded;
+        const future = dimensions[i].futureOnly;
+        const rounded = future ? (phase===3 ? series[3][i] : "—") : Math.round(n);
+        const delta = future ? 0 : Math.round(n)-dimensions[i].score;
+        if(valuesText[i].textContent!==String(rounded)) valuesText[i].textContent = String(rounded);
         const gain = delta ? "+"+delta : "";
         if(valuesText[i].dataset.gain!==gain) valuesText[i].dataset.gain = gain;
         dots[i].setAttribute("cx",x);
@@ -556,7 +498,7 @@ if (report.score) {
           write(insight.querySelector(".currentValue b"),String(rounded));
         }
       });
-      if(shape) shape.setAttribute("points",pts.map(p=>p.join(",")).join(" "));
+      if(shape) shape.setAttribute("points",pts.filter((_,i)=>!dimensions[i].futureOnly || phase===3).map(p=>p.join(",")).join(" "));
     }
     function snap(target) {
       cancelAnimationFrame(animation);
@@ -601,7 +543,7 @@ if (report.score) {
     selectDimension(
       Math.max(
         0,
-        showGoal ? targets.reduce((best,n,i) => n-dimensions[i].score > targets[best]-dimensions[best].score ? i : best,0) : dimensions.findIndex((d) => d.score),
+        showGoal ? targets.reduce((best,n,i) => !dimensions[i].futureOnly && (dimensions[best].futureOnly || n-dimensions[i].score > targets[best]-dimensions[best].score) ? i : best,0) : dimensions.findIndex((d) => d.score),
       ),
     );
 }
@@ -744,7 +686,7 @@ if (report.sheets) {
   const states=["待处理","已核对","已忽略","原文已修改"];
   const buttons=levels.map((name,i)=>{
     const b=add(tabs,"button",name+" "+notes.filter(n=>!i||level(n)===i).length);
-    b.dataset.level=i;
+    b.dataset.level=String(i);
     b.onclick=()=>{priority=i;refresh()};
     return b;
   });
@@ -897,8 +839,9 @@ if (report.sheets) {
     }
     const pos = visible.indexOf(i);
     live.textContent = (pos + 1) + "/" + visible.length;
-    const processed = actionable.filter((task,k)=>task && state(k)).length;
-    progress.textContent = taskCount ? "已处理 " + processed + " / " + taskCount : "";
+    const processed = actionable.filter((task,k)=>task && (state(k)===1 || state(k)===2)).length;
+    const revised = actionable.filter((task,k)=>task && changed.has(k)).length;
+    progress.textContent = taskCount ? "已处理 " + processed + " / " + taskCount + (revised ? " · 待复评 "+revised : "") : "";
     progress.classList.toggle("complete", processed > 0 && processed === taskCount);
     panels.forEach((p, k) => {
       p.classList.toggle("chosen", i === k);
@@ -948,7 +891,7 @@ if (report.sheets) {
     card.setAttribute("aria-label", n.title);
     panels.push(card);
     card.dataset.type = n.type;
-    card.dataset.level=level(n);
+    card.dataset.level=String(level(n));
     card.dataset.priority = n.severity;
     const row = add(card, "div", "", "row");
     add(
@@ -1052,7 +995,7 @@ if (report.sheets) {
       copy.setAttribute("aria-label","复制改写");
       copy.onclick=async e=>{
         e.stopPropagation();
-        try{await navigator.clipboard.writeText(draft);copy.textContent="已复制"}
+        try{await navigator.clipboard.writeText(report.sourceKind==="pdf"?text:draft);copy.textContent="已复制"}
         catch{const range=document.createRange();range.selectNodeContents(sample);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);copy.textContent="已选中，请手动复制"}
       };
     }
@@ -1103,6 +1046,14 @@ if (report.sheets) {
     const img = add(paper, "img");
     img.src = sheet.image;
     img.alt = "简历原稿，第 " + (page + 1) + " 页";
+    if (page === 0 && exampleProject) {
+      const link = linkExampleProject(paper, "");
+      const { x, y, w, h } = exampleProject;
+      if (link) Object.assign(link.style, {
+        position: "absolute", left: x * 100 + "%", top: y * 100 + "%",
+        width: w * 100 + "%", height: h * 100 + "%",
+      });
+    }
 
     const layer = svgEl(paper, "svg", {
       class: "inkLayer",
@@ -1180,7 +1131,7 @@ if (report.sheets) {
               hits[
                 (hits.findIndex(
                   (h) =>
-                    +h.dataset.index === selected && +h.dataset.ref === active,
+                    h instanceof HTMLElement && +h.dataset.index === selected && +h.dataset.ref === active,
                 ) +
                   1) %
                   hits.length
@@ -1192,7 +1143,7 @@ if (report.sheets) {
           made.add(target.id);
           const pin = add(paper, "button", "", "pin");
           pin.dataset.type = n.type;
-          pin.dataset.level=level(n);
+          pin.dataset.level=String(level(n));
           pin.dataset.priority = n.severity;
           pin.setAttribute("aria-label", "批注 " + (k + 1) + " " + n.title);
           const left=!!n.margin && target.kind==="block";
@@ -1239,7 +1190,7 @@ if (report.sheets) {
     updateWire();
   }
   body.addEventListener("keydown",e=>{
-    if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||e.target.closest("button,select,input,summary,dialog,textarea,[contenteditable=true]"))return;
+    if(e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||!(e.target instanceof Element)||e.target.closest("button,select,input,summary,dialog,textarea,[contenteditable=true]"))return;
     if(e.key==="Escape"){select(-1,null);body.focus({preventScroll:true});return}
     if(!visible.length)return;
     if(e.key==="ArrowDown"||e.key==="ArrowUp"){
@@ -1288,7 +1239,7 @@ if (!reduce && "IntersectionObserver" in window) {
   });
   document
     .querySelectorAll(".scores .gradeLine")
-    .forEach((row, i) => row.style.setProperty("--lag", i * 45 + "ms"));
+    .forEach((row, i) => { if(row instanceof HTMLElement) row.style.setProperty("--lag", i * 45 + "ms"); });
   document
     .querySelectorAll(
       ".comparison,.splitScore,.scores,.radar,h2[data-section],#checks .panel",

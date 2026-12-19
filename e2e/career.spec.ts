@@ -35,7 +35,7 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   await expect(plan).toContainText("2026-12-15");
   await expect(plan).toContainText("2028 届");
   await expect(plan).toContainText("现有经历足以支撑投递");
-  await expect(plan).toContainText("Agent 工程");
+  await expect(plan).toContainText("Agent 开发");
   await expect(plan).toContainText("后端开发");
   await expect(report.locator(".jobTimeline li")).toHaveCount(3);
   await report
@@ -53,7 +53,7 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   const projected=Number(await report.locator(".insight .currentValue b").first().textContent());
   await expect(report.locator(".gradeLine b").first()).toHaveText(String(projected));
   expect(projected).toBeGreaterThanOrEqual(baseline);
-  await report.locator(".forecastRoutes button").first().click();
+  await expect(report.locator(".forecastRoutes")).toHaveCount(0);
   const saving = report.waitForEvent("download");
   report.once("dialog", (dialog) => dialog.accept());
   await report.locator("#save").click();
@@ -63,6 +63,7 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   const path = testInfo.outputPath("report.html");
   await file.saveAs(path);
   await offline.goto(pathToFileURL(path).href);
+  await expect(offline.locator(".forecastRoutes")).toHaveCount(0);
   await offline.locator(".timeLabels button").last().click();
   await expect(offline.locator(".jobTimeline")).toHaveText(
     await report.locator(".jobTimeline").innerText(),
@@ -85,4 +86,40 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
       .locator(".careerPlan")
       .evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
+});
+
+test("求职规划首段实习只在数月完成任务后显示，回到当前不会变成零分", async ({page})=>{
+  await page.clock.setFixedTime(new Date(2026,7,1,12));
+  await page.goto("/");
+  await page.getByRole("tab",{name:"Markdown",exact:true}).click();
+  await page.locator(".markdown-editor").fill([
+    "# 示例稿","电话：13800000000 | 邮箱：test@example.com","## 教育背景",
+    "### 示例大学 | 软件工程 | 本科 2024.09 - 2028.06","## 项目经历",
+    "### 晨风 | 独立开发",
+    "- 独立负责核心模块，基于 Redis 和 MySQL 实现订单接口幂等写入与超时重试，使用压测回放验证，重复请求率从 5% 降至 1%。",
+    "- 设计退款接口，为解决重复退款，用唯一索引绑定订单和流水号，回放后未出现重复扣款。"
+  ].join("\n"));
+  await page.getByRole("button",{name:"简历评测",exact:true}).click();
+  const setup = page.locator(".oe-setup");
+  await setup.getByLabel("求职阶段",{exact:true}).selectOption("日常实习");
+  const backend = setup.getByRole("button",{name:"后端",exact:true});
+  if (await backend.getAttribute("aria-pressed") !== "true") await backend.click();
+  await setup.getByLabel("后端设为主方向").click();
+  await requestStubReview(page);
+  const popup = page.waitForEvent("popup");
+  await page.getByRole("dialog").getByRole("button",{name:"查看报告"}).click();
+  const report = await popup;
+  const axis = report.locator(".gradeLine").filter({hasText:"实习与工作"});
+  const phase = report.locator(".timeLabels button");
+  await expect(axis.locator("b")).toHaveText("—");
+  await axis.click();
+  await expect(report.locator(".insight")).toContainText("按项目评估");
+  await phase.nth(2).click();
+  await expect(axis.locator("b")).toHaveText("—");
+  await phase.last().click();
+  await expect(axis.locator("b")).toHaveText(/^[1-9]\d+$/);
+  await expect(report.locator(".insight")).not.toContainText("0 →");
+  await expect(report.locator(".forecastRoutes")).toHaveCount(0);
+  await phase.first().click();
+  await expect(axis.locator("b")).toHaveText("—");
 });

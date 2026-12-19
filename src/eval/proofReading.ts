@@ -1,3 +1,4 @@
+import { restoreCompact } from "./proofRewrite";
 import { issueGroups, omitPromise } from "./proofAdvice";
 import type { Note } from "./manuscript";
 import type { Entry } from "./engine";
@@ -59,7 +60,7 @@ function restore(source: string, draft: string) {
   if (identifiers(source).some(term => !retained.has(term))) return;
   if (/尚未|未能|没有|仅限|仅在|计划|预计|目标|只在|不支持|限制为|不能/.test(source)
       && words(source) !== words(draft)) return;
-  const moved=moveSentences(source,draft);
+  const moved=moveSentences(source,draft) ?? restoreCompact(source,draft);
   if(moved)return moved;
   const parts = draft.split(/([。；])/);
   const sentences = source.split(/[。；]/);

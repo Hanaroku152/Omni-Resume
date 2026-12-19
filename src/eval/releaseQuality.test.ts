@@ -13,6 +13,10 @@ test("版本和评测指标保留，链接只保留类别", () => {
   const metrics = "torch@2.3.0 Recall@10";
   expect(mask(metrics)).toBe(metrics);
   expect(mask("https://github.com/example/demo/pull/42")).toBe("[开源PR链接]");
+  expect(mask("贡献 github.com/example/demo/pull/42｜修复导出")).toBe("贡献 [开源PR链接]｜修复导出");
+  for (const url of ["github.com/user/repo", "git@gitlab.com:user/repo.git", "Gitee.com/user", "https://example.com/doc(v1)?id=private"]) {
+    expect(mask("个人项目 " + url + " · 100+ Stars")).toBe("个人项目 [隐藏] · 100+ Stars");
+  }
   expect(mask("person@example.com")).not.toContain("person");
 });
 test("模型前言容错不接受多个对象", () => {

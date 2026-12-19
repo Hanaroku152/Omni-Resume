@@ -1,3 +1,5 @@
+import {conflictsWithText} from "./proofContext";
+import type {Impact} from "./proofReview";
 import { originalQuote } from "./anchors";
 import {unsafeAdvice} from "./claims";
 import {asserted} from "./claims";
@@ -21,11 +23,21 @@ const categories = [
 ];
 export type Finding = {
   highlight?: boolean;
+  impact?:Impact;
+  reviewId?:string;
   dimension: string;
   title: string;
   body: string;
-  refs: { entry: number; point: number; quote: string }[];
+  refs: { entry: number; point: number; quote: string; block?:boolean }[];
 };
+
+// Keep factual conflicts even if the model puts a wording suggestion first.
+export function prioritizeFindings(items:Finding[]) {
+  const priority=(f:Finding)=>f.dimension==="前后一致性" || f.impact==="critical" ? 3 :
+    f.impact==="core" ? 2 : f.impact==="minor" ? 0 : 1;
+  let ordinary=0;
+  return [...items].sort((a,b)=>priority(b)-priority(a)).filter(f=>priority(f)===3 || ordinary++<2);
+}
 
 // Synthesis can cite only unique excerpts from points it actually received.
 export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
@@ -56,7 +68,16 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
         break;
       const source = packet.entries[r.entry]?.points[r.point];
       const exact = source && originalQuote(source,r.quote);
-      if (!exact) break;
+      if (!exact) {
+        // A repeated excerpt is safe only as one whole, uniquely identified point.
+        // Never use it for claims comparing two different locations.
+        const q=r.quote.trim();
+        if (source && row.refs.length===1 && row.dimension!=="前后一致性" &&
+          q.length>=4 && source.indexOf(q)>=0 && source.indexOf(q)!==source.lastIndexOf(q) &&
+          !source.includes("[隐藏]") && packet.entries[r.entry].points.filter(p=>p.includes(q)).length===1)
+          refs.push({entry:r.entry,point:r.point,quote:q,block:true});
+        break;
+      }
       if (
         refs.some(
           (x) =>
@@ -85,6 +106,7 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
       .map((r) => packet.entries[r.entry])
       .filter((e) => e.kind === "项目");
     if (
+      refs.some(r=>conflictsWithText(message,packet.entries[r.entry].points,r.point)) ||
       unsafeAdvice(message,refs.map(r=>packet.entries[r.entry].points[r.point]).join("。")) ||
       asksForMoreProjects(message) ||
       (projects.length && unsupportedDivision(message, projects)) ||
@@ -94,6 +116,7 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
     )
       continue;
     out.push({
+      ...(["critical","core","minor"].includes(row.impact)?{impact:row.impact}:{}),
       dimension: row.dimension,
       title: row.title.trim(),
       body: row.body.trim(),
@@ -238,10 +261,11 @@ export function proofIssues(
     });
   }
   for (const f of findings) {
-    const refs = f.refs.flatMap((r) => {
+    const refs = f.refs.flatMap<Anchor>((r) => {
       const e = entries[r.entry],
         id = e?.pointIds?.[r.point],
         s = e?.points[r.point];
+      if(id && r.block && s?.includes(r.quote))return [{id}];
       return id &&
         s?.includes(r.quote) &&
         s.indexOf(r.quote) === s.lastIndexOf(r.quote)
@@ -253,14 +277,17 @@ export function proofIssues(
         {
           dimension: f.dimension,
           rule: "proof",
+          ...(new Set(f.refs.map(r=>r.entry)).size===1?{entry:f.refs[0].entry}:{}),
+          ...(f.impact?{impact:f.impact}:{}),
+          ...(f.reviewId?{reviewId:f.reviewId}:{}),
           type: f.highlight ? "亮点" : "AI",
           title: f.title,
           body: f.body,
           severity: f.highlight
             ? "参考"
-            : f.dimension === "前后一致性"
+            : f.dimension === "前后一致性" || f.impact==="critical"
               ? "优先"
-              : /语言表达|内容价值/.test(f.dimension)
+              : f.impact==="minor" || (!f.impact && /语言表达|内容价值/.test(f.dimension))
                 ? "优化"
                 : "建议",
         },

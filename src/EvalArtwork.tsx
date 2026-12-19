@@ -1,4 +1,4 @@
-// The illustration uses the same fictitious résumé as the linked sample report.
+// The illustration uses the same redacted résumé as the linked sample report.
 declare const __EVAL_SAMPLE_SCORE__:number;
 export function EvalArtwork() {
   return (

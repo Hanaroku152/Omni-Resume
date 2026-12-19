@@ -1,3 +1,4 @@
+import {additionalSection} from "./eval/identity";
 import type { Line } from "./flow";
 import { describeLines, type ResumeDocument } from "./eval/document";
 import { measureRuns } from "./eval/anchors";
@@ -91,10 +92,23 @@ export function readLines(pages: PdfPage[]) {
   const lines: PdfLine[] = [];
   let group = "";
   let margin: number | undefined;
+  // Keep the first occurrence for contacts. Repeated edge furniture on later
+  // pages must not attach to the preceding employer.
+  const edges=new Map<string,Set<number>>();
+  const marginKey=(p:PdfPage,r:Run)=>r.y<p.height*.055 || r.y>p.height*.945 ? r.text.trim():"";
+  pages.forEach((p,i)=>p.runs.forEach(r=>{
+    const key=marginKey(p,r);
+    if(key.length<4 || key.length>70 || dated.test(key)||bullet.test(key)||section.test(key)||additionalSection.test(key))return;
+    const seen=edges.get(key)??new Set<number>();seen.add(i);edges.set(key,seen);
+  }));
   pages.forEach((p, page) => {
     const size = median(p.runs.map((r) => r.h)) ?? 10;
     let employerX: number | undefined;
-    for (const { row, column } of order(p)) {
+    const ordered=order({...p,runs:p.runs.filter(r=>{
+      const seen=edges.get(marginKey(p,r));
+      return !seen || seen.size<2 || seen.values().next().value===page;
+    })});
+    for (const [index,{ row, column }] of ordered.entries()) {
       const first = row[0],
         prev = lines.at(-1);
       let text = "";
@@ -110,7 +124,8 @@ export function readLines(pages: PdfPage[]) {
         .trim();
       if (!text) continue;
       const key = text.replace(/[\s:：|｜·•\ue000-\uf8ff]/g, "");
-      const isSection = section.test(key);
+      if (/^(?:第\d+页(?:共\d+页)?|\d+\/\d+|page\d+(?:of\d+)?)$/i.test(key) && (first.y<p.height*.1 || first.y>p.height*.9)) continue;
+      const isSection = section.test(key) || additionalSection.test(key);
       const isBullet = bullet.test(text);
       const last = prev?.runs.at(-1);
       const same = prev && prev.page === page && prev.column === column;
@@ -163,17 +178,25 @@ export function readLines(pages: PdfPage[]) {
         bodyStart &&
         !/求职意向|求职方向/.test(text);
 
+      const next=ordered[index+1];
+      const scanHeading=p.confidence!=null && same && prev.kind==="bullet" &&
+        Math.abs(indent)<.65 && text.length>=2 && text.length<=28 && !/[：:。；，,]/.test(text) &&
+        next?.column===column && bullet.test(next.row.map(r=>r.text).join("").trim()) &&
+        /项目|经历|工作|实习|作品|projects?|experience/i.test(group);
       const heading =
         !isBullet &&
         text.length < 105 &&
         !/[。；.!?]$/.test(text) &&
-        (dated.test(text) ||
+        (scanHeading || dated.test(text) ||
           /[|｜]/.test(text) ||
           (p.confidence == null &&
             (first.h > size * 1.12 ||
               (first.bold && text.length < 30 && !/[：:。]/.test(text)))));
       let kind: Line["kind"] = "text";
       // A company banner can put the role and dates on a second aligned line.
+      if(same && prev.kind==="entry" && !dated.test(prev.text) &&
+        /^(?:19|20)\d{2}[年./-]\d{1,2}月?\s*[-—–至~～]+\s*(?:(?:19|20)\d{2}[年./-]\d{1,2}月?|至今|今|present)$/i.test(text)
+        && gapY<=size*2.6){appendRow(prev,true);continue;}
       const roleLine = same && prev.kind === "entry" &&
         /实习|工作|internship|employment/i.test(group) &&
         !dated.test(prev.text) && dated.test(text) && !isBullet &&
@@ -261,7 +284,9 @@ export function pdfDocument(name: string, pages: PdfPage[], corrections:Record<s
   for(const line of lines) if(corrections[line.id])line.kind=corrections[line.id];
   if (!lines.length) throw Error("没有识别到简历文字，请换用清晰的 PDF。");
   const { sections, sectionLengths, entries, content } = describeLines(lines.map(line=>line.kind==="section"&&groups[line.id]?{...line,text:groups[line.id]}:line));
-  const rowCounts = new Map(lines.map((l) => [l.id, l.rows]));
+  const scanPages = pages.flatMap((p,i) => p.confidence != null ? [i+1] : []);
+  const reliable = lines.filter(l=>pages[l.page].confidence == null);
+  const rowCounts = new Map(reliable.map((l) => [l.id, l.rows]));
   for (const entry of entries)
     entry.pointRows = entry.pointIds?.map((id) => rowCounts.get(id) ?? 0);
   const sheets = pages.map(({ width, height, image }, page) => ({
@@ -292,16 +317,16 @@ export function pdfDocument(name: string, pages: PdfPage[], corrections:Record<s
         return region;
       }),
   }));
-  const scanned = pages.some((p) => p.confidence != null);
+  const scanned = !reliable.length;
   const layout = sheets.flatMap((sheet, i) =>
-    sheet.regions.at(-1)?.kind === "section"
+    !scanPages.includes(i+1) && sheet.regions.at(-1)?.kind === "section"
       ? ["第 " + (i + 1) + " 页末尾只有模块标题，请核对分页。"]
       : [],
   );
-  const body = lines
+  const body = reliable
     .filter((l) => l.kind === "bullet" || l.kind === "text")
     .flatMap((l) => l.runs);
-  const ratios = lines.flatMap((l) => l.lineRatios);
+  const ratios = reliable.flatMap((l) => l.lineRatios);
   const chars = body.reduce((n, r) => n + r.text.length, 0);
   const bold = body.reduce((n, r) => n + (r.bold ? r.text.length : 0), 0);
   const placeholders = lines.filter(
@@ -331,6 +356,7 @@ export function pdfDocument(name: string, pages: PdfPage[], corrections:Record<s
       pdfSource: true,
       layout,
       stable: !scanned,
+      scanPages,
       placeholders: placeholders.length,
       bodyPt: scanned
         ? null

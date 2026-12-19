@@ -53,8 +53,11 @@ test("新增分数延伸曲线，刷新后保持静止",async({page})=>{
   await expect(value).toHaveText("70.0");
   await page.evaluate(()=>{
     const key=Object.keys(localStorage).find(k=>k.startsWith("omni.score."))!;
-    localStorage.setItem(key,JSON.stringify([{time:1000,scope:"same",score:70},{time:2000,scope:"same",score:81.5}]));
-    window.dispatchEvent(new CustomEvent("omni-score",{detail:key.slice("omni.score.".length)}));
+    const scores = [{time:1000,scope:"same",score:70},{time:2000,scope:"same",score:81.5}];
+    localStorage.setItem(key, JSON.stringify(scores));
+    window.dispatchEvent(new CustomEvent("evaluation-index", {
+      detail: {id:key.slice("omni.score.".length), scores:true, index:{scores,wall:null}},
+    }));
   });
   await expect(page.locator("body")).toHaveAttribute("data-grew","yes");
   await expect(value).toHaveText("81.5");

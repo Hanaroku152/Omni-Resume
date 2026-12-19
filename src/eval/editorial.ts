@@ -161,21 +161,9 @@ export function distribute(notes: Note[], entries: Entry[]) {
     const line = id && lines.get(id);
     if (!id || !line || !safe(n)) return true;
     const content = n.title + " " + n.body;
-    const trade =
-      /(选型|选择.{0,18}(架构|方案|模型|路径)|为何选择|选择依据|为何采用|技术取舍|方案取舍)/.test(
-        content,
-      );
-    const recovery =
-      /(异常处理|异常时|故障恢复|失败恢复|异常.{0,10}恢复|如何降级|重复投递|失败时|工具超时)/.test(
-        content,
-      );
-    if (
-      (trade || recovery) &&
-      !/矛盾|夸大|承诺|误导|保证|未验证却|不成立|错误率/.test(content) &&
-      (n.type === "AI" || n.rule === "B4" || n.rule === "technicalProof")
-    ) {
-      return false;
-    }
+    // Only suppress generic interview prompts. Recovery, side effects and
+    // trade-offs may be central to the claim, regardless of wording.
+    if (n.type==="AI" && !n.impact && /^(?:请)?(?:说明技术选型|解释选择依据|(?:为什么|为何)选择这个(?:框架|方案)|补充失败恢复机制)[？。！]?$/.test(n.body.trim()))return false;
     const neighbors = byLine.get(id)!;
     if (n.type === "AI" && n.rule !== "proof") {
       const specifics = neighbors.filter(
@@ -250,7 +238,7 @@ export function resultMark(raw: string) {
   if (/未验证|未实测|预期|计划|目标为|可能存在|泄漏|泄露|仅供参考/.test(raw))
     return;
   const change = text.match(
-    /(?:耗时|时延|延迟|吞吐量?|准确率|召回率|传输量|显存占用|带宽|P95|TTFT|LCP|uAUC)[^，。；]{0,14}(?:由|从)\s*\d+(?:\.\d+)?\s*(?:ms|min|s|秒|分钟|MB|GB|%|倍)?\s*(?:降(?:低)?|升|提升|缩短|提高|减少)?(?:到|至)\s*\d+(?:\.\d+)?(?:\s*(?:ms|min|s|秒|分钟|MB|GB|%|倍))?/i,
+    /(?:耗时|时延|延迟|吞吐量?|准确率|召回率|传输量|显存占用|带宽|P95|TTFT|LCP|uAUC)[^，。；]{0,14}(?:由|从)\s*约?\s*\d+(?:\.\d+)?\s*(?:ms|min|s|秒|分钟|MB|GB|%|倍)?\s*(?:以上|以下|左右)?\s*(?:降(?:低)?|升|提升|缩短|提高|减少)?(?:到|至)\s*约?\s*\d+(?:\.\d+)?(?:\s*(?:ms|min|s|秒|分钟|MB|GB|%|倍))?(?:以内|以下|以上|左右|内)?/i,
   )?.[0];
   if (
     change &&

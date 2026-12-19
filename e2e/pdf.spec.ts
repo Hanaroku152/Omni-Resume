@@ -27,6 +27,9 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   const sample = context.waitForEvent("page");
   await review.getByText("查看示例报告").click();
   const example = await sample;
+  const sampleScore = await review.locator('.eval-art text[font-size="44"]').textContent() ?? "";
+  expect(sampleScore).toMatch(/^\d+(\.\d+)?$/);
+  await expect(example.locator(".scoreScene .center b")).toHaveText(sampleScore);
   await expect(example.locator(".marginNotes")).toContainText("延迟");
   await example.close();
   await review.setViewportSize({ width: 390, height: 844 });
@@ -78,7 +81,8 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
     .getByRole("button", { name: "查看报告" })
     .click();
   const report = await next;
-  await expect(report.locator(".careerPlan")).toContainText(
+  await expect(report.locator(".roleReading")).toContainText("先说明异常分支的处理方式与验证过程");
+  await expect(report.locator(".interviewPrep")).toContainText(
     "同一时间戳下如何避免漏读",
   );
   await expect(report.locator(".scoreParts")).toContainText("基础分");
@@ -99,7 +103,8 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   await (await saving).saveAs(filePath);
   const offline = await context.newPage();
   await offline.goto(pathToFileURL(filePath).href);
-  await expect(offline.locator(".careerPlan")).toContainText(
+  await expect(offline.locator(".roleReading")).toHaveText(await report.locator(".roleReading").innerText(),{useInnerText:true});
+  await expect(offline.locator(".interviewPrep")).toContainText(
     "同一时间戳下如何避免漏读",
   );
   await expect(offline.locator(".proofProgress")).toContainText("已处理 1");
@@ -196,4 +201,25 @@ test("扫描件本地识别，低可信信息先核对", async ({ page }, info) 
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath("mobile.png") });
+});
+
+test("文字页眉下的图片正文由本机补齐，页眉只保留一次",async({page})=>{
+  test.setTimeout(100000);
+  await page.setContent('<div style="font:20px Arial">Northwind Demo Contact</div><canvas width="1050" height="730" style="width:700px"></canvas>');
+  await page.evaluate(()=>{
+    const c=document.querySelector("canvas")!.getContext("2d")!;
+    c.fillStyle="white";
+    c.fillRect(0,0,1050,730);
+    c.fillStyle="black";
+    c.font="32px Arial";
+    ["Professional Experience","Example Cloud Engineering Intern","Built a dashboard for testing network speed.","Measured the download time on a local network.","Compared the results with a baseline dataset.","Implemented caching with Redis."].forEach((s,i)=>c.fillText(s,38,65+i*85));
+  });
+  const buffer=await page.pdf({format:"A4",printBackground:true});
+  await page.goto("/eval/");
+  await page.locator("input[type=file]").setInputFiles({name:"mixed.pdf",mimeType:"application/pdf",buffer});
+  await expect(page.locator("pre")).toContainText("Redis",{timeout:80000});
+  const lines = await page.locator("pre textarea").evaluateAll((items) =>
+    items.map((item) => (item as HTMLTextAreaElement).value),
+  );
+  expect(lines.filter(text => text.includes("Northwind"))).toEqual(["Northwind Demo Contact"]);
 });

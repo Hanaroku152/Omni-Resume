@@ -10,9 +10,9 @@ function mountHonors(scene, dimensions, extra, select) {
     score: honorPoints(m),
     dimension:
       m.symbol === "school"
-        ? "教育背景"
+        ? "education"
         : m.symbol === "work"
-          ? "实习与工作"
+          ? "experience"
           : undefined,
   }));
   if (!medals.length) return;
@@ -22,6 +22,12 @@ function mountHonors(scene, dimensions, extra, select) {
   const dialog = add(document.body, "dialog", "", "honor");
   dialog.setAttribute("aria-labelledby", "honorTitle");
   dialog.setAttribute("aria-describedby", "honorBasis");
+  const returnToReport = () => {
+    dialog.close();
+    const rect = scene.getBoundingClientRect();
+    if (rect.top < 0 || rect.bottom > innerHeight)
+      scene.scrollIntoView({block:"center",behavior:"instant"});
+  };
   const open = (m) => {
     dialog.replaceChildren();
     dialog.scrollTop = 0;
@@ -37,9 +43,9 @@ function mountHonors(scene, dimensions, extra, select) {
     const target =
       !m.dimension &&
       [...document.querySelectorAll(".bonusCategory")].find(
-        (el) => el.dataset.bonus === m.category && el.dataset.tier === m.name,
+        (el) => el instanceof HTMLElement && el.dataset.bonus === m.category && el.dataset.tier === String(!!m.rare),
       );
-    const dim = dimensions.findIndex((d) => d.label === m.dimension);
+    const dim = dimensions.findIndex((d) => d.id === m.dimension);
     if (target || dim >= 0)
       add(
         dialog,
@@ -57,6 +63,7 @@ function mountHonors(scene, dimensions, extra, select) {
               : '.experienceReview[data-entry="' + m.entry + '"]',
           ) ||
           document.querySelector(".insight");
+        if (!(el instanceof HTMLElement)) return;
         el.tabIndex = -1;
         el.focus({ preventScroll: true });
         el.scrollIntoView({
@@ -65,7 +72,7 @@ function mountHonors(scene, dimensions, extra, select) {
         });
       };
     const back = add(dialog, "button", "返回报告");
-    back.onclick = () => dialog.close();
+    back.onclick = returnToReport;
     const close = add(dialog, "button", "×", "close");
     close.setAttribute("aria-label", "关闭");
     close.onclick = back.onclick;
@@ -77,7 +84,7 @@ function mountHonors(scene, dimensions, extra, select) {
   function showAll() {
     dialog.replaceChildren();
     add(dialog, "h2", "全部勋章").id = "honorTitle";
-    add(dialog, "p", "附加分 +" + extra.earned).id = "honorBasis";
+    add(dialog, "p", "附加分 +" + extra.earned + (extra.earned === 12 ? "（已满）" : "")).id = "honorBasis";
     for (const m of medals) {
       const b = add(
         dialog,
@@ -92,7 +99,7 @@ function mountHonors(scene, dimensions, extra, select) {
       b.onclick = () => open(m);
     }
     const close = add(dialog, "button", "返回报告");
-    close.onclick = () => dialog.close();
+    close.onclick = returnToReport;
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     dialog.querySelector("button").focus({ preventScroll: true });
