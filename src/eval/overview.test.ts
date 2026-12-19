@@ -19,6 +19,18 @@ it("首页兼容旧响应并丢弃未展示的标题与强调词", () => {
 it("综合评价不依赖面试题或模型给分", () => {
   expect(readNarrative({ ...data, score: 100 }, packet)).toEqual(data);
 });
+it("总评不能把参与的工作升级成独立交付，也不改动术语和疑问", () => {
+  const strength = "你独立实现异步处理，并使用独立测试集验证结果";
+  const improvement = "是否独立负责队列维护还不清楚";
+  const response = { strength, improvement };
+  const input = (action:string) => ({
+    ...packet, entries:[{...packet.entries[0],points:[action+"异步处理，并使用独立测试集验证结果"]}],
+  });
+  expect(readNarrative(response,input("实现"))).toEqual({
+    strength:"你实现异步处理，并使用独立测试集验证结果", improvement,
+  });
+  expect(readNarrative(response,input("独立实现"))).toEqual(response);
+});
 it("rejects ambiguous, fabricated, incomplete or sensitive output", () => {
   for (const bad of [
     { strength: "耗时下降90%" },

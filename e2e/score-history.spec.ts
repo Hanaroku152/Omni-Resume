@@ -28,10 +28,21 @@ test("评测趋势关联本机报告，刷新、悬停、固定、清空",async(
   await trigger.hover();
   await expect(pop.locator("li")).toHaveCount(1);
   await expect(pop.locator(":scope > svg")).toHaveCount(0);
-  const stored=await page.evaluate(()=>{
+  const stored=await page.evaluate(async()=>{
     const key=Object.keys(localStorage).find(k=>k.startsWith("omni.score."))!;
     const data=JSON.parse(localStorage.getItem(key)!);
     localStorage.setItem(key,JSON.stringify([73,78,76,81,83,82,86].map((score,i)=>({score,time:Date.now()-86400000*(7-i)}))));
+    // Simulate a pre-index installation. Current readers deliberately ignore stale mirrors.
+    await new Promise<void>((resolve,reject)=>{
+      const req=indexedDB.open("omni.editor.reports");
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{
+        const tx=req.result.transaction("latest","readwrite");
+        tx.objectStore("latest").delete([1,key.slice("omni.score.".length)]);
+        tx.oncomplete=()=>{req.result.close();resolve()};
+        tx.onabort=()=>reject(tx.error);
+      };
+    });
     return data;
   });
   expect(Object.keys(stored[0]).sort()).toEqual(["reportId","scope","score","time"]);

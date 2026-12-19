@@ -9,7 +9,7 @@ export function ambiguousLatency(point: string) {
   if (!/连接|并发|压测|吞吐|QPS|TPS/i.test(claim)) return;
   const matches = [
     ...claim.matchAll(
-      /P(?:90|95|99)\s*(?:延迟|耗时)?\s*(?:为|约为|[:：=])?\s*\d+(?:\.\d+)?\s*(?:ms|毫秒|秒|s\b)/gi,
+      /P(?:90|95|99)\s*(?:延迟|耗时)?\s*(?:为|约为|低于|不超过|[:：=＜<≤])?\s*\d+(?:\.\d+)?\s*(?:ms|毫秒|秒|s\b)/gi,
     ),
   ];
   if (

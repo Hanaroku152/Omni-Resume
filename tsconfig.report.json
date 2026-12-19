@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "strict": false,
+    "moduleDetection": "legacy",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/eval/report/offline.d.ts",
+    "scripts/report-shell.d.ts",
+    "src/eval/honors.js",
+    "src/eval/paperView.js",
+    "src/eval/guidance.js",
+    "src/eval/report.js"
+  ]
+}

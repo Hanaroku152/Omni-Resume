@@ -31,8 +31,9 @@ import {
   privacyCopy,
   type Settings,
 } from "./models";
+import { fingerprint } from "./pipeline/fingerprint";
+import { blocksScore } from "./pipeline/task";
 import {
-  blocksScore,
   taskPlan,
   type ReviewCache,
   type Task,
@@ -83,7 +84,7 @@ export type Session = {
 export function ReviewPanel({
   input,
   embedded, onLocked, extraControl, previous: initialSession, hidden, stale, minimize, onStatus,
-  onLocate,
+  onLocate, refresh,
   done,
   close,
 }: {
@@ -92,11 +93,13 @@ export function ReviewPanel({
   previous?: Session;
   hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
   onLocate?: LocateReview;
-  done: (s: Session, completed?: {score:number; medals:import("./medals").Medal[]}) => void;
+  refresh?: () => Promise<boolean | undefined>;
+  done: (s: Session, completed: import("./evaluationStore").Completion) => void;
   close: () => void;
 }) {
-  const [previous] = useState(initialSession);
+  const [previous, setPrevious] = useState(initialSession);
   const prepared = useRef<Session | null>(null);
+  const [refreshing,setRefreshing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const abort = useRef<AbortController | null>(null);
   const prefsId = input.data.sourceKind==="pdf" ? undefined : input.documentId;
@@ -243,6 +246,7 @@ export function ReviewPanel({
     2,
   );
   function reset() {
+    if (prepared.current) setPrevious(prepared.current);
     elapsedMs.current = undefined;
     if (observing) clearCalls();
     setComments(null);
@@ -352,9 +356,7 @@ export function ReviewPanel({
   // Keep the comparison baseline stable even after publishing the new report.
   useLayoutEffect(() => {
     if (!result) { prepared.current = null; return; }
-    if (!prepared.current && (!previous || !result.assessment.scorePending)) {
-      launch(true);
-    }
+    if (!prepared.current && !stale) launch(true);
   }, [result]);
   function launch(saveOnly = false) {
     if (role.trim()) {
@@ -363,21 +365,22 @@ export function ReviewPanel({
     }
     const assessment=result?.assessment??beginEvaluation(context).assess();
     const {r,pageFills,scorePending,score}=assessment;
+    if (saveOnly && (stale || scorePending || score.total==null)) return;
+    const preview = !saveOnly && !prepared.current;
     const current = prepared.current ?? (() => {
       const {report,notes,last}=assembleReport({assessment,input,models:{text:config,vision},mode,jd,goals,comments,previous,synthesis,privateMode,tasks,sheets,packet});
-      const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode], input.rememberPDF ?? true);
+      const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode], !preview && (input.rememberPDF ?? true));
       return { planning, progress, report, originals:input.originals, mode, synthesis,
-        target, jd, last, notes, score: score.total, scorePending, cache: cache.current };
+        target, jd, last, notes, score: score.total, scorePending, cache: new Map(cache.current) };
     })();
     const { report, notes, progress } = current;
-    if (saveOnly) {
+    if (saveOnly && score.total!=null) {
       prepared.current = current;
       if(prefsId) previous?.progress.retire();
-      const complete = !scorePending && score.total != null;
-      done(current, complete ? {score:score.total!, medals:score.extra?.lines ?? []} : undefined);
+      done(current, {score:score.total, medals:score.extra?.lines ?? []});
       return;
     }
-    if (!openReview(report, onLocate, progress)) {
+    if (!openReview(report, preview ? undefined : onLocate, progress)) {
       setError("未能打开报告，请允许弹出窗口。");
       return;
     }
@@ -399,13 +402,22 @@ export function ReviewPanel({
       },
       tasks,
     }, mask);
-    if (!prepared.current) {
-      if(prefsId) previous?.progress.retire();
-      done(current);
+    // Keep the retry context and the last completed report intact during preview.
+    if (!preview) close();
+  }
+  async function latest() {
+    if (!refresh || refreshing || busy) return;
+    setRefreshing(true);
+    try {
+      if (await refresh()) {
+        reset();
+      } else setError("简历还没准备好，请稍后再试。");
+    } finally {
+      setRefreshing(false);
     }
-    close();
   }
   async function ask(onlyVision=false) {
+    if (stale) return latest();
     if (!configured || loadingProfile || saving) return;
     if (role.trim()) {
       setError("请先添加已填写的方向，或清空输入框。");
@@ -436,34 +448,28 @@ export function ReviewPanel({
           data: bundle,
           sheets: outbound ?? [],
           jd,
-          cache: cache.current,
+          cache: new Map(cache.current),
           retryTransient,
           signal: controller.signal,
           timeout: pipeline.timeoutMs,
           progress: (next:Task[])=>{recent=next;setTasks(next)},
         };
-        const response = onlyVision && result ? await retryVisual(result,options) : await reviewDocument(context,options,synthesis ?? previous?.synthesis,skipSummary.current.signal);
+        const response = onlyVision && result ? await retryVisual(result,options) : await reviewDocument(context,options,synthesis ?? previous?.synthesis,skipSummary.current.signal,before);
         controller.signal.throwIfAborted();
+        // A restored backup contains a digest, never the original API endpoint.
+        if (previous && /^scope:[a-f0-9]{64}$/.test(previous.last.key)) {
+          const {key} = reviewSnapshot(facts,response.assessment.r,options.models,privateMode,jd,response.goals);
+          const scope = await fingerprint(key).catch(() => undefined);
+          controller.signal.throwIfAborted();
+          if (scope && previous.last.key === "scope:" + scope)
+            setPrevious({...previous,last:{...previous.last,key}});
+        }
         outcome="结束";
-        recent=onlyVision?response.tasks.filter(t=>t.id==="M3"):response.tasks;
+        cache.current=options.cache;
+        recent=response.currentTasks;
         prepared.current = null;
         setResult(response);
-        setTasks(
-          response.tasks.map((t) => {
-            const prev = before.find((p) => p.id === t.id);
-            if(onlyVision && t.id!=="M3" && prev)return prev;
-            return {
-              ...t,
-              attempts: (prev?.attempts ?? 0) + (t.attempts ?? Number(!!t.requested)),
-              elapsedMs: (prev?.elapsedMs ?? 0) + t.ms,
-              usage: [...(prev?.usage ?? []), ...(t.usage ?? []).map(u => ({
-                ...u, attempt: u.attempt + (prev?.attempts ?? Number(!!prev?.requested)),
-              }))],
-              tokens:
-                prev?.tokens == null ? t.tokens : prev.tokens + (t.tokens ?? 0),
-            };
-          }),
-        );
+        setTasks(response.tasks);
         setComments([]);
     } catch {
       if(controller.signal.aborted)outcome="停止";
@@ -537,7 +543,8 @@ export function ReviewPanel({
           onRetry={()=>ask()}
           onVisionRetry={()=>ask(true)}
           onOpen={()=>launch()}
-          onBack={reset}
+          onBack={stale ? latest : reset}
+          refreshing={refreshing}
         />
       ) : (
         <>
@@ -832,10 +839,10 @@ export function ReviewPanel({
               )}
                 <button
                   className="oe-main"
-                  disabled={!facts.entries.length || saving || loadingProfile || shouldSave || !configured || !outbound}
+                  disabled={refreshing || (!stale && (!facts.entries.length || saving || loadingProfile || shouldSave || !configured || !outbound))}
                   onClick={()=>ask()}
                 >
-                  {loadingProfile ? "读取配置中…" : keyHint || (outbound===null ? "请重新打开评测" : !outbound ? "准备原稿…" : "开始测评吧")}
+                  {stale ? "切换到最新简历" : loadingProfile ? "读取配置中…" : keyHint || (outbound===null ? "请重新打开评测" : !outbound ? "准备原稿…" : "开始测评吧")}
                 </button>
 
             </div>

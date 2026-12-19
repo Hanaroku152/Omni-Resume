@@ -41,7 +41,7 @@ export function academicAwards(education = "", awards = "") {
       if (!grade || (rare && !grade.rare)) grade = { rare, reason };
     }
     for (const m of line.matchAll(
-      /专业(?:成绩|综合|绩点|综合成绩)?\s*(?:排名|名次|排位|排)?\s*[:：]?\s*(?:前|top|第)?\s*(\d+(?:\.\d+)?)\s*(?:%|名?\s*\/\s*(\d+)(?![\d.%]))/gi,
+      /(?:专业|年级)(?:成绩|综合|绩点|综合成绩)?\s*(?:排名|名次|排位|排)?\s*[:：]?\s*(?:前|top|第)?\s*(\d+(?:\.\d+)?)\s*(?:%|名?\s*\/\s*(\d+)(?![\d.%]))/gi,
     )) {
       const position = Number(m[1]);
       const total = m[2] === undefined ? 100 : Number(m[2]);
@@ -60,8 +60,11 @@ export function academicAwards(education = "", awards = "") {
     )) {
       const value = Number(m[1]);
       const scale = Number(m[2]);
-      if (value <= scale) gpas.push({value,scale});
-      if (scale === 4 && value >= 3.6 && value <= 4) consider(value >= 3.9, m[0]);
+      if (value <= scale) {
+        gpas.push({value,scale});
+        if (scale === 4 && value >= 3.6) consider(value >= 3.9, m[0]);
+        if (scale === 4.3 && value >= 4) consider(value >= 4.2, m[0]);
+      }
     }
   }
   return { grade, scholarship, gpas };

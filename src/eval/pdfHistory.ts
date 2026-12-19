@@ -1,8 +1,9 @@
-import { fingerprint } from "./scheduler";
+import { fingerprint } from "./pipeline/fingerprint";
 import type { Session } from "./ReviewPanel";
 import { access } from "./reportStore";
 import { createReviewState, clearDecisions } from "./reviewState";
-import { clearMedals, saveMedals } from "./medalStore";
+import { nextWall } from "./medalStore";
+import { indexKey, publishIndex, readIndex, type EvaluationIndex } from "./evaluationStore";
 import type { PdfPage } from "../pdfLayout";
 import type { Kind } from "../flow";
 export type PdfSource = {
@@ -41,6 +42,7 @@ export async function storePDF(
   s: Session,
 ) {
   const { report, mode, target, jd, last, score, scorePending, planning } = s;
+  if (scorePending || score==null || info.score!==score) return;
   info = {...info, comparison:await fingerprint(last.key)};
   const pages = source.pages.map((p, i) => ({
     ...p,
@@ -51,12 +53,16 @@ export async function storePDF(
     source: { ...source, pages },
     session: { report, mode, target, jd, last, score, scorePending, planning },
   };
-  await access<void>("readwrite", (db) => {
+  const savedIndex = await access<EvaluationIndex | undefined>("readwrite", (db, done) => {
     db.put(info, [index, info.id]);
     db.put(record, [key, info.id]);
+    if (info.score != null) readIndex(db, info.family, prior => {
+      const next = { ...prior, wall: nextWall(prior.wall, report.score?.extra?.lines ?? [], false) };
+      db.put(next, indexKey(info.family));
+      done(next);
+    });
   });
-  if (info.score != null)
-    saveMedals(info.family, report.score?.extra?.lines ?? [], false);
+  if (savedIndex) publishIndex(info.family, savedIndex, false);
 }
 export async function restorePDF(info: RecordInfo) {
   const record = await access<Stored>("readonly", (db, done) => {
@@ -90,11 +96,12 @@ export async function forgetPDF(family: string) {
         db.delete([index, id]);
         db.delete([key, id]);
       }
+      db.delete(indexKey(family));
       done(items.map((r) => r.id));
     };
   });
   ids.forEach(clearDecisions);
-  clearMedals(family);
+  publishIndex(family, { scores: [], wall: null }, false);
 }
 export function samePerson(
   before: Map<string, string>,
@@ -108,7 +115,7 @@ export function samePerson(
     b = head(after);
   const normalize = (s?: string) => s?.replace(/\s/g, "").toLowerCase();
   if (name && next && normalize(name) !== normalize(next)) return false;
-  let matched = !!(name && next);
+  let matched = false;
   for (const re of [/[\w.+-]+@[\w.-]+\.[a-z]+/i, /1[3-9]\d{9}/]) {
     const left = a.match(re)?.[0],
       right = b.match(re)?.[0];
@@ -117,5 +124,11 @@ export function samePerson(
       matched = true;
     }
   }
-  return matched;
+  if (matched) return true;
+  if (!name || !next) return false;
+  // A shared display name alone (including generic OCR titles) is insufficient.
+  const passages=(m:Map<string,string>)=>[...m.values()].map(s=>normalize(s)!)
+    .filter(s=>s.length>=12 && s!==normalize(name));
+  const original=new Set(passages(before));
+  return passages(after).some(s=>original.has(s));
 }

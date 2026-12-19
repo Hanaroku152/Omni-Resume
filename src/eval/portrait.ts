@@ -38,7 +38,7 @@ type Evidence = {
   awards: string[];
 };
 
-export function portrait(
+export function portraitOptions(
   r: Evaluation,
   f: Facts,
   evidence: Evidence,
@@ -55,7 +55,7 @@ export function portrait(
     });
 
   const work = jobs.filter((j) => j.owned && j.merit > 0);
-  const proven = work.filter((j) => j.measured || j.live);
+  const proven = work.filter((j) => j.measured || j.live || j.delivered);
   if (work.length) {
     const weight = proven.length > 1 ? 94 : proven.length ? 84 : 57;
     offer(
@@ -177,6 +177,7 @@ export function portrait(
     offer("全能派", 93, [proven[0].entry, strong[0].entry!]);
   if (fields.size >= 2 && actions.length >= 2) offer("探索派", 54, actions);
   if (f.entries.some((e) => e.points.some((p) => p.trim()))) offer("成长派", 1);
-  const best = candidates.sort((a, b) => b.strength - a.strength)[0];
-  return best ? { label: best.label, entries: best.entries } : null;
+  return candidates.sort((a,b)=>b.strength-a.strength)
+    .filter(c=>c.label!=="成长派" || candidates.length===1)
+    .map(({label,entries})=>({label,entries}));
 }

@@ -1,11 +1,12 @@
+import {afterPractice,practiceIdeas} from "./alignment";
+import {dimensionOf,type DimensionId} from "./domain/dimensions";
 import { entryEvidence, trackFor } from "./practice";
 import type { Evaluation, Facts } from "./engine";
-import {workScore} from "./experience";
+import {directWork,workScore} from "./experience";
 import {projectedDelivery} from "./simulation";
 import { type WorkRecord } from "./experience";
-import { profiles, policy } from "./profiles";
+import { profiles } from "./profiles";
 import { taskGroups } from "./structure";
-import { scanLoad } from "./scanLoad";
 import { visualScore } from "./visualScore";
 
 type Item = {
@@ -15,18 +16,19 @@ type Item = {
   parts?: Item[];
   entry?: number;
   work?: WorkRecord;
-  tradeGain?: number;
-  repairShare?: number;
+  repairPoints?: number;
   advice?: string;
   quote?: string;
 };
-type Dimension = { label: string; score: number | null; lines: Item[] };
+type Dimension = { id?: DimensionId; label: string; score: number | null; lines: Item[] };
 
 type Phase = { title: string; steps: string[]; target: number };
 
-export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacement = true, summerPlacement = false) {
-  const current = d.score;
-  const ceiling = ["视觉排版","表达质量","方向覆盖","岗位匹配"].includes(d.label) ? 100 : 150;
+export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacement = true, summerPlacement = false,
+  projectAfter?: (entry:number, channel:"design"|"validation",point?:number)=>number) {
+  const current = d.score ?? (dimensionOf(d)==="experience" && allowPlacement &&
+    ["暑期实习","日常实习"].includes(r.target.stage) && r.target.roles[0] ? 0 : null);
+  const ceiling = ["visual","writing","matching"].includes(dimensionOf(d) ?? "") ? 100 : 150;
   if (current == null || current >= ceiling) return;
   const gap = (p: Item) => p.max > p.earned;
   const plan = (title: string, steps: string[], target = current): Phase => ({
@@ -34,7 +36,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     steps,
     target: Math.max(current, Math.min(ceiling, Math.round(target))),
   });
-  function timeline(day?: Phase, weeks?: Phase, months?: Phase) {
+  function timeline(day?: Phase, weeks?: Phase, months?: Phase, entry?:number) {
     let last = current!;
     const stages = [day, weeks, months].map((phase) => {
       if (phase) last = Math.max(last, phase.target);
@@ -44,7 +46,7 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
         target: last,
       };
     });
-    return { stages, target: last, skills: [] as string[], verifiedSkill: undefined as string | undefined };
+    return { stages, entry, target: last, skills: [] as string[], verifiedSkill: undefined as string | undefined };
   }
   const base = (change: (l: Item) => number) => {
     const max = d.lines.reduce((s, l) => s + l.max, 0);
@@ -80,36 +82,39 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       .join("、") ||
     (Object.hasOwn(profiles, role) && profiles[role].slice(0, 2).join("、")) ||
     role + "的核心任务";
-  if (d.label === "实习与工作") {
+  if (dimensionOf(d) === "experience") {
     const jobs = d.lines.flatMap((l) => (l.work ? [l.work] : []));
     const campus = stage.endsWith("实习") || stage === "应届校招";
-    const relevant = jobs.find(j=>j.relevant && j.owned && j.match >= 14);
-    const active = jobs.find(j=>j.ongoing && j.relevant && j.owned && j.match>=14 && (!j.live || !j.measured));
+    const relevant = jobs.find(j=>directWork(j) && j.owned);
+    const active = jobs.find(j=>j.ongoing && directWork(j) && j.owned && !j.integrated);
     if (active) {
-      const gain = (active.live ? 0 : 7) + (active.measured ? 0 : 4);
-      const next = jobs.map(j=>j!==active ? j : {...j,live:true, measured:true,
-        quality:j.quality+gain,merit:Math.min(100,j.merit+gain)}).sort((a,b)=>b.merit-a.merit);
+      const gain = Math.max(0,12-(active.output ?? 0));
+      const improve = (merit:number)=>Math.min(100, merit+Math.round(gain*4/3));
+      const next = jobs.map(j=>j!==active ? j : {...j,delivered:true, measured:true,
+        output:(active.output ?? 0)+gain, quality:j.quality+gain,merit:improve(j.merit),
+        reviewed:j.reviewed && {...j.reviewed,merit:improve(j.reviewed.merit)}}).sort((a,b)=>b.merit-a.merit);
       return timeline(undefined,plan(active.title,[trackFor(role)?.trial ?? "整理验收条件和可复核的对照结果。"]),
-        plan("深化当前实习",["跟进当前任务上线，在相同条件下验证改动前后的差异。"],workScore(next,stage)));
+        plan(campus ? "深化当前实习" : "推进当前工作",["跟进当前任务验收，在相同条件下验证改动前后的差异。"],workScore(next,stage)));
     }
     if (summerPlacement && allowPlacement && campus && roles[0]) {
-      const projected = projectedDelivery(jobs,stage,role,true);
+      const projected = projectedDelivery(jobs,stage,role,!!relevant);
       if (projected > current) return timeline(undefined,undefined,plan("暑期实习",[
         "先投暑期岗，不必在投递前再赶一段日常实习。优先看能独立负责"+role+"核心任务的团队。",
         trackFor(role)?.trial ?? "保留任务验收记录和同条件下的对比结果。",
-        "争取把一项新任务从方案做到上线，并跟进实际效果。"
+        "争取把一项新任务从方案做到验收，并跟进实际效果。"
       ],projected));
     }
     if (relevant) {
       const projected = campus && allowPlacement && roles[0]
         ? projectedDelivery(jobs, stage, role, true) : current;
       const months = projected > current ? plan("完成对口实习", [
-        "争取独立负责一项上线任务，在相同条件下比较改动前后的结果。"
+        "争取独立负责一项核心任务，保留验收记录和同条件对照结果。"
       ], projected) : undefined;
-      if (relevant.live && relevant.measured && relevant.depth>0) return months && timeline(undefined, undefined, months);
+      if (relevant.integrated && relevant.depth>0) return months && timeline(undefined, undefined, months);
       const entry = f.entries[relevant.entry];
       const proof = entry && entryEvidence(entry,role).best;
-      if(proof?.track && !proof.verified) return timeline(undefined,plan(relevant.title,[proof.track.trial]),months);
+      const track = trackFor(role) ?? proof?.track;
+      if(track && !proof?.verified) return timeline(undefined,plan(relevant.title,[track.trial]),months);
       const topic = entry?.points.find(p=>/回归|重试|修复|测试|联调/.test(p))
         ?.match(/^([^，。；：:]{2,18})[：:]/)?.[1];
       const title = [relevant.title, topic].filter(Boolean).join(" · ");
@@ -125,38 +130,65 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           ? "核对已有验收记录，写清改动前后的比较条件和结果。没有记录时保留实际交付物。"
           : "将团队目标与你本人负责的决定、交付物和验收方式分开写，只写实际做过的部分。",
       ]);
-    if (!allowPlacement) return day ? timeline(day) : undefined;
-    const projected = projectedDelivery(jobs,stage,role,campus);
+    if (!campus || !allowPlacement || !roles[0]) return day ? timeline(day) : undefined;
+    const projected = projectedDelivery(jobs,stage,role,false);
     return timeline(
       day,
       undefined,
       plan(
-        "独立负责一项与目标岗位相关的任务",
+        "完成一项对口实习任务",
         [
-          (campus
-            ? "争取一段" + role + "实习"
-            : "在现有团队或转岗后承担" + role + "任务") +
-            "，围绕" +
-            focus +
-            "独立负责一个环节。保留方案选择、实际使用记录和同条件下的量化结果。",
+          "若实习期间能独立完成一项" + role + "任务，保留验收记录和同条件下的对照结果。",
+          trackFor(role)?.trial ?? "围绕"+focus+"记录实现、取舍和实际结果。",
         ],
         projected,
       ),
     );
   }
-  if (d.label === "教育背景") return;
-  if (d.label === "岗位匹配" || d.label === "方向覆盖") {
+  if (dimensionOf(d) === "education") return;
+  if (dimensionOf(d) === "matching") {
+    const currentRole=r.directions[0];
+    if(currentRole?.abilities.some(a=>a.scoped)||currentRole?.byJD){
+      const items=currentRole.abilities;
+      const direct=items.filter(a=>a.level>=.75);
+      // A missing specialty is never a gap in itself. Prefer an explicit
+      // responsibility, then a transferable skill over starting from scratch.
+      const priority=(a:typeof items[number])=>Number(a.sources.includes("JD 要求"))*4+Number(a.duty)*2+a.level;
+      const candidates=items.filter(a=>a.level<.75 && !a.language &&
+        (a.sources.includes("JD 要求") || a.level>=.5 || direct.length<2))
+        .sort((a,b)=>priority(b)-priority(a));
+      const missing=candidates.find(a=>(afterPractice(items,[a.name])??0)>current);
+      const skills=missing?[missing.name]:[];
+      const projected=afterPractice(items,skills)??current;
+      const idea=Object.hasOwn(practiceIdeas,role)?practiceIdeas[role]:"说明这项任务的限制、你做的选择和交付结果。";
+      const source=missing?.entry!=null?f.entries[missing.entry]?.title:undefined;
+      const weeks=missing && plan(role+" · "+missing.name,[
+        source && missing.level===.5 ? "「"+source+"」有可迁移的经验。请在目标场景中实际完成一次「"+missing.name+"」任务。"
+        : "如果已有「"+missing.name+"」相关实践，补上本人负责的具体步骤。否则先完成一项对口任务。",
+        missing.sources.includes("JD 要求")?"对照职位要求说明你处理的问题、操作和交付结果。":idea
+      ],projected);
+      const deeper=weeks ? undefined : direct.filter(a=>a.level<.9 && a.entry!=null && a.excerpt &&
+        a.scoped && !a.language && a.sources.includes(role))
+        .sort((a,b)=>priority(b)-priority(a))
+        .find(a=>(afterPractice(items,skills,a.name)??0)>projected);
+      if(!weeks && !deeper)return;
+      const months=deeper && plan("深入「"+deeper.name+"」",[
+        "从「"+f.entries[deeper.entry!].title+"」中的“"+deeper.excerpt+"”出发，独立处理一项更复杂的约束，说明方案取舍和实际结果。",
+        trackFor(role)?.trial ?? idea
+      ],afterPractice(items,skills,deeper.name)??projected);
+      return {...timeline(undefined,weeks,months),skills,verifiedSkill:deeper?.name};
+    }
     const parts = d.lines
       .filter((l) => l.name !== "优先条件")
       .flatMap((l) => l.parts || []);
     // Only a new practice can expand coverage. Verification alone belongs to project quality.
     const selected = parts.filter(p=>p.max>0 && p.earned/p.max < .75)
-      .sort((a,b)=>(b.max*.75-b.earned)-(a.max*.75-a.earned)).slice(0,2);
+      .sort((a,b)=>(b.max*.75-b.earned)-(a.max*.75-a.earned)).slice(0,1);
     // Project a verified outcome only for a specific existing application.
     const applications = r.abilities.filter(a => a.level === .75 && a.entry != null && a.excerpt &&
       parts.some(p => p.name === a.name && p.max > 0 && p.earned >= .75 * p.max && p.earned < p.max))
       .sort((a,b) => b.weight - a.weight);
-    const applied=applications[0];
+    const applied=selected.length ? undefined : applications[0];
     if (!selected.length && !applied) return;
     const examples:Record<string,string> = {
       任务编排:"把多步任务拆成可恢复的步骤，让中断的任务从失败处继续。",
@@ -185,14 +217,9 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     // With no new skill to build, verifying an existing implementation can
     // happen in weeks. Do not count the same result again in the last phase.
     const early = !weeks && applied?.corroborated;
-    const next = early && applications.find(a=>a.name!==applied.name && a.entry!==applied.entry);
-    const later = next ? plan("在另一段经历验证「"+next.name+"」",[
-      "以「"+f.entries[next.entry!].title+"」为例，"+(trackFor(role)?.trial ?? "固定输入和验收标准，保留对照结果。"),
-      "为这次改动单独记录测试结果。"
-    ],base(l=>(l.parts??[]).reduce((n,p)=>n+([applied.name,next.name].includes(p.name)?p.max-p.earned:0),0))) : undefined;
-    return {...timeline(undefined,early ? months : weeks,early ? later : months), skills, verifiedSkill: applied?.name};
+    return {...timeline(undefined,early ? months : weeks,early ? undefined : months), skills, verifiedSkill: applied?.name};
   }
-  if (d.label === "项目质量") {
+  if (dimensionOf(d) === "project") {
     if (d.lines.length) {
       // A reported latency is not itself a reason to ask for another benchmark.
       for (const project of d.lines) {
@@ -215,24 +242,18 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
           if(!point) continue;
           const topic=point.match(/^([^，。；：:]{2,24})[：:]/)?.[1];
           const title=[project.name,topic].filter(Boolean).join(" · ");
-          const depth = project.parts.find(p=>p.name==="技术难度");
-          const proof = entryEvidence(f.entries[project.entry],role).best;
-          // A missing validation can be earned by running the experiment;
-          // don't also award design points for the same change.
-          const validationGain = proof?.mechanism && !proof.verified && depth
-            ? Math.max(0,depth.max * (proof.trade ? 1 : .8) - depth.earned) : 0;
-          const delta = project.tradeGain || validationGain;
-          if (!delta) return timeline(undefined,plan(title,[task]));
-          const total = project.parts.reduce((s,p) => s + p.max, 0);
-          const weight = project.max / d.lines.reduce((s,l) => s + l.max, 0);
-          const gain = 100 * weight * delta / total;
+          const channel = test && test.earned < test.max*.85 ? "validation" : "design";
+          const next = projectAfter?.(project.entry,channel,points.indexOf(point)) ?? current;
           return timeline(undefined,plan(title,[
             task,
-            "在相同条件下比较两种方案，记录各自的代价。预估以能用实测结果解释方案取舍为前提。",
-          ],current + gain));
+            "在相同条件下比较两种方案，记录各自的代价。保留能复测的步骤和结果。",
+          ],next),undefined,project.entry);
         }
-        const proof=entryEvidence(f.entries[project.entry],role).best;
-        if(proof?.track && !proof.verified) return timeline(undefined,plan(project.name,[proof.track.trial]));
+        const method=project.parts.find(p=>p.name==="技术难度")?.quote;
+        const proof=entryEvidence(f.entries[project.entry],role).tasks.find(t=>points[t.index]===method);
+        const track=proof?.track ?? trackFor(role);
+        if (track && test && test.earned<test.max*.85 && project.parts.some(p=>p.name==="技术难度" && p.earned>0))
+          return timeline(undefined,plan(project.name,[track.trial],projectAfter?.(project.entry,"validation")),undefined,project.entry);
       }
       return;
     }
@@ -248,17 +269,10 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       "选择一个具体需求，独立交付可演示的版本。比较两种方案，用同一批案例记录效果和失败条件。";
     return timeline(
       undefined,
-      plan(project, [task], Math.min(60,current+12)),
-      plan(
-        "让实际用户试用",
-        [
-          "跟踪真实使用情况，针对一类失败场景迭代并复测，保留用户反馈和前后对照。",
-        ],
-        Math.min(75,current+22),
-      ),
+      plan(project, [trackFor(role)?.trial ?? task]),
     );
   }
-  if (d.label === "科研论文" && current < 80) {
+  if (dimensionOf(d) === "research" && current < 80) {
     return timeline(
       undefined,
       plan("复现一个相关结果", [
@@ -273,19 +287,18 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
             role +
             "相关的研究报告。未录用时按实际进度标注。",
         ],
-        20 + 20 + 20 + 10 + 5,
+        current,
       ),
     );
   }
-  if (d.label === "表达质量") {
+  if (dimensionOf(d) === "writing") {
     const gaps = d.lines
       .filter((l) => gap(l) && l.advice)
       .sort((a, b) => b.max - b.earned - (a.max - a.earned))
       .slice(0, 3);
     if (!gaps.length) return;
-    // A concrete finding supersedes generic STAR advice on the same sentence.
-    const actionable = gaps.filter(l=>l.name!=="STAR 叙事" || !l.quote ||
-      !gaps.some(other=>other!==l && other.entry===l.entry && other.quote===l.quote));
+    const actionable = gaps.filter((l,i)=>
+      !gaps.slice(0,i).some(other=>other.entry===l.entry && other.quote===l.quote));
     const steps = actionable.map(
       (l) =>
         (l.entry == null ? "" : "「" + [f.entries[l.entry].title,l.quote?.match(/^([^，。；：:]{2,18})[：:]/)?.[1]].filter(Boolean).join(" · ") + "」") +
@@ -293,93 +306,52 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     );
     return timeline(
       plan(
-        "按原始记录核对，未做过的内容不写入",
+        "先改最影响理解的几句",
         steps,
-        base((l) =>
-          actionable.includes(l)
-            ? l.max * (l.repairShare ?? 0)
-            : 0,
-        ),
+        // Use the original axis delta, not rounded contribution weights.
+        current + Math.floor(actionable.reduce((sum,l)=>sum+(l.repairPoints??0),0)),
       ),
     );
   }
-  if (d.label !== "视觉排版") return;
-  const actions = new Map<string, string>();
-  const measuredScan = scanLoad(f);
-  if (measuredScan?.smallType) actions.set("body","适当放大正文字号，检查长段换行和末页留白。");
-  if (measuredScan?.dense) actions.set("leading","略增多行正文行距，检查标题与段落是否仍在同一页。");
-  if (measuredScan?.emphasis) actions.set("emphasis","减少连续加粗，每个要点优先突出一个关键结果。重新预览后检查阅读顺序。");
-  const issue = (id: string) =>
-    r.checks.find(
-      (c) => c.id === id && (c.state === "partial" || c.state === "fail"),
-    );
-  if (f.stable) {
-    if (issue("L1"))
-      actions.set(
-        "L1",
-        "检查「" +
-          f.layout[0] +
-          "」，调整对应内容的位置，导出后确认没有越界或标题落单。",
-      );
-    if (issue("D1")) actions.delete("body");
-    if (issue("D2")) actions.delete("leading");
-    if (issue("D1"))
-      actions.set(
-        "D1",
-        "正文中位字号为 " +
-          f.bodyPt +
-          " pt。先删减重复背景，再将正文调到至少 " +
-          policy.bodyPt +
-          " pt，按实际大小检查分页。",
-      );
-    if (issue("D2"))
-      actions.set(
-        "D2",
-        "正文行高为字号的 " +
-          f.lineRatio +
-          " 倍。将正文行距调至至少 " +
-          policy.minLineRatio +
-          " 倍，复查最长段落是否串行。",
-      );
-    if (issue("D3")) {
-      actions.delete("emphasis");
-      actions.set(
-        "D3",
-        "正文约 " +
-          f.boldRatio +
-          "% 加粗。先取消背景和工具名称的加粗，只突出个人动作与结果，将加粗比例降至 " +
-          policy.maxBold +
-          "% 以内。",
-      );
-    }
-    if (issue("L3"))
-      actions.set(
-        "L3",
-        "第 " +
-          f.pageFills?.length +
-          " 页内容较少。试着将最后一个完整板块移到末页，或精简重复说明后合并，保持正文字号。",
-      );
-  }
+  if (dimensionOf(d) !== "visual") return;
   const visual = visualScore(r.checks, f);
-  for(const finding of f.visualFacts??[]) if(finding.loss && !actions.has("geometry-"+finding.id)) actions.set("geometry-"+finding.id,"第 "+finding.page+" 页："+finding.note);
-  for (const [i, item] of visual.reasons.filter(x=>x.counted).entries())
-    actions.set("page-"+i, "第 "+item.page+" 页："+item.note);
-  if (measuredScan?.load) actions.set("density","拆分连续长段，把每条的关键结果放在开头。");
-  for (const id of ["D4","D5","D6","D7","D8","D9"]) {
-    const check = issue(id);
-    if (check) actions.set(id,check.note);
+  const actions=new Set<string>();
+  const parts=visual.lines.flatMap(l=>l.parts)
+    .filter(p=>p.earned!=null && p.earned<p.max)
+    .sort((a,b)=>Number(b.level==="严重")-Number(a.level==="严重") || b.max-b.earned!-(a.max-a.earned!));
+  const fixes:Partial<Record<typeof parts[number]["id"],string>>={
+    size:"稍微放大正文字号，再按实际大小检查分页。",
+    leading:"增加多行正文的行距，复查最长的段落是否串行。",
+    bold:"减少连续加粗，优先突出关键动作或结果。",
+    balance:"调整末页内容分布，确认标题和正文在同一页。",
+    clip:"把越界内容移回纸张内，导出后复查页面边缘。",
+    overlap:"拉开被遮挡的文字，检查相邻行能否完整阅读。",
+    assets:"检查缺失的图片或图标，重新导出确认。",
+    orphan:"把落单的标题或末行与正文排在同一页。",
+    density:"精简重复说明，给相邻段落留出间隔。",
+    margin:"加宽正文与纸张边缘之间的留白。",
+    contrast:"加深正文与背景的明暗差，按实际大小检查。",
+    secondary:"提高日期等辅助信息的辨识度。",
+    cluster:"拆开连续长段，复查换行和分页。",
+    length:"拆开连续长段，复查换行和分页。",
+  };
+  const selected=new Set<string>();
+  for(const p of parts){
+    const model=visual.reasons.find(x=>x.counted && p.note.includes(x.note));
+    actions.add(model ? p.note : fixes[p.id] ?? p.note);
+    selected.add(p.id);
+    if(actions.size===3)break;
   }
-  if (!actions.size) return;
-  const checks = r.checks.map((c) =>
-    actions.has(c.id) && issue(c.id) === c
-      ? { ...c, state: "pass" as const }
-      : c,
-  );
-  const projected = visualScore(checks, {
-    ...f, boldRatio: measuredScan?.emphasis ? 20 : f.boldRatio,
-    bodyPt: measuredScan?.smallType ? 9.5 : f.bodyPt,
-    lineRatio: measuredScan?.dense ? 1.4 : f.lineRatio,
-  }).score;
+  if(!actions.size)return;
+  // Simulate only named, measurable repairs. Leave image feedback and
+  // unmeasured strengths untouched until a fresh page is reviewed.
+  const repair=(id:string)=>selected.has(id);
+  const projected=visualScore(r.checks,{
+    ...f,
+    bodyPt:repair("size") && f.bodyPt!=null ? Math.max(9.5,f.bodyPt) : f.bodyPt,
+    lineRatio:repair("leading") && f.lineRatio!=null ? Math.max(1.4,f.lineRatio) : f.lineRatio,
+    boldRatio:repair("bold") && f.boldRatio!=null ? Math.min(20,f.boldRatio) : f.boldRatio,
+  },selected).score;
   return timeline(
     plan("版面调整", [...actions.values()], projected ?? current),
   );

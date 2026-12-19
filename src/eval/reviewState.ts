@@ -1,6 +1,6 @@
 import type { Note } from "./manuscript";
 import { noteChanged } from "./reviewExperience";
-import { fingerprint } from "./scheduler";
+import { fingerprint } from "./pipeline/fingerprint";
 
 export type DecisionState = "pending" | "verified" | "ignored";
 const key = (id: string) => "omni.review.decisions.v1." + id;

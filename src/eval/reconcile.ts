@@ -1,4 +1,4 @@
-import {issueCode} from "./proofAdvice";
+import { issueCode } from "./proofAdvice";
 import { contribution, type Decision } from "./engine";
 
 // A verified quote establishes provenance, not whether the criticism fits the rule.
@@ -121,14 +121,24 @@ export function reconcile(
         (c.id === "W2" && /重复/.test(row.note))
       );
     });
-    const cause=issueCode({title:row.title,body:row.note});
-    const key = cause==="evidence.generalization"||cause==="implementation.list"||cause==="delivery.plan" ? JSON.stringify([row.entry,cause,row.comments?.[0]?.refs[0]?.point??row.quote]) : JSON.stringify([
-      row.entry,
-      row.page,
-      row.lineId,
-      row.quote,
-      row.note.trim(),
-    ]);
+    const cause = issueCode({ title: row.title, body: row.note });
+    // Different excerpts of the same point can describe one missing fact.
+    // Keep page observations and distinct entry sources independent.
+    const anchor = row.comments?.[0]?.refs[0];
+    const key =
+      row.entry != null && row.id !== "M3" && cause
+        ? JSON.stringify([
+            anchor?.source ?? row.entry,
+            cause,
+            anchor?.point ?? row.quote,
+          ])
+        : JSON.stringify([
+            row.entry,
+            row.page,
+            row.lineId,
+            row.quote,
+            row.note.trim(),
+          ]);
     if (redundant || seen.has(key))
       return {
         ...row,

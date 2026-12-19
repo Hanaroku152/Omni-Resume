@@ -1,4 +1,6 @@
-import type { Target } from "./profiles";
+import { researchRequirement, type Target } from "./profiles";
+import { performanceScore } from "./abilityScale";
+import type { ProjectGrade } from "./projectQuality";
 export function roleFamily(role: string) {
   if (/科研|研究员|research/i.test(role)) return "research";
   if (/算法|自然语言处理|计算机视觉|搜索广告/.test(role)) return "algorithm";
@@ -8,22 +10,43 @@ export function roleFamily(role: string) {
 }
 // Work, projects, education, research, fit, writing, layout.
 const stageWeights: Record<string, number[]> = {
-  日常实习: [20, 40, 10, 0, 15, 10, 5],
-  暑期实习: [33, 32, 10, 0, 10, 10, 5],
-  应届校招: [39, 26, 10, 0, 10, 10, 5],
-  社招: [57, 13, 5, 0, 10, 10, 5],
-  转岗: [27, 33, 5, 0, 20, 10, 5],
+  日常实习: [22, 33, 15, 0, 15, 10, 5],
+  暑期实习: [33, 27, 12, 0, 15, 8, 5],
+  应届校招: [36, 24, 12, 0, 15, 8, 5],
+  社招: [52, 13, 5, 0, 18, 8, 4],
+  转岗: [22, 33, 5, 0, 25, 10, 5],
 };
+// Shift toward work only with relevant practice. Keep the stage allocation
+// as the fallback when there is no placement or only unrelated employment.
+export function workShare(stage: string, deliveries: number) {
+  const minimum = stage === "社招" ? .90 : stage === "应届校招" ? .70 : 0;
+  const count = Math.min(3, Math.max(0, deliveries));
+  return Math.max(minimum, count <= 1 ? .55 + .15*count : .7 + .1*(count-1));
+}
+// Only a project with relevant implementation can cover part of the gap
+// left by missing employment. Apply each tier to its own verified score.
+export function projectSubstitution(stage: string, grade: ProjectGrade, upstream: boolean) {
+  const [, depth, , ownership, validation, impact] = grade.levels;
+  if (depth < 2 || ownership < 2 || stage.endsWith("实习")) return 0;
+  const verified = validation >= 3 && ownership >= 3;
+  const adopted = verified && (impact >= 3 || upstream);
+  const tier = adopted ? 2 : verified ? 1 : 0;
+  const share = stage === "社招" ? [.22, .32, .48] :
+    stage === "转岗" ? [.70, .88, .96] : [.58, .82, .94];
+  return performanceScore(grade.value) * share[tier];
+}
 export function weightsFor(t: Target) {
   const weights = [...(stageWeights[t.stage] ?? stageWeights.日常实习)];
-  const family = roleFamily(t.roles[0] ?? "");
-  const research =
-    family === "research"
-      ? 35
-      : family === "algorithm" ||
-          t.needs.some((n) => !n.bonus && /论文|发表|科研/.test(n.label))
-        ? 20
-        : 0;
+  const role = t.roles[0] ?? "";
+  const family = roleFamily(role);
+  const required = t.needs.filter(n => !n.bonus);
+  const explicit = required.some(n => researchRequirement(n.label));
+  const experiments = required.some(n => n.duty && /消融实验|实验设计|复现实验|方法研究|研究假设/.test(n.label));
+  // Decide from the primary job, never from the applicant's paper count.
+  const research = family === "research" ? 35 :
+    explicit ? (role === "大模型算法" ? 20 : family === "algorithm" ? 15 : 10) :
+    experiments ? (family === "algorithm" ? 10 : 5) :
+    role === "大模型算法" && !required.some(n => n.duty && !researchRequirement(n.label)) ? 5 : 0;
   if (research) {
     const pool = weights[0] + weights[1];
     const fromWork = Math.round((research * weights[0]) / pool);

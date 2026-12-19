@@ -82,209 +82,107 @@ function supportsRole(a, role) {
       rolesFor(other).length === 1,
   );
 }
+// Only the public example opts in. Never turn a user's extracted text into a URL.
+const exampleProject = report.run?.example ? report.run.exampleProject : null;
+function linkExampleProject(parent, text) {
+  const repository = exampleProject?.repository;
+  if (!repository || !/^[\w-]+\/[\w.-]+$/.test(repository)) return;
+  const a = add(parent, "a", text);
+  a.href = "https://github.com/" + repository;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.setAttribute("aria-label", "在 GitHub 查看 " + repository.split("/")[1]);
+  return a;
+}
 function renderCover(intro, meta, ev) {
-  const shown = ev.abilities.filter((a) => a.used && entries[a.entry]);
-  const supports = (role) => shown.some((a) => supportsRole(a, role));
-  const backend = supports("后端开发");
-  const agent = supports("Agent 开发");
-  const covers = (name) => shown.some((a) => a.name === name);
-  const seen = new Set(shown.map((a) => a.entry));
-  const has = (id, state) =>
-    ev.checks.some((c) => c.id === id && c.state === state);
-  const evidence = has("C1", "pass");
-  const role = ev.target.roles.find(supports);
-  const hasWork = ev.kinds.includes("工作实践");
-  const hasProject = ev.kinds.includes("项目");
-  const mixed =
-    [...seen].some((i) => ev.kinds[i] === "工作实践") &&
-    [...seen].some((i) => ev.kinds[i] === "项目");
-  let strength = role
-    ? "从" +
-      (mixed ? "实习和项目" : hasWork ? "工作实践" : "项目经历") +
-      "中，可以看出你在" +
-      shown
-        .filter((a) => supportsRole(a, role))
-        .slice(0, 2)
-        .map((a) => a.name)
-        .join("和") +
-      "方面的实际经验。" +
-      (evidence ? "具体的交付结果让读者更容易判断你的工作价值。" : "")
-    : evidence
-      ? "经历中能看到你交付的成果，读者可以据此判断你参与了哪些实际工作。"
-      : "目前的描述还难以让读者判断，你独立承担了哪些任务，以及工作最终带来了什么变化。";
-  if (backend && agent) {
-    const system = covers("可靠性")
-      ? "服务在异常情况下能否可靠运行"
-      : covers("并发处理")
-        ? "系统如何应对并发请求"
-        : "服务如何支撑实际业务";
-    const ai = covers("效果评测")
-      ? "如何判断智能体的输出是否可靠"
-      : covers("上下文管理")
-        ? "智能体如何利用已有信息完成任务"
-        : "智能体如何完成具体任务";
-    strength =
-      "从" +
-      (mixed ? "实习到项目" : "已有经历中") +
-      "，能看出你同时关注" +
-      system +
-      "，以及" +
-      ai +
-      "。这让你在需要把智能体接入现有业务系统的岗位上更有说服力。";
-  } else if (!entries.length) {
-    strength =
-      "当前没有识别到完整的实习或项目正文，还无法判断你的优势和适合的岗位。";
-  }
-  const required = ev.abilities.filter(
-    (a) => a.sources.includes("JD 要求") && !a.used,
-  );
-  let perspective = required.length
-    ? "简历对所做工作的描述，比对岗位必备能力的展示更充分。招聘方能看出你解决问题的思路，却未必能判断你对目标岗位常用技术的熟悉程度。"
-    : has("B1", "partial") || has("B1", "fail")
-      ? "目前，团队做成了什么比你个人作了哪些决定更清楚。这会影响读者对你独立承担任务能力的判断。"
-      : agent && !covers("效果评测")
-        ? "相比智能体的实现过程，简历对实际使用效果的说明较少。面试官可能更想知道，你如何判断它是否真正帮到了用户。"
-        : has("C2", "partial") || has("C4", "partial")
-          ? "技术方案写得比成果归因更清楚。读者能理解做法，却不容易分辨哪些改善来自你的关键决策。"
-          : has("L2", "partial")
-            ? "经历中的细节比较密集，读者快速浏览时容易错过你最重要的贡献。"
-            : role && seen.size > 1
-              ? "多段经历对同一方向形成了相互印证，读者容易看出你希望继续深入的领域。"
-              : "";
-  const profile = report.score.portrait;
-  const sources =
-    profile?.entries.map((i) => short(entries[i])).filter(Boolean) || [];
-  if (profile && sources.length) {
-    const where = sources.map((name) => "「" + name + "」").join("和");
-    const lead = profile.entries[0];
-    const review = report.score.entryReviews.find(r=>r.entry===lead);
-    const comparison = entries[lead].points.flatMap(point=>{
-      if (/预计|计划|目标为|期望|未能|未达到/.test(point)) return [];
-      const topic = point.match(/^([^，。；：:]{2,16})[：:]/)?.[1];
-      const result = point.split(/[。；]/).map(t=>t.trim()).find(t=>
-        t.length<=58 && /(?:由|从)\s*\d[^，。；]{0,20}(?:降至|提高至|提升至|缩短至|增至)\s*\d/.test(t));
-      return topic && result ? [{topic,result}] : [];
-    })[0];
-    const insight = {
-      实践派: comparison
-        ? "在「"+sources[0]+"」的"+comparison.topic+"任务中，你用前后对比说明了改动的效果。"+comparison.result.replace(/^[^：:]{2,16}[：:]\s*/,"")+"。"
-        : review ? "「"+sources[0]+"」这段经历中，"+review.text : strength,
-      科研派: where+"展示了你的研究过程。实验条件和方法的选择，是理解这段研究最有价值的线索。",
-      实干派: where+"中具体的实现细节，能让读者看出你是怎样把需求做成可用功能的。",
-      开源派: where+"中有可追溯的开源贡献。具体的修改和维护记录比仓库热度更能说明你做过什么。",
-      产品派: where+"把实际用户和功能改动联系起来，能看出你在考虑产品交付后的使用体验。",
-      全能派: where+"分别展示了实际工作和项目开发中的成果，两类经历相互印证。",
-      深耕派: where+"里的技术实践有一条共同主线，能看出你在不同任务中持续积累的经验。",
-    };
-    strength = insight[profile.label === "大厂实战派" ? "实践派" : profile.label] || strength;
-  }
-  if (profile?.label==="学院派" && !evidence) strength="教育背景是这份简历里比较突出的部分。课程和研究经历中，最能说明岗位能力的是你亲手解决过的问题。";
-  if (profile?.label==="竞赛派") strength="竞赛成绩是这份简历的亮点。评审还会关注你在比赛中如何分析问题、选择方案和验证结果。";
-  if (report.score.specialtySummary) strength = profile?.label==="开源派" ? "你的开源贡献集中在具体的模块实现与验证上。"+report.score.specialtySummary : report.score.specialtySummary;
+  const score = report.score;
   const narrative = ev.narrative;
-  if (!narrative && entries.length) {
-    if (ev.target.tone === "mean" && role) {
-      if (!required.length && agent && !covers("效果评测"))
-        perspective =
-          "你已经写清了智能体如何运行，但我还看不出它在哪些任务上比原有流程更可靠。功能跑通只能证明实现，不能单独证明效果。";
-      if (!perspective)
-        perspective =
-          "最值得追问的是你亲自做了哪些决定，以及这些决定如何改变了结果。";
-    } else if (ev.target.tone === "幼师" && role) {
-      strength = "你已经有了值得肯定的实践积累。" + strength;
-    }
-  }
-  const result = report.score.standing;
   const primary = ev.target.roles[0];
-  const field = primary || (ev.target.needs.length ? "目标岗位" : "");
-  const jobs = report.score.groups[0].lines.flatMap(l=>l.work?[l.work]:[]);
-  const mismatch = field && (ev.target.needs.some(n=>!n.bonus) || ev.abilities.some(a=>a.required && a.sources.includes(primary))) && jobs.length && jobs.every(j=>!j.relevant && j.substantial);
-  const missing = [...required].sort((a,b)=>Number(!!a.language)-Number(!!b.language)).slice(0,2).map(a=>a.name).join("、");
+  const shown = ev.abilities.filter(a=>a.used && entries[a.entry] && !a.language);
+  const related = shown.filter(a=>primary && supportsRole(a,primary));
+  const has = (id,state)=>ev.checks.some(c=>c.id===id && c.state===state);
+  const result = score.standing;
+  const profile = score.portrait;
   const title = add(intro,"h2");
   if (result && profile) {
     title.append("你是一个" + result.level + "的");
     const tail = add(title,"span","","candidateType");
-    add(tail,"span","「"+profile.label+"」","portraitLabel");
+    add(tail,"span","「"+(narrative?.portrait || profile.label)+"」","portraitLabel");
     tail.append("候选人");
   } else {
-    title.textContent = report.score.incomplete ? "审阅尚未完成，暂不判断岗位匹配度" : "还需更多经历来判断岗位匹配度";
+    title.textContent = score.incomplete ? "审阅尚未完成，暂不判断岗位匹配度" : "还需更多经历来判断岗位匹配度";
+    if (result) add(intro,"strong",result.level,"standing");
   }
-  const priorityNote = report.notes?.find(n=>n.type==="建议" && n.title && n.body &&
-    ["技术合理性","成果说服力"].includes(n.dimension));
-  if (missing && !required.every(a=>a.language)) perspective = "岗位要求的「"+missing+"」暂未找到对应实践。投递前核对一下，是否有相关经历还没写出来。";
-  else if (missing && priorityNote && report.score.directions?.[0]?.available && report.score.groups[4].score >= 75) {
-    const entry = entries[priorityNote.entry];
-    perspective = (entry ? "「"+short(entry)+"」" : "") + priorityNote.title.replace(/[。！？]$/,"") + "。"+priorityNote.body;
-  }
-  else if (missing) perspective = jobs.some(j=>j.relevant)
-    ? "岗位要求「"+missing+"」。如果实际用过，在对应任务里注明即可。使用其他语言完成的工作也能说明工程能力。"
-    : "岗位要求「"+missing+"」。可在相关项目中注明实际使用的语言和承担的任务。";
-  else if (mismatch) perspective = "「"+jobs[0].title+"」体现了原岗位的交付经验，但没有写明你在工作中承担过哪些"+field+"任务。"+(hasProject?"目前招聘方主要得从项目中判断你与这个方向的匹配度。":"");
-  if (result && !profile) add(intro,"strong",result.level,"standing");
-  const traits = [
-    covers("可靠性") && "系统可靠性",
-    covers("效果评测") && "效果验证",
-    covers("并发处理") && "并发处理",
-    covers("实验设计") && "实验分析",
-    covers("工具调用") && "工具集成",
-    covers("性能优化") && "性能优化",
-    covers("数据存储") && "数据存储",
-    ...shown
-      .filter(
-        (a) =>
-          !a.sources.some((s) => s.startsWith("JD ")) &&
-          ![
-            "可靠性",
-            "效果评测",
-            "并发处理",
-            "实验设计",
-            "工具调用",
-            "性能优化",
-            "数据存储",
-          ].includes(a.name),
-      )
-      .map((a) => a.name),
-  ]
-    .filter(Boolean)
-    .slice(0, 3);
+
+  const evidence = (related.length ? related : shown)
+    .filter(a=>a.sources.some(s=>!s.startsWith("JD ")))
+    .sort((a,b)=>b.level-a.level || Number(b.scoped)-Number(a.scoped) || a.name.localeCompare(b.name,"zh"));
+  const traits = narrative?.traits?.length ? narrative.traits :
+    [...new Set(evidence.map(a=>a.name))].slice(0,3);
   if (traits.length) {
     const list = add(intro, "div", "", "profileTraits");
     for (const tag of traits) add(list, "span", tag);
   }
 
-  if (
-    !narrative &&
-    ev.target.tone === "mean" &&
-    (report.score.total ?? 0) < 81 &&
-    entries.length &&
-    perspective
-  ) {
-    add(intro, "p", perspective);
-    add(intro, "p", strength);
-  } else {
-    const summary = (text, key) => {
-      const p = add(intro, "p", text);
-      if (!narrative) return;
-      // Never let general keyword scoring override a cover assessment.
-      p.dataset.summary = "ai";
-      emphasizePhrase(p, key);
-    };
-    const jobs=report.score.groups?.[0]?.lines?.filter(l=>l.work?.relevant && l.work.verified) || [];
-    const breadth=jobs.length>=2 ? jobs.map(l=>l.name).join("、")+"的"+jobs.length+"段经历都有具体实现与验证记录。" : "";
-    summary((narrative && breadth && !narrative.strength.includes("段") ? breadth : "")+(narrative?.strength || strength), narrative?.strengthKey);
-    const dense = entries.filter(e=>e.pointRows?.some(n=>n>=4));
-    const globalIssue=dense.length>=2 && !ev.blockers?.length && !report.notes?.some(n=>n.severity==="优先") &&
-      report.score.groups?.some(g=>g.label==="表达质量" && g.lines.some(l=>l.name==="精炼与可读性" && l.needsWork));
-    if(globalIssue && !/错误|失真|矛盾|冲突|不一致|泄漏|夸大|冒领/.test(narrative?.improvement||""))
-      add(intro,"p","先精简「"+dense.slice(0,2).map(short).join("」和「")+"」里超过三行的描述。把个人负责的改动和结果放在前面，保留关键测试条件，把方案比较留到面试再讲。");
-    else if (entries.length && (narrative || perspective))
-      summary(narrative?.improvement || perspective, narrative?.improvementKey);
+  // The model's two judgments are independent. Local evidence fills only
+  // missing fields, with priority independent of printed annotation order.
+  function localStrength() {
+    if(!entries.length) return "还没识别到完整的经历正文，暂时无法判断你的岗位优势。";
+    const sources=(profile?.entries||[]).filter(i=>entries[i]);
+    const lead=sources.find(i=>related.some(a=>a.entry===i)) ?? related[0]?.entry ?? sources[0];
+    const review=score.entryReviews?.find(r=>r.entry===lead);
+    if(profile?.label==="竞赛派") return "竞赛成绩是这份简历的亮点。比赛中如何分析问题、选择方案和验证结果，值得在面试时展开。";
+    if(profile?.label==="学院派" && !related.length) return "教育背景是这份简历里比较突出的部分。课程和研究中亲手解决过的问题，能进一步说明岗位能力。";
+    const mark=strengths.find(({n})=>n.entry===lead && n.rule==="decision")?.n;
+    if(mark && entries[lead] && !/投递|建议|补充/.test(mark.body))return "「"+short(entries[lead])+"」中，"+mark.body;
+    if (review?.text && entries[lead] && !/核对原始记录|不成立|冲突|不能证明|难以|不足|未写|不清|缺少/.test(review.text)) return "在「"+short(entries[lead])+"」中，"+review.text;
+    if (score.specialtySummary) return score.specialtySummary;
+    const names=evidence.filter(a=>a.entry===lead).slice(0,2).map(a=>a.name).join("和");
+    if(names && entries[lead]) return "「"+short(entries[lead])+"」体现了你在"+names+"方面的实践。";
+    if(has("C1","pass")) return "你已经写出了交付结果，读者能看出实际工作带来的变化。";
+    return "目前还不容易从简历里判断，你独立承担了哪些任务，以及工作最终带来了什么变化。";
   }
+  function localImprovement() {
+    if(!entries.length)return "";
+    const weight=n=> (n.severity==="优先"?30:n.severity==="建议"?20:10)
+      + (related.some(a=>a.entry===n.entry)?4:0)
+      + (n.dimension==="前后一致性"?5:n.dimension==="成果说服力"?4:n.dimension==="技术合理性"?2:1);
+    const risk=(report.notes||[]).filter(n=>n.type!=="亮点" && n.title && n.body &&
+      (["前后一致性","技术合理性","成果说服力"].includes(n.dimension) || n.type==="AI" && (n.severity==="优先" || (n.dimension==="表达质量" && /归因|冲突|因果|矛盾/.test(n.body)))))
+      .sort((a,b)=>weight(b)-weight(a) || (a.title+a.body).localeCompare(b.title+b.body,"zh"))[0];
+    const required=ev.abilities.filter(a=>a.sources.includes("JD 要求") && !a.used);
+    const gap=required.find(a=>!a.language);
+    if(risk && (!gap || weight(risk)>=20)) {
+      const name=entries[risk.entry] ? "「"+short(entries[risk.entry])+"」里，" : "";
+      const text=risk.rule==="cachePromise" ? "异步更新机制写清楚了，但还不能据此保证故障后数据也能恢复一致。" : risk.body;
+      return name + text;
+    }
+    if(gap) return "投递前，对照岗位要求的「"+gap.name+"」，检查简历有没有写清你做过的任务和验证方式。";
+    if(primary && !related.length && shown.length) return "已有经历可以说明相关经验，但还难判断你在「"+primary+"」的核心任务中承担过哪些职责。";
+    if(has("B1","partial") || has("B1","fail"))return "团队做成了什么比你个人做了哪些决定更清楚。找一个关键选择，讲讲你负责的部分。";
+    if(has("C2","partial") || has("C4","partial"))return "技术方案写得比成果归因更清楚。读者还不容易分辨哪些改善来自你的关键决策。";
+    if(has("L2","partial"))return "经历中的细节比较密集，把个人改动和结果放在前面，更容易让人看到重点。";
+    if(required.length) return "岗位提到「"+required[0].name+"」。如有实际使用经历，注明对应任务即可。";
+    if (evidence.length) return "面试前可以挑一次和「"+evidence[0].name+"」相关的技术取舍，准备说明当时的限制、备选方案和验证方法。";
+    return "";
+  }
+  const strength=narrative?.strength || localStrength();
+  const improvement=narrative?.improvement || localImprovement();
+  function summary(text,verified){
+    if(!text)return;
+    const p=add(intro,"p",text);
+    if(verified)p.dataset.summary="ai";
+  }
+  summary(strength,narrative?.strength);
+  if(improvement!==strength)summary(improvement,narrative?.improvement);
 
   const sample =
     has("A2", "partial") || issues.some(({ n }) => n.rule === "A2");
   const reasons = [...ev.blockers];
-  if (sample) reasons.push("仍有示例信息，请替换后再投递");
+  if(ev.reviewNotice) reasons.push(ev.reviewNotice);
+  if (report.run?.example)
+    reasons.push("仅根据脱敏后可见的内容和排版评分。补充原文或使用 AI 复评时，结果可能不同。");
+  else if (sample) reasons.push("仍有示例信息，请替换后再投递");
   if (!entries.length) reasons.push("未识别到经历正文");
   if (!report.sheets?.length) reasons.push("原稿截图缺失");
   if (report.score.incomplete) reasons.push("部分审阅未完成，暂不显示总分");
@@ -295,6 +193,8 @@ function renderCover(intro, meta, ev) {
     ? "部分完成"
     : ev.blockers.length
       ? "投递前需核对"
+      : report.run?.example
+        ? "脱敏示例 · 本地评分"
       : sample
         ? "含示例信息"
         : "需补充检查";
@@ -302,7 +202,7 @@ function renderCover(intro, meta, ev) {
   const box = add(tag, "div");
   reasons.forEach((reason) => add(box, "div", reason));
   document.addEventListener("click", (event) => {
-    if (!tag.contains(event.target)) tag.open = false;
+    if (event.target instanceof Node && !tag.contains(event.target)) tag.open = false;
   });
   tag.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -319,30 +219,17 @@ function roleReading(host, r) {
   const groups = add(layout, "div", "", "roleReading");
   if (plan) {
     const block = add(host,"section","","careerPlan");
-    const context = [plan.asOf,plan.label];
+    const context = [plan.asOf,r.target.stage];
     if(plan.campus) context.push(plan.graduation
-      ? (plan.estimated ? "预计 "+plan.graduation.slice(0,4)+" 届" : plan.graduation+" 毕业") + " · "+(Number(plan.graduation.slice(0,4))-1)+" 年秋招"
-      : "毕业月份未知，需核对招聘批次");
+      ? (plan.estimated ? "预计 "+plan.graduation.slice(0,4)+" 届" : plan.graduation+" 毕业")
+      : "届别待确认");
     if(plan.limited) context.push("近期仅准备投递和面试");
+    else if(plan.campus && plan.graduation && plan.label!==r.target.stage) context.push(r.target.stage==="日常实习" && /暑期|秋招|春招/.test(plan.label) ? "兼顾"+plan.label : plan.label);
     add(block,"div",context.join(" · "),"careerMeta");
     add(block,"h3",plan.title);
     add(block,"p",plan.route);
-    if(plan.room || (plan.depth && plan.campus)) add(block,"p",plan.decision);
-    if(plan.depth && report.score.strategy && (plan.room || !plan.campus)) add(block,"p",report.score.strategy);
-    const leads = (report.score.directions||[]).filter(d=>roles.includes(d.name)).map(d=>{
-      const best=r.abilities.filter(a=>a.used && entries[a.entry] && supportsRole(a,d.name))
-        .sort((a,b)=>b.order-a.order)[0];
-      return best && {name:d.name,entry:best.entry,skill:best.name};
-    }).filter(Boolean);
-    const advice=r.advice;
-    if(advice && entries[advice.ref.entry]?.points[advice.ref.point]?.includes(advice.ref.quote)){
-      add(block,"h3","面试前，先准备「"+short(entries[advice.ref.entry])+"」");
-      add(block,"p",advice.action);
-      add(block,"p","可以暂缓 · "+advice.defer);
-      add(block,"p","试着回答 · "+advice.question);
-    }
-    const separate = leads.length>1 && new Set(leads.map(x=>x.entry)).size>1;
-    if(separate) add(block,"p","可以准备两版简历，保留相同的事实和数据。"+leads.slice(0,2).map(x=>x.name+"版先写「"+short(entries[x.entry])+"」的"+x.skill).join("，")+"。");
+    const neighbor = plan.pitches?.find(p=>p.adjacent && p.angle && entries[p.entry]);
+    if(neighbor) add(block,"p","也可以了解「"+neighbor.role+"」。「"+short(entries[neighbor.entry])+"」"+neighbor.angle);
     const timeline = add(layout,"aside","","jobTimeline");
     add(timeline,"h3","接下来怎么准备");
     const list = add(timeline,"ol");
@@ -354,6 +241,14 @@ function roleReading(host, r) {
     if(plan.campus) add(timeline,"small","招聘批次和截止时间以企业公告为准。");
   }
   host.append(layout);
+  const advice = r.advice;
+  if(plan && advice && entries[advice.ref.entry]?.points[advice.ref.point]?.includes(advice.ref.quote)){
+    const panel=add(host,"section","","interviewPrep");
+    add(panel,"h3","面试追问 · "+short(entries[advice.ref.entry]));
+    add(panel,"p",advice.question);
+    add(panel,"p",advice.action);
+    if(advice.defer && !/刷.{0,8}题|重复刷/.test(advice.defer)) add(panel,"div","可以暂缓 · "+advice.defer,"careerMeta");
+  }
   let collapsed = [];
   window.addEventListener("beforeprint", () => {
     collapsed = [...host.querySelectorAll(".roleReading details:not([open]), .jobMatrix:not([open])")];
@@ -368,17 +263,6 @@ function roleReading(host, r) {
     );
     return;
   }
-  if(r.candidates?.length){
-    const hints=add(host,"section","","careerPlan");
-    add(hints,"h3","值得核对的经历");
-    add(hints,"div","以下关联尚未确认。若确实承担了相关任务，可补充自己的具体做法。","careerMeta");
-    for(const item of r.candidates.slice(0,3)){
-      const line=add(hints,"p");
-      add(line,"strong",item.name+" · ");
-      line.append(item.quote);
-    }
-  }
-
   const prompts = {
     服务开发: "一个接口的职责、请求流程和异常返回",
     数据存储: "读写路径、数据规模和一致性取舍",
@@ -412,12 +296,10 @@ function roleReading(host, r) {
   const jd = r.abilities.filter((a) =>
     a.sources.some((s) => s.startsWith("JD ")),
   );
-  if (jd.length) directions.push(["岗位要求", jd]);
   function matrix(label, headers, rows) {
     if (!rows.length) return;
     const fold = add(host, "details", "", "jobMatrix");
     add(fold,"summary",label);
-    fold.open = headers[0] === "岗位要求";
     const area = add(fold, "div", "", "comparison");
     const table = add(area, "table");
     table.setAttribute("aria-label", label);
@@ -448,7 +330,7 @@ function roleReading(host, r) {
     ["岗位要求", "证据强度", "对应原文"],
     jd.map((a) => [
       (a.sources.includes("JD 加分") ? "优先 · " : "必备 · ") + a.name,
-      a.label,
+      a.label==="未检出"?"待确认":a.label,
 
       entries[a.entry] && a.quote
         ? short(entries[a.entry]) + " · " + (a.excerpt || a.quote)
@@ -457,163 +339,40 @@ function roleReading(host, r) {
           : "暂未找到对应经历",
     ]),
   );
+  if (directions.length>1) {
+    const rows=entries.flatMap((entry,i)=>{
+      const cells=directions.map(([,items])=>topicsFor(items.filter(a=>a.used && a.entry===i)));
+      const supported=cells.filter(Boolean);
+      return new Set(supported).size>1 ? [[short(entry),...cells]] : [];
+    });
+    matrix("同一段经历，投不同方向时突出什么",["经历",...roles],rows);
+  }
   for (const [role, items] of directions) {
     const el = add(groups, "details");
-    el.open = directions.length <= 2 || role === roles[0] || items === jd;
+    el.open = directions.length <= 2 || role === roles[0];
     const heading = add(el, "summary");
-    if(items !== jd) add(heading, "small", role === roles[0] ? "主方向" : "备选方向");
+    add(heading, "small", role === roles[0] ? "主方向" : "备选方向");
     add(heading, "strong", role);
-    const match = report.score.directions?.find(d => d.name === role);
-    if(items !== jd && match?.scores[0] != null)
-      add(heading, "span", (match.byJD ? "岗位要求匹配 " : "方向分 ") + match.scores[0] + " 分");
-    const focus = report.score.projectFocus?.find(f=>f.name===role);
-    if (focus) {
-      add(el,"h4","篇幅有限时优先保留");
-      const picks = focus.picked.map(({entry,skills},i)=>
-        (i ? "用" : "重点写") + "「" + short(entries[entry]) + "」" +
-        (i ? "补充" : "中的") + skills.slice(0,2).join("、"));
-      add(el,"p",picks.join("，") + "。其他项目中重复的功能介绍可以精简。");
+    const pitch = plan?.pitches?.find(p=>p.role===role && !p.adjacent);
+    const legacy = !plan?.pitches && items.find(a=>a.used && entries[a.entry]);
+    const entry = entries[pitch?.entry ?? legacy?.entry];
+    const skill = pitch?.skill || legacy?.name;
+    const explain = name=>Object.hasOwn(prompts,name) ? prompts[name] : "你在「"+name+"」中做的选择和验证";
+    if (entry && skill) {
+      add(el,"h4",(pitch?.transfer ? "可迁移的经验" : "先讲")+" · "+short(entry));
+      add(el,"p",pitch?.angle || "讲清"+explain(skill)+"。");
+      const focus = report.score.projectFocus?.find(f=>f.name===role);
+      const second = focus?.picked.find(p=>entries[p.entry] && entries[p.entry]!==entry && p.skills.some(s=>s!==skill));
+      if(second && !pitch?.angle)
+        add(el,"p","篇幅允许时，用「"+short(entries[second.entry])+"」补充"+second.skills.filter(s=>s!==skill).slice(0,2).join("、")+"。");
     }
-    add(el, "h4", items === jd ? "已有依据" : "简历里先讲什么");
-    const byEntry = new Map();
-    for (const a of items.filter((a) => a.used && entries[a.entry])) {
-      if (!byEntry.has(a.entry)) byEntry.set(a.entry, []);
-      byEntry.get(a.entry).push(a);
+    const gap = items.find(a=>!a.language && a.level<.75 && a.required && !a.scoped && a.name!==skill)
+      || (!entry && items.find(a=>!a.language && Object.hasOwn(prompts,a.name)));
+    if (gap || !entry || pitch?.transfer) {
+      add(el,"h4","投递前核对","roleGap");
+      add(el,"p",gap ? "如果做过「"+gap.name+"」，补充"+explain(gap.name)+"。"
+        : "找一项与目标职责直接相关的任务，说明自己做过的部分和验证结果。");
     }
-    if (!byEntry.size)
-      add(
-        el,
-        "p",
-        items === jd
-          ? "暂未找到与这些要求对应的具体做法。"
-          : "简历里暂未找到能直接支撑这一方向的实践。",
-      );
-    if (roles.length <= 1 && items !== jd)
-      for (const [index, hits] of [...byEntry].sort(
-        (a, b) => b[1].length - a[1].length,
-      )) {
-        const line = add(el, "p");
-        add(line, "strong", short(entries[index]));
-        line.append("　" + topicsFor(hits));
-      }
-    const strongest = [...byEntry].sort(
-      (a, b) =>
-        Math.max(...b[1].map((h) => h.order)) -
-        Math.max(...a[1].map((h) => h.order)),
-    )[0];
-    if (strongest) {
-      const [idx, hits] = strongest;
-      const selected = hits.slice().sort((a, b) => b.order - a.order)[0];
-      const review = r.checks.find(
-        (c) =>
-          c.id === "M5" &&
-          c.entry === idx &&
-          c.state === "pass" &&
-          c.note.includes(selected.name),
-      );
-      add(
-        el,
-        "p",
-        review?.note ||
-          (items === jd
-            ? "「" +
-              short(entries[idx]) +
-              "」中有" +
-              selected.name +
-              "的应用实例" +
-              (selected.sources.includes("JD 加分") ? "，可作为加分项。" : "。")
-            : ""
-          ).trim() ||
-          (roles.length>1 ? "投"+role+"时，把「" : "先讲「") +
-            short(entries[idx]) +
-            "」的" +
-            selected.name +
-            (roles.length>1 ? "放在前面，讲清" : "，讲清") +
-            (Object.hasOwn(prompts, selected.name)
-              ? prompts[selected.name]
-              : "个人负责的环节及验证方式") +
-            "。",
-      );
-    }
-    const gaps = items.filter(
-      (a) => !a.used && items === jd && a.sources.includes("JD 要求"),
-    );
-    // Attribute a gap only to the same paragraph as the demonstrated skill.
-    const evidence =
-      !gaps.length &&
-      r.checks.find(
-        (c) =>
-          ["C2", "C3", "C4"].includes(c.id) &&
-          c.state === "partial" &&
-          c.quote &&
-          byEntry
-            .get(c.entry)
-            ?.some(
-              (a) =>
-                a.required &&
-                a.quote &&
-                entries[c.entry].points.some(
-                  (p) => p.includes(a.quote) && p.includes(c.quote),
-                ),
-            ),
-      );
-    const applied = items.filter(a => a.used && !a.verified && a.required);
-    if (!gaps.length && !evidence && !applied.length) continue;
-    add(el, "h4", gaps.length ? "还差在哪里" : "还可以补什么", "roleGap");
-    if (evidence) {
-      const fragment = evidence.quote.match(
-        /(?:提升|提高|降低|减少|缩短|下降|增长).{0,10}\d+(?:\.\d+)?\s*[%％]/,
-      )?.[0];
-      const topic = evidence.quote.match(/^([^：:。]{2,22})[：:]/)?.[1];
-      add(
-        el,
-        "p",
-        "「" +
-          short(entries[evidence.entry]) +
-          "」" +
-          (topic ? "的" + topic : "") +
-          (evidence.id === "C2" && fragment
-            ? "写了「" +
-              fragment +
-              "」。补一句和哪个版本或时间段相比，保留相对值即可。"
-            : " · " + evidence.note),
-      );
-      continue;
-    }
-    if (!gaps.length) {
-      const a =
-        applied.find((x) => Object.hasOwn(prompts, x.name)) || applied[0];
-      const scene = entries[a.entry]
-        ? "在「" + short(entries[a.entry]) + "」里，"
-        : "";
-      const topic = a.quote?.match(/^([^：:。]{2,22})[：:]/)?.[1];
-      const result = a.name === "服务开发" ? "一次异常请求下接口实际返回了什么"
-        : a.name === "数据存储" ? "如何检查更新后的数据是否正确"
-        : a.name === "可靠性" ? "故障重放后系统是否恢复到预期状态"
-        : "用什么实际结果判断这项改动有效";
-      add(el,"p",scene+"「"+(topic || a.name)+"」已写出做法。如有验证记录，可用一句话说明"+result+"。");
-      continue;
-    }
-    for (const [label, subset] of [
-      ["正文提到「#」，但没有写清具体做法。", gaps.filter((a) => a.mentioned)],
-      ["「#」只出现在技能栏。", gaps.filter((a) => a.label === "仅技能栏")],
-      [
-        "暂未找到能体现「#」的经历。",
-        gaps.filter((a) => !a.mentioned && a.label !== "仅技能栏"),
-      ],
-    ]) {
-      if (subset.length)
-        add(
-          el,
-          "p",
-          label.replace("#", () => subset.map((a) => a.name).join("、")),
-        );
-    }
-    const gap = gaps.find((a) => Object.hasOwn(prompts, a.name)) || gaps[0];
-    const hint = Object.hasOwn(prompts, gap.name)
-      ? prompts[gap.name]
-      : "你负责的任务、具体做法和验证结果";
-    add(el, "p", "如有相关实践，可补充" + hint + "。");
   }
 }
 
@@ -625,6 +384,12 @@ function quickTake(host, text) {
 function experienceTake(lines, reviews, work) {
   const lead = lines.find(l => l.entry != null);
   const job = lead?.work;
+  // A conservative job classification can coexist with verified point-level evidence.
+  if (work && lines.some(l => l.work && !l.work.relevant && l.entry != null &&
+      report.evaluation?.abilities?.some(a => a.used && !a.language && a.entry === l.entry &&
+        supportsRole(a, report.evaluation.target.roles[0])))) {
+    return "已有与目标岗位相关的实践，面试时可以从具体负责的任务讲起";
+  }
   if (work && reviews.length>1) return report.score.overview?.work || "多段工作经历的职责与成果详见下方";
   if (work && job?.substantial) {
     const e = entries[lead.entry];
@@ -670,8 +435,13 @@ function directionPanel(host, phase) {
         : !matched.missing.length ? "的核心能力都有实践支撑"
         : matched.strengths.length > matched.missing.length ? "的多数核心能力有实践支撑"
         : "有部分相关实践，覆盖还不全面";
-      const jdGap = !main.byJD && main.jdMatch && main.jdMatch.matched < main.jdMatch.required;
-      quickTake(host,subject+coverage+(jdGap ? "，主投职位仍有必备项待确认" : comparable && matched.strengths.length ? "，在所选方向中最匹配" : ""));
+      const jdGap = main.jdMatch && main.jdMatch.matched < main.jdMatch.required;
+      if(main.byJD && jdGap) {
+        const gaps=main.requirements.filter(q=>!q.optional && !q.applied);
+        const first=gaps[0];
+        quickTake(host,(main.jdMatch.matched?"部分岗位要求有实践支撑，":"")+
+          (first ? "「"+first.name+"」"+(gaps.length>1?"等必备项":"")+"还需确认" : "岗位必备项仍需确认"));
+      } else quickTake(host,subject+coverage+(jdGap ? "，主投职位仍有必备项待确认" : comparable && matched.strengths.length ? "，在所选方向中最匹配" : ""));
     }
   }
   const list = add(host,"div","","fitList");
@@ -698,11 +468,13 @@ function directionPanel(host, phase) {
     add(track,"i").style.width=score+"%";
     if(current || score===r.scores[0]){
       const evidence = [];
+      if(r.core?.length) evidence.push(r.core.slice(0,3).join("、")+"有深入实践");
+      if(r.transferable?.length) evidence.push(r.transferable.slice(0,2).join("、")+"有可迁移的经验");
       if(r.verified.length) evidence.push(r.verified.join("、")+"有结果验证");
       if(r.applied.length) evidence.push(r.applied.join("、")+"有实际应用");
-      if(r.missing.length) evidence.push("尚未看到"+r.missing.join("、")+"的应用实例");
+      if(!r.strengths.length && !r.transferable?.length) evidence.push("暂未看到直接相关的任务");
       add(line,"p",evidence.join("。")+"。");
-      if (r.specialties?.length) add(line,"p","专项实践（不额外加分） · "+r.specialties.join("、"));
+      if (r.specialties?.length) add(line,"p","专项实践 · "+r.specialties.join("、"));
     }
   }
   const main = rows[0];
@@ -717,7 +489,7 @@ function directionPanel(host, phase) {
     for(const q of [...main.requirements].sort((a,b)=>Number(a.optional)-Number(b.optional))){
       const row=add(jd,"div");
       add(row,"span",q.name+(q.optional?"（优先）":"（必备）"));
-      const state=q.applied?"有实践":q.evidence==="仅技能栏"?"仅技能栏":q.evidence==="正文提及"?"仅提及":"待确认";
+      const state=q.applied?"有实践":q.evidence==="仅技能栏"?"仅技能栏":q.evidence==="正文提及"?"仅提及":q.evidence==="可迁移实践"?"可迁移":"待确认";
       add(row,"span",state,q.applied?"met":q.optional?"optional":"");
     }
   } else if(rows.length>1 && measured.length) add(host,"div","★ 为主方向，各方向独立评估。","fitFoot");
@@ -738,15 +510,12 @@ function renderCompetition(root, d) {
         !["unknown", "na"].includes(c.state) &&
         c.assessment,
     )?.assessment;
-  const part = (l, name) => l.parts?.find((p) => p.name === name);
+  const part = (l, rule) => l.parts?.find((p) => p.rule === rule);
   const full = (l, n) => {
     const p = part(l, n);
     return p && !p.needsWork;
   };
-  const kind =
-    { 实习与工作: "工作实践", 项目质量: "项目", 方向匹配度: "岗位匹配" }[
-      d.label
-    ] || d.label;
+  const kind = d.readingKind ?? d.label;
   const reading = ev.readings?.find((r) => r.kind === kind);
   add(root, "h3", kind === "岗位匹配" ? "方向匹配度" : d.label);
   const host = add(root, "div", "", "scoreReason");
@@ -759,11 +528,11 @@ function renderCompetition(root, d) {
     if (title) add(box, "strong", title);
     if (text) add(box, "p", text);
   }
-  if (kind === "教育背景") {
-    const field = (name) =>
-      lines.find((l) => l.name === name)?.reason;
-    const degree = field("学历")?.startsWith("学历待确认") ? "" : field("学历"),
-      subject = d.lines.find(l=>l.name==="专业相关性"),
+  if (d.id === "education") {
+    const field = (rule) =>
+      lines.find((l) => l.rule === rule)?.reason;
+    const degree = field("degree")?.startsWith("学历待确认") ? "" : field("degree"),
+      subject = d.lines.find(l=>l.rule==="major"),
       major = subject?.majorLabel,
       band = d.lines.find(l=>l.school)?.school;
     const honors=(report.score.extra?.lines || []).filter(m=>["school","grade","scholarship"].includes(m.symbol));
@@ -771,12 +540,12 @@ function renderCompetition(root, d) {
     const evidence = [band, major, degree, rank].filter(Boolean);
     quickTake(host,subject?.summary || "教育信息有限，暂时看不出专业匹配度");
     const profile = add(host,"div","","educationFacts");
-    if(!degree && d.lines.some(l=>l.name==="学历")) add(host,"p","简历里还没看清学历。");
+    if(!degree && d.lines.some(l=>l.rule==="degree")) add(host,"p","简历里还没看清学历。");
     const labels = new Set([...honors.filter(m=>m.symbol!=="school" || !band).map(m => m.name), ...evidence]);
     for (const label of labels) add(profile,"span",label);
     return;
   }
-  if (kind === "视觉排版") {
+  if (d.id === "visual") {
     host.classList.add("layoutReview");
     const review = report.score.visualReview;
     if (review?.lines.some(line => line.parts)) {
@@ -784,6 +553,11 @@ function renderCompetition(root, d) {
       const issues = measured.filter(p => p.order >= 0)
         .sort((a,b) => a.order-b.order);
       const advice = {
+        clip:"文字可能超出页面，调整位置后请核对导出效果。",
+        overlap:"文字有重叠，请拉开相邻行并检查遮挡。",
+        assets:"请检查缺失的图片或图标，重新导出确认。",
+        orphan:"把落单的标题或末行与正文排在同一页。",
+        balance:"调整末页的内容分布，再核对分页。",
         size:"正文偏小，建议稍微放大字号，再检查分页。",
         leading:"多行正文读起来有些挤，建议适当增加行距。",
         bold:"加粗内容较多，建议只突出关键动作和结果。",
@@ -805,7 +579,7 @@ function renderCompetition(root, d) {
       };
       const first=issues[0];
       quickTake(host, first ? explain(first) : d.score==null ? "排版信息不足，建议对照原稿检查" :
-        "已检查的排版项目没有明显问题");
+        review.highlight || "已检查的排版项目没有明显问题");
       const box=add(host,"div","","measurements");
       box.setAttribute("role","group");
       box.setAttribute("aria-label","排版检测明细");
@@ -816,11 +590,26 @@ function renderCompetition(root, d) {
         add(el,"span",text);
       };
       const shown=new Set([first && explain(first)]);
+      const causes = new Set();
+      const cause = p=>["cluster","length"].includes(p.id) ? "length" : p.id;
+      if(first)causes.add(cause(first));
       for(const p of issues.slice(1)){
         const text=explain(p);
-        if(shown.has(text)||first?.id==="length"&&p.id==="cluster")continue;
+        if(shown.has(text)||causes.has(cause(p)))continue;
+        if(causes.size>=3)break;
+        causes.add(cause(p));
         shown.add(text);
         row(box,p.name,text,true);
+      }
+      const other=issues.filter(p=>!causes.has(cause(p)));
+      if(other.length){
+        const details=add(box,"details","","visualRules");
+        add(details,"summary","查看其他排版建议");
+        for(const p of other) {
+          if(causes.has(cause(p)))continue;
+          causes.add(cause(p));
+          row(details,p.name,explain(p),true);
+        }
       }
       const normal=measured.filter(p=>p.order<0 && p.level==="通过");
       const more=review.lines.flatMap(l=>{
@@ -839,7 +628,7 @@ function renderCompetition(root, d) {
     const metric = (id) => status(id)?.note.split("。")[0];
     const typography = ["D1","D2","D4","D5","D6","D7","D8"].some(issue);
     const structure = ["D3","D9"].some(issue);
-    const scan = d.lines.find(l=>l.name==="扫读负担");
+    const scan = d.lines.find(l=>l.rule==="scan");
     const flow = (scan && scan.needsWork) || ["L1","L2","L3"].some(issue);
     const comfortable = ["D1","D2"].every(id=>status(id)?.state==="pass");
     quickTake(host, [typography,structure,flow].filter(Boolean).length>=2
@@ -850,6 +639,7 @@ function renderCompetition(root, d) {
       : flow ? "局部排版影响了整页的阅读连贯性"
       : comfortable ? voice("字号和行距都挺合适，读起来很舒服","字号和行距都很合适，正文读起来很顺","字号、行距都合适，排版没拖后腿")
       : "排版信息有限，暂时看不出整体阅读效果");
+    /** @type {[string, (string|boolean)[]][]} */
     const rows = [
       [
         "字体与字号",
@@ -916,7 +706,7 @@ function renderCompetition(root, d) {
         add(row, "strong", name);
         if(flagged[i])row.classList.add("flagged");
         const failed=groups[i].some(id=>status(id)?.state==="fail");
-        if (!allPassed) add(row.firstChild,"small",failed?"需修正":flagged[i]?"可优化":passed(i)?"正常":"仅供参考");
+        if (!allPassed) add(row.firstElementChild,"small",failed?"需修正":flagged[i]?"可优化":passed(i)?"正常":"仅供参考");
         add(row, "span", detail.join(" · "));
       }
     }
@@ -926,30 +716,43 @@ function renderCompetition(root, d) {
     for(const l of lines){
       const category=add(host,"h4",l.name,"bonusCategory earnedCategory");
       category.dataset.bonus=l.symbol;
-      category.dataset.tier=l.name;
+      category.dataset.tier=String(!!l.rare);
       add(category,"span",honorPoints(l));
-      if(l.symbol==="code" && l.occurrences?.length) l.occurrences.forEach(reason=>item("",reason));
+      if(l.occurrences?.length) l.occurrences.forEach(reason=>item("",reason));
       else item("",l.reason);
     }
     return;
   }
-  if (kind === "科研论文") {
+  if (d.id === "research") {
     const paper = lines[0];
-    quickTake(host,report.score.overview?.research || "研究贡献需要结合论文内容判断");
+    quickTake(host,report.score.overview?.research || "可以从个人贡献、研究方法和实验结果看研究能力。");
     if (reading) return item("",reading.assessment);
     if (!paper) return;
     return item(
       paper.name + " · " + paper.reason,
-      full(paper, "实验设计")
+      full(paper, "experiment")
         ? "你交代了实验对照和数据条件，研究结论有可供核对的基础。"
         : "你的研究经历已有记录，但对照实验和数据条件还不足以判断改进幅度。",
     );
   }
-  if (kind === "岗位匹配") {
+  if (d.id === "matching") {
     directionPanel(host,0);
     return;
   }
-  if (kind === "表达质量") {
+  if (d.id === "writing") {
+    const writingSummary = lines.find(l=>l.name==="清晰与易读");
+    if (writingSummary) {
+      quickTake(host,writingSummary.summary);
+      const ref=writingSummary.example;
+      if(ref){
+        const drafts=notesByIndex.filter(({n})=>n.entry===ref.entry && n.edit?.draft &&
+          n.edit.original?.includes(ref.quote));
+        if(drafts.length===1) item("可以这样写",drafts[0].n.edit.draft.replace(/\*\*/g,""));
+        else if(ref.quote.length<=90 && !writingSummary.summary?.includes(ref.quote))
+          item("原句摘录",ref.quote);
+      }
+      return;
+    }
     const names = {"STAR 叙事":"STAR 叙事","具体性":"表达具体性","职责与措辞":"职责与措辞","成果与归因":"成果归因","逻辑与专业表达":"逻辑与指代","精炼与可读性":"精炼程度"};
     const labels = {
       "STAR 叙事":["叙述完整","叙述不完整"],
@@ -959,7 +762,7 @@ function renderCompetition(root, d) {
       "逻辑与专业表达":["逻辑清楚","指代待厘清"],
       "精炼与可读性":["简洁","略显冗长"]
     };
-    const star = lines.find(l=>l.name==="STAR 叙事");
+    const star = lines.find(l=>l.rule==="star");
     quickTake(host,star?.summary || "可评估的经历太少，暂时看不出整体叙述是否完整");
     const grid=add(host,"dl","","writingGrid");
     for(const l of lines) {
@@ -971,7 +774,7 @@ function renderCompetition(root, d) {
     }
     return;
   }
-  const work = kind === "工作实践";
+  const work = d.id === "experience";
   const reviews = report.score.entryReviews?.filter(r=>r.work===work && entries[r.entry]) || [];
   if (!reviews.length) return quickTake(host,work
     ? "暂时没有可评估的实习或工作记录。"
@@ -981,8 +784,10 @@ function renderCompetition(root, d) {
     const e=entries[review.entry];
     const box=add(host,"div","","readingPoint experienceReview");
     const header=add(box,"div","","reviewTitle");
-    add(header,"strong",short(e));
-    box.dataset.entry = review.entry;
+    const title = add(header,"strong");
+    if (work || !exampleProject || !e.heading?.endsWith("github.com/" + exampleProject.repository) ||
+        !linkExampleProject(title, short(e) + " ↗")) title.textContent = short(e);
+    box.dataset.entry = String(review.entry);
     const medals=(report.score.extra?.lines||[]).filter(l=>(l.entry===review.entry || l.sourceEntries?.includes(review.entry)) && !(review.workAward && l.symbol==="work"));
     if(review.workAward) add(header,"span",review.workAward,"goldTag");
     for(const m of medals) add(header,"span",m.name,"goldTag");
@@ -991,7 +796,7 @@ function renderCompetition(root, d) {
       !/缺少验证|验证不足|缺少指标|未给出指标|缺少对照/.test(reading.assessment) ? reading.assessment : "";
     add(box,"p",summary || review.text);
     const line=lines.find(l=>l.entry===review.entry);
-    const proof=line?.parts?.find(p=>p.name===(work?"交付与验证":"工程价值"));
+    const proof=line?.parts?.find(p=>p.rule===(work?"delivery":"engineering"));
     if(proof?.needsWork && proof.reason) add(box,"small",proof.reason+"。");
   }
 }

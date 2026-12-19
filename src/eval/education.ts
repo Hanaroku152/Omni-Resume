@@ -21,6 +21,9 @@ export function educationRecord(text: string) {
   for (const raw of text.split(/[\n；;]/)) {
     const line = raw.trim();
     if (!line) continue;
+    // An exchange or a visit at another institution is not a new degree.
+    if (/(?:交换生|海外交换|交换学习|交换项目|交换研修|交换经历|访学|访问学生|exchange student|visiting student)/i.test(line) &&
+        !/正式就读|攻读|获(?:得)?(?:硕士|学士|博士)学位|(?:本科|硕士|博士).{0,18}(?:期间|曾赴)/.test(line))continue;
     // Ignore prospective qualifications, including suffixes such as 硕士（拟录取）.
     if (
       /拟录取|待入学|尚未入学|申请中|未入学/.test(line) &&

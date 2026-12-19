@@ -569,12 +569,14 @@ li::marker {
   font-size: 14px;
   margin: 6px 0;
 }
-.careerPlan {margin:24px 0 44px; color:#1d304c; break-inside:avoid}
-.careerPlan .careerMeta {font-size:14px;line-height:1.7;color:#596c81}
-.careerPlan h3 {margin:12px 0;font-size:clamp(20px,2vw,26px)}
-.careerPlan p {font-size:16px;line-height:1.8;color:#435b77;margin:6px 0;max-width:54em}
+.careerPlan,.interviewPrep {overflow-wrap:anywhere;margin:24px 0 44px; color:#1d304c; break-inside:avoid}
+.careerPlan .careerMeta,.interviewPrep .careerMeta {font-size:14px;line-height:1.7;color:#596c81}
+.careerPlan h3,.interviewPrep h3 {margin:12px 0;font-size:clamp(20px,2vw,26px)}
+.careerPlan p,.interviewPrep p {font-size:16px;line-height:1.8;color:#435b77;margin:6px 0;max-width:54em}
 
-.jobGuide {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(32px,6vw,84px);margin:30px 0}
+.interviewPrep h3 {font-size:18px}
+.interviewPrep p:first-of-type {color:var(--ink);font-weight:600}
+.jobGuide {overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(32px,6vw,84px);margin:30px 0}
 .jobGuide:not(:has(.jobTimeline)),.jobGuide:has(.roleReading:empty){grid-template-columns:1fr}
 .jobGuide .roleReading {display:block;margin:0;min-width:0}
 .jobGuide .roleReading:empty {display:none}
@@ -2012,9 +2014,6 @@ main .questions li strong.keyPhrase {
 .scoreHero .jdCheck .jdCaption { color:var(--muted); font-size:13px }
 .scoreHero .jdCheck .jdCaption + small { margin-left:0 }
 
-.forecastRoutes:not([hidden]){display:flex;gap:3px;padding:4px;margin-top:14px;background:#20395809;border-radius:12px}
-.forecastRoutes button{flex:1;border:0;border-radius:9px;padding:9px 2px;background:none;color:inherit;font:inherit;cursor:pointer}
-.forecastRoutes button[aria-pressed=true]{background:white;color:#1c304b;font-weight:600;box-shadow:0 1px 4px #20395816}
 
 
 .scoreHero .visualRules summary {

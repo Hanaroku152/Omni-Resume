@@ -102,6 +102,8 @@ it("只标原文已有的量化结果", () => {
     "延迟从 40ms 降至 20ms",
   );
   expect(resultMark("计划将延迟从 40ms 降至 20ms。")).toBeUndefined();
+  const bounded = "耗时从 5 秒以上降至 2 秒以内";
+  expect(resultMark(bounded)?.quote).toBe(bounded);
   expect(resultMark("日均处理 20 万条日志")?.quote).toContain("20 万条日志");
 });
 

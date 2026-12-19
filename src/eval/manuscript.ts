@@ -1,5 +1,6 @@
 import { resultMark } from "./editorial";
 import { entryEvidence } from "./practice";
+import { windowCheck } from "./proofContext";
 import { proofIssues, sourceOrder, type Finding } from "./proofIssues";
 import { placeholderMatches } from "../placeholders";
 import { ambiguousLatency, cachePromise } from "./proofAdvice";
@@ -34,6 +35,8 @@ export type Sheet = {
   regions: Region[];
 };
 export type Note = {
+  impact?:import("./proofReview").Impact;
+  reviewId?:string;
   margin?: "精简" | "拆分" | "去重";
   fill?: string;
   alternatives?: string[];
@@ -176,14 +179,24 @@ export function annotate(
     const ids = e.pointIds?.filter((_, i) => e.points[i].includes(quote)) ?? [];
     return ids.length === 1 ? ids[0] : undefined;
   }
-  for (const c of r.checks) {
+  // Keep generic checks for local/partial reviews. Once the same aspect has
+  // been read in this entry, do not present its lexical fallback as a second opinion.
+  const reviewed = new Set(r.checks.filter(c=>c.entry!=null && /^M[126]$/.test(c.id) &&
+    (c.state==="pass" || (c.state==="partial"||c.state==="fail") && c.comments?.length))
+    .map(c=>c.entry+"."+c.id));
+  const fallbackFor:Record<string,string>={B1:"M6",B2:"M1",B3:"M1",C1:"M2"};
+  for (const [checkIndex,c] of r.checks.entries()) {
+    if(!c.comments?.length && c.entry!=null && reviewed.has(c.entry+"."+fallbackFor[c.id]))continue;
+    if(c.id==="C3" && c.entry!=null && r.checks.some(v=>v.id==="M2" && v.state==="pass" &&
+        v.entry===c.entry && !!c.quote && v.comments?.some(m=>m.refs.some(t=> t.point!=null &&
+          entries[c.entry!]?.points[t.point]?.includes(c.quote!)))))continue;
     if (
       (c.state !== "fail" && c.state !== "partial") ||
       ["A2", "L1"].includes(c.id)
     )
       continue;
     if (c.comments?.length) {
-      for (const comment of c.comments) {
+      for (const [commentIndex,comment] of c.comments.entries()) {
         const refs = comment.refs.map((v) => ({
           id:
             v.id ??
@@ -200,12 +213,11 @@ export function annotate(
             title: c.title,
             entry: c.entry,
             rule: c.id,
+            reviewId:"m"+checkIndex+"."+commentIndex,
             body: comment.note,
             type: "AI",
-            severity:
-              c.state === "fail" && r.kinds?.[c.entry ?? -1] !== "开源贡献"
-                ? "优先"
-                : "建议",
+            // A low dimension score alone does not establish a factual error.
+            severity: "建议",
           },
           refs,
         );
@@ -340,13 +352,14 @@ export function annotate(
         .split(/[。，；]/)
         .find(delta);
       attach({
-        title: /命中|召回|准确率/.test(result ?? "")
+        title: /命中|召回/.test(result ?? "")
           ? "检索效果有对照"
           : /传输量|流量|加载/.test(result ?? "")
             ? "性能收益有数据支撑"
             : "保留这组前后对照",
         type: "亮点",
         rule: "C1",
+        entry:i,
         quote: result ?? point,
         lineId: locate(i, point),
         body: /命中/.test(result ?? "") && comparisonEvidence(point).corpus
@@ -403,26 +416,27 @@ export function annotate(
       lineId,
       quote: a.quote,
       body:
-        a.label === "正文提及"
-          ? "经历中提到了这项要求，但没有找到具体用法。可以补上你负责的环节和验证过程。"
-          : "未在经历中找到直接支撑。若确实做过，写明在哪个任务中用到它。",
+        a.label === "可迁移实践"
+          ? "这段经验与岗位有关。若也在目标场景中做过，补上你亲自处理的任务。"
+          : a.label === "正文提及"
+          ? "对照岗位要求，检查这段经历是否写清了你负责的环节和验证过程。"
+          : "核对这段经历与岗位要求的关系。若确实用过，写明具体任务。",
     });
   }
   proofIssues(entries, findingsAI, attach);
+  for(const [entry,e] of entries.entries()){
+    const indices=windowCheck(e.points);
+    if(!indices || !e.pointIds || notes.some(n=>n.entry===entry &&
+      (n.rule==="dataLeakage" || /(?:截止|截至|预测时|曝光前|未来数据|未来记录|特征.{0,20}(?:穿越|泄漏|泄露|验证期)|(?:验证期|未来信息).{0,18}(?:特征|统计))/.test(n.body) &&
+        indices.some(index=>e.pointIds?.[index]===n.lineId || n.targets?.some(t=>t.id===e.pointIds?.[index])))))continue;
+    const anchors=indices.map(i=>({id:e.pointIds![i],exact:e.points[i]}));
+    if(anchors.every(a=>a.id))attach({rule:"featureWindow",entry,type:"建议",impact:"core",dimension:"成果说服力",
+      title:"核对特征的统计截止时间",body:"如果统计窗口包含预测时还看不到的记录，离线结果可能偏高。核对每条样本用了哪个时间点之前的数据，再决定是否需要重测。"},anchors);
+  }
   // Compare explicit skill claims with experience locally.
   if(skills){
     const evidence = entries.flatMap(e=>e.points.map(asserted)).join(" ");
     const skillLines=lines.filter(line=>line.text && skills.includes(line.text));
-    const backend=skillLines.find(line=>/^(?:后端开发|服务端开发|后端技术|后端工程)[：:]/.test(line.text));
-    const serviceWork=entries.filter(e=>/后端|服务端/.test(e.heading||""));
-    const languages=/\b(?:Java|Kotlin|Golang|Go|Python|CSharp|Rust|PHP|Scala|Node\.?js|TypeScript|JavaScript|Ruby|Swift|Dart|Elixir|Erlang|C)\b|C#|\.NET/i;
-    if(backend && serviceWork.length && !languages.test(backend.text) &&
-       !skillLines.some(l=>/编程语言|语言基础|开发语言/.test(l.text) && languages.test(l.text)) &&
-       !serviceWork.some(e=>languages.test([e.heading,...e.points].join(" ")))){
-      attach({lineId:backend.id,quote:backend.text.split(/[：:]/)[0],rule:"backendLanguage",type:"建议",dimension:"内容价值",severity:"优化",
-        title:"后端主力语言没写清",
-        body:"在后端技能或实习接口描述中，点明实际使用的开发语言。"});
-    }
     for(const line of skillLines){
       const claim=line.text.match(/(?:精通|深入掌握|熟练掌握)\s*(Redis|MySQL|JavaScript|TypeScript|Java|Go|Python|Kafka|Kubernetes|Docker|React|Vue)\b/i);
       if(!claim || new RegExp("\\b"+claim[1]+"\\b","i").test(evidence)) continue;
@@ -432,7 +446,7 @@ export function annotate(
     }
   }
   // Surface a concrete engineering decision even without a numeric result.
-  for(const entry of entries){
+  for(const [entryIndex,entry] of entries.entries()){
     if(notes.some(n=>n.type==="亮点" && n.rule==="proof" && entry.pointIds?.includes(n.lineId??"")))continue;
     for(const [i,point] of entry.points.entries()){
       const lineId=entry.pointIds?.[i];
@@ -449,7 +463,7 @@ export function annotate(
       const [title,body,re]=proof;
       const quote=text.match(re)?.[0];
       if(!quote || !point.includes(quote))continue;
-      attach({rule:"decision",dimension:"技术合理性",title,body,lineId,quote,type:"亮点"});
+      attach({rule:"decision",entry:entryIndex,dimension:"技术合理性",title,body,lineId,quote,type:"亮点"});
       break;
     }
   }
@@ -505,35 +519,13 @@ export function annotate(
       )
     )
       continue;
-    const community =
-      n.type === "AI" &&
-      n.entry != null &&
-      r.kinds?.[n.entry] === "开源贡献" &&
-      n.lineId;
-    const key = community
-      ? JSON.stringify(["pr", n.entry, n.lineId])
-      : JSON.stringify([
+    const key = JSON.stringify([
           n.targets?.map((t) => [t.id, t.prefix, t.boxes[0]?.y]),
-          n.dimension,
-          n.title,
-          n.body,
-          n.severity,
-          n.quote || "",
+          n.dimension, n.title, n.body, n.severity, n.quote || "",
         ]);
     const prior = distinct.get(key);
     if (!prior) distinct.set(key, n);
     else {
-      if (community) {
-        prior.dimensions = [
-          ...new Set([
-            ...(prior.dimensions ?? [prior.dimension!]),
-            n.dimension!,
-          ]),
-        ];
-        prior.title = "说清这次贡献解决的问题";
-        prior.body =
-          "选一项代表性改动，用一句话交代触发场景和行为变化。保留 PR 链接，其他改动可以合并概括。";
-      }
       for (const t of n.targets ?? []) {
         if (
           !prior.targets?.some(

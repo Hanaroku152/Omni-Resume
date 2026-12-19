@@ -155,6 +155,7 @@ dist/
 !.env.example
 playwright-report/
 test-results/
+/test-results-*/
 
 # Personal resumes and backups must stay out of the project history.
 /resume-backups/

@@ -158,6 +158,32 @@ it("accepts plugins without changing the default pipeline", () => {
   );
   expect(evaluate(f, target).checks.map((c) => c.id)).toContain("A1");
 });
+it("同名 PDF 经历按正文一对一复查，重排、删除或歧义均不能借用另一段的通过结果", () => {
+  const strong = "设计并上线订单接口，固定并发下延迟从80ms降至30ms。";
+  const weak = "整理文件。";
+  const pdf = (texts: string[], title = "演示科技 | 后端实习生") => {
+    const input = {...f, pdfSource:true, entries:texts.map((p,i)=>({
+      id:String(i),title,group:"实习经历",points:[p],pointIds:["line-"+i],
+    }))};
+    return snapshot(input,evaluate(input,target));
+  };
+  const first = pdf([strong, weak]);
+  for (const texts of [[strong, "整理文件和说明。"], [weak,strong], [strong]]) {
+    const diff = compare(first, pdf(texts))!;
+    expect(diff.reviews.filter(x=>x.status==="已通过")).toEqual([]);
+    expect(diff.removed).toBe(2-texts.length);
+  }
+  expect(compare(first,pdf([weak,strong]))).toMatchObject({changed:0,removed:0});
+  expect(compare(pdf([strong]),pdf([strong],"新版名称"))).toMatchObject({changed:1,removed:0});
+  expect(compare(pdf([weak,weak]),pdf([weak]))?.removed).toBe(1);
+  expect(compare(pdf([weak,weak]),pdf([strong,weak]))?.reviews.some(x=>x.status==="已通过")).toBe(false);
+});
+it("风格切换沿用同一评分口径，教育和版式变化也能触发复评对比", () => {
+  const original = snapshot(f, evaluate(f,{...target,tone:"经典"}));
+  expect(compare(original,snapshot(f,evaluate(f,{...target,tone:"mean"})))).not.toBeNull();
+  for(const updated of [{...f,education:"示例大学 本科"},{...f,bodyPt:8}])
+    expect(compare(original,snapshot(updated,evaluate(updated,target)))).toMatchObject({changed:0,otherChanged:true});
+});
 it("redacts contact markers and omits titles", () => {
   expect(mask("13800000000 hi@example.com https://example.com")).toBe(
     "[隐藏] [隐藏] [隐藏]",

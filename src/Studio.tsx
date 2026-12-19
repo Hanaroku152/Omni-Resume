@@ -1,20 +1,16 @@
 import { ReviewCluster } from "./ReviewCluster";
 import { useBackupReminder } from "./useBackupReminder";
 import { MedalWall } from "./eval/MedalWall";
-import { saveMedals, clearMedals } from "./eval/medalStore";
 import { createBackup, format as backupFormat, parseBackup, restoreBackup } from "./backup";
 import {BrandPage,DrawerIcon,ThemeIcon,playToolGesture} from "./design/MotionIcons";
 import {resumePrefs, saveResumePrefs} from "./resumePrefs";
-import { ReviewPanel, type Session } from "./eval/ReviewPanel";
+import type { Session } from "./eval/ReviewPanel";
 import { ScoreHistory } from "./eval/ScoreTrend";
-import { fingerprint } from "./eval/scheduler";
-import { readScores, writeScores } from "./eval/scoreHistory";
 import { ReviewTrigger,ReviewMarks } from "./eval/ReviewTools";
-import { reviewStamp,reviewReady } from "./eval/reviewExperience";
-import { clearDecisions } from "./eval/reviewState";
-import { loadReport, saveReport, removeReport } from "./eval/reportStore";
-import { RewriteDialog, type TrialLayout } from "./eval/RewriteDialog";
-import { openReview, collectReview, renderedRows, plain } from "./review";
+import { useEvaluationSession } from "./useEvaluationSession";
+import { reviewReady } from "./eval/reviewExperience";
+import type { TrialLayout } from "./eval/RewriteDialog";
+import { renderedRows, plain } from "./reviewText";
 
 import { GettingStarted } from "./GettingStarted";
 import { StartResume } from "./StartResume";
@@ -156,6 +152,8 @@ import {
   selectedRows,
   outsideSelection,
 } from "./editorDom";
+const ReviewPanel = lazy(() => import("./eval/ReviewPanel").then(({ReviewPanel})=>({default:ReviewPanel})));
+const RewriteDialog = lazy(() => import("./eval/RewriteDialog").then(({RewriteDialog})=>({default:RewriteDialog})));
 const FreeStudio = lazy(() => import("./FreeStudio"));
 const TemplateMaker = lazy(() =>
   import("./TemplateMaker").then((module) => ({
@@ -536,32 +534,12 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
   const activeIdRef = useRef(activeId);
   const linkedFiles = useRef(new Map<string, { handle: ResumeFileHandle; base: string; synced?:Resume }>());
   const fileOperation = useRef(false);
-  const [preparingReview, setPreparingReview] = useState(false);
-  const [review,setReview]=useState<(ReturnType<typeof collectReview> & {documentId:string; source:Resume})|null>(null);
   const sampleRef = useRef<HTMLDivElement>(null);
   const [trialLayout,setTrialLayout] = useState<TrialLayout | null>(null);
   const [reviewEdit,setReviewEdit]=useState<{documentId:string;id:string;original:string;draft:string;title:string;context:string;message:string;afterApply:()=>void}|null>(null)
-  const marksRef = useRef<import("./review").LocateReview | null>(null);
-  const reviewSessions=useRef(new Map<string,Session & {stamp:string}>());
-  const [, refreshReports] = useState(0);
-  useEffect(() => {
-    if (reviewSessions.current.has(activeId)) return;
-    let cancelled = false;
-    void loadReport(activeId).then(saved => {
-      if (!cancelled && saved && !reviewSessions.current.has(activeId)) {
-        reviewSessions.current.set(activeId, saved);
-        refreshReports(n => n + 1);
-      }
-    }).catch(() => {
-      if (!cancelled) setNotice("无法读取本机评测报告，请检查浏览器存储权限。");
-    });
-    return () => { cancelled = true; };
-  }, [activeId]);
-  const [minimized,setMinimized]=useState(false);
-  const [reviewStatus,setReviewStatus]=useState("");
   const [removedFrom,setRemovedFrom]=useState<Resume|null>(null);
   useEffect(()=>{
-    setReview(null);setMinimized(false);setReviewStatus("");setRemovedFrom(null);
+    setRemovedFrom(null);
   },[activeId]);
   useEffect(()=>{
     if(!removedFrom)return;
@@ -1143,6 +1121,9 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
     setSaved("已保存 · 当前浏览器");
     return true;
   };
+  const { review, preparingReview, session, marksRef, locateFromReport, startReview, closeReview,
+    forgetReview, finishReview, refreshReview, minimized, setMinimized, reviewStatus, setReviewStatus, stale, changed:reviewChanged
+  } = useEvaluationSession(activeId,activeIdRef,doc,ref,workspace,paperWidth,paperHeight,setNotice);
   const runBackup = async (incoming?: unknown) => {
     if (switching.current) return;
     try {
@@ -1164,7 +1145,7 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
           parseBackup(JSON.parse(text));
           saveFile("Omni-Resume-全量备份-"+new Date().toISOString().slice(0,10)+".json",text,"application/json");
           reminder.downloaded();
-          setNotice(`已生成 ${file.items.length} 份简历的备份，包含图片和对话，请妥善保管。`);
+          setNotice(`已生成 ${file.items.length} 份简历的备份，包含图片、对话和已保存的测评报告，请妥善保管。`);
         } else {
           const skipped = await restoreBackup(archive,items,async copies=>{
             const merged = await boot.append(copies);
@@ -1457,12 +1438,7 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
     if (!await activate(remaining[Math.max(0, index - 1)], remaining)) return;
     linkedFiles.current.delete(removed.id);
     void clearSnapshots(removed.id).catch(()=>setNotice("未能清除该简历的本地历史版本。"));
-    reviewSessions.current.get(removed.id)?.progress.retire();
-    reviewSessions.current.delete(removed.id);
-    void removeReport(removed.id).catch(() => setNotice("本机报告未能删除，请清除此站点数据。"));
-    clearDecisions(removed.id);
-    writeScores(removed.id,[]);
-    clearMedals(removed.id);
+    forgetReview(removed.id);
     saveResumePrefs(removed.id,null);
     setNotice(`已删除「${removed.name}」`);
   };
@@ -2933,20 +2909,6 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
       />
     </aside>
   );
-  const session=reviewSessions.current.get(activeId);
-  const stamp=useMemo(()=>reviewStamp(doc),[doc]);
-  useLayoutEffect(() => {
-    session?.progress.update(new Map(doc.lines.map(line => [line.id, line.text])));
-  }, [session, doc.lines]);
-  // Report tabs can outlive the render, document and assessment that opened them.
-  const locateFromReport: import("./review").LocateReview = (id, note, target) => {
-    if (activeIdRef.current !== activeId) return "document";
-    const latest = reviewSessions.current.get(activeId);
-    if (!latest?.notes?.includes(note)) return "expired";
-    if (!ref.current.lines.some(line => line.id === id)) return "deleted";
-    if (!marksRef.current || document.querySelector("dialog[open]")) return "busy";
-    return marksRef.current(id, note, target);
-  };
   function editFromReview(id:string,note:NonNullable<Session["notes"]>[number],original:string,afterApply:()=>void){
         if(activeIdRef.current!==activeId||document.querySelector('dialog[open]')||ref.current.lines.find(l=>l.id===id)?.text!==original)return false;
         const index = doc.lines.findIndex(l => l.id === id);
@@ -2965,37 +2927,6 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
     setFileMenu(false);
     setDocMenu(false);
     window.open("./eval/", "_blank", "noopener");
-  };
-  const startReview=async()=>{
-    if(review){setMinimized(false);return}
-
-              const root = workspace.current;
-              const doc = ref.current;
-              if (!root) return;
-              setPreparingReview(true);
-              let timer: ReturnType<typeof setTimeout> | undefined;
-              try {
-                // Layout may enqueue font requests on the first frame.
-                await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-                await Promise.race([
-                  document.fonts.ready,
-                  new Promise<void>(resolve => { timer = setTimeout(resolve, 10000); }),
-                ]);
-                await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-                if (workspace.current !== root || doc !== ref.current) {
-                  setNotice("简历内容已变化，请重新发起评测。");
-                  return;
-                }
-                if (document.fonts.status !== "loaded" || !root.querySelector(".resume-paper")) {
-                  setNotice("预览还没准备好，等页面加载完再试吧。");
-                  return;
-                }
-                const data = collectReview(doc, root, {width:paperWidth,height:paperHeight});
-                setReview({...data,documentId:activeId,source:doc});
-              } finally {
-                clearTimeout(timer);
-                setPreparingReview(false);
-              }
   };
   return (
     <div
@@ -3018,7 +2949,7 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
       )}
       {starting && <StartResume initial={doc.template} close={()=>setStarting(false)}
         create={(template,name)=>{setStarting(false);createDoc("blank",template,name)}} />}
-      {reviewEdit && reviewEdit.documentId === activeId && <RewriteDialog
+      {reviewEdit && reviewEdit.documentId === activeId && <Suspense fallback={null}><RewriteDialog
         {...reviewEdit} stale={doc.lines.find(l=>l.id===reviewEdit.id)?.text!==reviewEdit.original}
         nearby={[-1,1].map(offset=>doc.lines[doc.lines.findIndex(l=>l.id===reviewEdit.id)+offset]?.text ?? "")}
         sampleRef={sampleRef} layout={trialLayout}
@@ -3033,29 +2964,10 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
           setReviewEdit(null);
           reviewEdit.afterApply();
         }}
-      />}
-      {review && review.documentId===activeId && <ReviewPanel input={review} onLocate={locateFromReport}
-        previous={session} hidden={minimized} stale={review.source!==doc && reviewStamp(review.source)!==stamp} minimize={()=>setMinimized(true)} onStatus={setReviewStatus}
-        close={()=>{setReview(null);setMinimized(false);setReviewStatus("")}}
-        done={(result,completed)=>{
-          const saved = {...result,stamp:reviewStamp(review.source)};
-          reviewSessions.current.get(activeId)?.progress.retire();
-          reviewSessions.current.set(activeId,saved);
-          refreshReports(n => n + 1);
-          const time = Date.now();
-          const reportId = completed ? Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-") : undefined;
-          if (completed && !saveMedals(activeId,completed.medals,hasStarterText(review.source)))
-            setNotice("评测完成了，但这次的勋章没能保存在浏览器里。");
-          const scope = completed ? fingerprint(saved.last.key).catch(() => undefined) : undefined;
-          void saveReport(activeId,saved,reportId).then(async()=>{
-            const digest = await scope;
-            if (completed && !writeScores(activeId,[...readScores(activeId),{time,score:completed.score,reportId,scope:digest}]) && activeIdRef.current===activeId)
-              setNotice("报告已保存，但浏览器没能保存评分记录。");
-          },()=>{
-            if (completed) writeScores(activeId,[...readScores(activeId),{time,score:completed.score}]);
-            if (activeIdRef.current===activeId) setNotice("报告只保留在当前页面，请在刷新前打开报告并下载 HTML。");
-          });
-        }}/>}
+      /></Suspense>}
+      {review && review.documentId===activeId && <Suspense fallback={null}><ReviewPanel input={review} onLocate={locateFromReport}
+        previous={session} hidden={minimized} stale={stale} minimize={()=>setMinimized(true)} onStatus={setReviewStatus}
+        close={closeReview} done={finishReview} refresh={refreshReview}/></Suspense>}
       {showHistory && <VersionHistory key={activeId} docId={activeId} current={()=>{freeApi.current?.flush();return ref.current}}
         close={()=>setShowHistory(false)}
         restore={value=>{setShowHistory(false);importDoc({...value,name:value.name.slice(0,32)+" · 恢复副本"})}}
@@ -3290,13 +3202,17 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
             <ScoreHistory covered={!!review} key={activeId} id={activeId} busy={minimized && reviewStatus.startsWith("评测中")}/>
             <MedalWall key={"medals-"+activeId} id={activeId} dark={dark} blocked={preparingReview || mode==="maker" || mode==="free" || !!preview} pending={!!review} start={startReview}/>
             <ReviewTrigger key={activeId} doc={doc} id={activeId} session={session}
-            changed={!!session && session.stamp!==stamp} status={minimized ? reviewStatus : ""}
+            changed={reviewChanged} status={minimized ? reviewStatus : ""}
             blocked={preparingReview || mode==="maker" || mode==="free" || !!preview}
             quiet={!!review || !!exportIssues || !!reviewEdit || !!spill || (!!notice && !notice.startsWith("已")) || agentOpen}
             preparing={preparingReview} start={startReview}
             reopen={()=>{
-              if(session && !openReview(session.report,locateFromReport,session.progress))
-                setNotice("未能打开报告，请允许弹出窗口。");
+              if(!session)return;
+              const tab=window.open("about:blank","_blank");
+              if(!tab)return setNotice("未能打开报告，请允许弹出窗口。");
+              void import("./eval/output").then(({openReview})=>{
+                if(!tab.closed)openReview(session.report,locateFromReport,session.progress,tab);
+              }).catch(()=>{tab.close();setNotice("报告加载失败，请稍后再试。")});
             }}/>
           </ReviewCluster>
 
@@ -4622,7 +4538,7 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
                 <p className="muted">
                   <b>数据存在哪：</b>
                   全部保存在这台电脑的浏览器本地，没有账号、不上传。清除浏览器数据、
-                  换浏览器或换设备都可能看不到。全量备份包含照片、历史版本和助手对话，文件未加密，请妥善保管。
+                  换浏览器或换设备都可能看不到。全量备份包含照片、历史版本、助手对话和编辑器测评报告（含原稿截图），不含独立 PDF 测评。文件未加密，请妥善保管。
                 </p>
                 <p className="muted">
                   <b>联网范围：</b>

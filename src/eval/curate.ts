@@ -26,15 +26,13 @@ const repeated = new Set([
   "implementation.list",
   "ownership.scope",
 ]);
-const risk =
-  /矛盾|泄漏|泄露|无法支撑|不能支撑|不能证明|无法证明|不能支持|无法归因|结论失效|尚未生成|前后不一致|冒充|误算/;
-
 function protectedNote(n: Note) {
   return (
     n.type !== "亮点" &&
     (n.type === "核对" ||
       n.severity === "优先" ||
-      risk.test(n.title + n.body) ||
+      n.impact === "critical" ||
+      (n.impact==null && /数据泄漏|数据泄露/.test(n.title)) ||
       ["case", "wording", "dates", "change", "cachePromise"].includes(
         n.rule ?? "",
       ))
@@ -62,14 +60,15 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
     const topic = issueCode(n);
     const id = line(n);
     const rank =
-      (focus[0]?.test(text) ? 5 : focus.some((f) => f?.test(text)) ? 3 : 0) +
+      (n.impact ? (n.impact==="core" ? 15 : n.impact==="minor" ? -4 : 20)
+        : (focus[0]?.test(text) ? 5 : focus.some((f) => f?.test(text)) ? 3 : 0)) +
       (n.edit?.draft ? 4 : n.edit ? 1 : 0) +
       (n.rule === "L2" && n.targets?.some(t=>t.boxes.length) ? 5 : 0) +
       (topic?.startsWith("metric.") || topic?.startsWith("evidence.") ? 3 : 0) -
       (n.edit && !n.edit.draft && /^(?:将|把)[“「"][^”」"]{1,5}[”」"]改为/.test(n.body) ? 4 : 0) +
       (n.quote ? 2 : 0) +
       (id ? 1 : 0) +
-      (n.type === "亮点" && /\d/.test(n.quote ?? "") ? 2 : 0) -
+      (n.type === "亮点" && (n.rule==="decision" || n.rule==="proof") ? 4 : 0) -
       (n.severity === "参考" || n.severity === "优化" ? 2 : 0);
     return { n, topic, id, rank };
   });
@@ -80,6 +79,13 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
         a.type==="核对" || b.type==="核对" || a.type==="亮点" || b.type==="亮点") return false;
     const x=compact(a.quote), y=compact(b.quote);
     if (Math.min(x.length,y.length)<6 || !(x.includes(y)||y.includes(x))) return false;
+    // A batch finding may expand a shorter note with a second quotation.
+    if (a.dimension && a.dimension === b.dimension && a.rule !== b.rule &&
+        (a.rule === "proof" || b.rule === "proof")) {
+      const clauses = (s:string) => s.split(/[，,。；;！？]/).map(compact).filter(c=>c.length>=8);
+      const shared = new Set(clauses(a.body));
+      if (clauses(b.body).some(c => shared.has(c))) return true;
+    }
     const one=a.title+a.body, two=b.title+b.body;
     return a.title===b.title || [
       /一致率|一致性.{0,8}(?:效果|准确率)/,
@@ -113,6 +119,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
   const room = Math.max(0, budget - chosen.size);
   for (const positive of [false, true]) {
     const represented = new Set<number>();
+    const counts=new Map<number,number>();
     const pending = rows.filter(
       ({ n }) =>
         (n.type === "亮点") === positive &&
@@ -146,18 +153,27 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
         )
           continue;
       }
-      if (!positive && topic && themes.has(topic)) continue;
       if (positive && n.entry != null && represented.has(n.entry)) continue;
-      if (
-        [...chosen].some(
-          (o) =>
-            o.type === n.type &&
-            o.body === n.body &&
-            o.title === n.title &&
-            !n.edit,
-        )
-      )
+      const same=[...chosen].find(o=>o.type===n.type && o.body===n.body && o.title===n.title &&
+        !n.edit && !o.edit && !n.alternatives && !o.alternatives && !n.details && !o.details);
+      if(same && n.targets?.length && same.targets?.length && !positive && !protectedNote(same)){
+        const merged={...same,targets:[...same.targets,...n.targets]};
+        if(same.entry!==n.entry)delete merged.entry;
+        delete merged.quote;
+        chosen.delete(same);
+        chosen.add(merged);
+        if(id)occupied.add(id);
         continue;
+      }
+      if(same && !n.targets?.length && !same.targets?.length)continue;
+      if (!positive && topic && themes.has(topic) && n.impact!=="core" && !n.edit?.draft) continue;
+      // Reserve attention for other experiences. Critical findings are already
+      // in chosen, and independent high-impact or actionable edits may still pass.
+      if(!positive && n.entry!=null){
+        const count=counts.get(n.entry)??0;
+        if(count>=2 && !n.edit?.draft && n.impact!=="core")continue;
+        counts.set(n.entry,count+1);
+      }
       take(row);
       if (n.entry != null) represented.add(n.entry);
       left--;

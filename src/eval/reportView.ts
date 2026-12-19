@@ -1,27 +1,34 @@
+import {fallbackNotice} from "./pipeline/task";
+import {criterionId} from "./domain/criteria";
+import {dimensionOf, type DimensionId} from "./domain/dimensions";
+import {alignChapters} from "./chapterAlignment";
 import type { ReviewData } from "./document";
 
 type Score = NonNullable<ReviewData["score"]>;
 type Line = Score["groups"][number]["lines"][number];
 
-function lineView(line: Line, kind: string) {
+function lineView(line: Line, kind: DimensionId | undefined) {
   const { name, entry, work, majorLabel, summary, overallStar, parts } = line;
+  const rule = criterionId(name);
   const reason =
-    kind === "科研论文" || name === "扫读负担" || name === "学历"
+    kind === "research" || rule === "scan" || rule === "degree"
       ? line.reason
       : undefined;
   return {
-    name,
+    rule, name,
     entry,
     reason,
     majorLabel,
     summary,
     overallStar,
+    example: kind === "writing" ? line.example : undefined,
     school:
-      name === "院校背景" && line.reason.endsWith(" · 参考档位")
+      rule === "university" && line.reason.endsWith(" · 参考档位")
         ? line.reason.split(" · ")[0]
         : undefined,
-    needsWork: line.earned < line.max,
+    needsWork: line.concern ?? line.earned < line.max,
     work: work && {
+      title: work.title ?? name,
       relevant: work.relevant,
       owned: work.owned,
       type: work.type,
@@ -34,12 +41,12 @@ function lineView(line: Line, kind: string) {
     parts: parts
       ?.filter(
         (p) =>
-          p.max > 0 && ["实验设计", "交付与验证", "工程价值"].includes(p.name),
+          p.max > 0 && ["experiment", "delivery", "engineering"].includes(criterionId(p.name) ?? ""),
       )
       .map((p) => ({
-        name: p.name,
+        rule: criterionId(p.name), name: p.name,
         needsWork: p.earned < p.max,
-        reason: p.name === "工程价值" ? p.reason : undefined,
+        reason: criterionId(p.name) === "engineering" ? p.reason : undefined,
       })),
   };
 }
@@ -63,7 +70,6 @@ function scoreView(score: Score, legacy: boolean) {
     extra,
     visualReview,
     scenarios,
-    routes,
     entryReviews,
     total,
     core,
@@ -109,7 +115,7 @@ function scoreView(score: Score, legacy: boolean) {
   const measured = (visualReview?.lines ?? [])
     .flatMap((line) => line.parts ?? [])
     .filter((p) => p.earned != null && p.earned < p.max)
-    .sort((a, b) => b.max - b.earned! - (a.max - a.earned!));
+    .sort((a, b) => Number(b.level==="严重") - Number(a.level==="严重") || b.max - b.earned! - (a.max - a.earned!));
   return {
     total,
     core,
@@ -124,25 +130,16 @@ function scoreView(score: Score, legacy: boolean) {
     strategy,
     standing,
     portrait,
-    groups: groups.map(({ label, score, lines, plan }) => ({
-      label,
+    educationHint: score.educationHint,
+    groups: groups.map(({ id, label, score, lines, plan }) => ({
+      id: dimensionOf({id,label}), label,
       score,
-      lines: lines.filter((l) => l.max > 0).map((l) => lineView(l, label)),
+      lines: lines.filter((l) => l.max > 0).map((l) => lineView(l, dimensionOf({id,label}))),
       plan: plan && { stages: plan.stages, target: plan.target },
     })),
     scenarios: scenarios.map(scenario),
-    routes: (routes ?? []).map(({ kind, name, description, result }) => ({
-      kind,
-      name,
-      description: legacy
-        ? description
-            .replace("只有新增可复核的证据才计分，面试练习本身不加分。", "")
-            .replace("只采用当天可完成的内容和排版调整，不计入新的项目、实习或开源成果。", "先调整现有内容和排版。")
-            .replace("仅获得录用不加分。", "")
-        : description,
-      result: scenario(result),
-    })),
     visualReview: {
+      highlight: visualReview?.highlight,
       lines: (visualReview?.lines ?? []).map((l) => ({
         name: l.name,
         parts: l.parts
@@ -195,6 +192,7 @@ function scoreView(score: Score, legacy: boolean) {
 }
 
 export function reportView(data: ReviewData) {
+  data=alignChapters(data);
   const {
     evaluation: e,
     score,
@@ -229,7 +227,7 @@ export function reportView(data: ReviewData) {
         roles: e.target.roles,
         stage: e.target.stage,
         tone: e.target.tone,
-        needs: e.target.needs.map(({ bonus }) => ({ bonus })),
+        needs: e.target.needs.filter(n=>!n.semantic||n.duty).map(({ bonus }) => ({ bonus })),
       },
       blockers: e.blockers,
       coverage: e.coverage,
@@ -238,12 +236,13 @@ export function reportView(data: ReviewData) {
       diff: e.diff,
       readings: e.readings,
       localLayout: e.localLayout,
+      reviewNotice: fallbackNotice(e.fallbacks??[]),
       visualCoverage: e.visualCoverage,
       narrative: e.narrative,
       advice: e.advice,
       checks: e.checks.map(
-        ({ id, state, entry, assessment, note, title, area, quote }) => ({
-          id,
+        ({ id, state, entry, assessment, note, title, area, quote, page }) => ({
+          id, page,
           state,
           entry,
           assessment,
@@ -263,6 +262,7 @@ export function reportView(data: ReviewData) {
           sources,
           label,
           level,
+          scoped,
           weight,
           rank,
           language,
@@ -275,7 +275,8 @@ export function reportView(data: ReviewData) {
           sources,
           label,
           used: level >= 0.75,
-          verified: level === 1,
+          verified: level === 1 && !scoped,
+          scoped,
           mentioned: level > 0,
           required: weight > 0,
           order: order.indexOf(rank ?? 0),
@@ -285,3 +286,5 @@ export function reportView(data: ReviewData) {
     },
   };
 }
+
+export type ReportViewModel = ReturnType<typeof reportView>;

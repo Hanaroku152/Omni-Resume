@@ -162,8 +162,8 @@ export function ReviewMarks({
   const decisions = useSyncExternalStore(progress.subscribe, progress.snapshot);
   type Item = typeof notes[number];
   const group = (item: Item) => item.note.type === "亮点" ? 2 :
-    item.changed || decisions[item.index] !== "pending" ? 1 : 0;
-  const lists = [0,1,2].map(i => notes.filter(n => group(n) === i));
+    item.changed ? 3 : decisions[item.index] !== "pending" ? 1 : 0;
+  const lists = [0,1,2,3].map(i => notes.filter(n => group(n) === i));
   const pending = lists[0].length;
   const handled = lists[1].length;
   const previous = useRef({progress, pending, handled, open});
@@ -172,7 +172,7 @@ export function ReviewMarks({
     const last = previous.current;
     previous.current = {progress, pending, handled, open};
     if (open && last.open && last.progress === progress && last.pending > 0 &&
-        pending === 0 && handled > last.handled) {
+        pending === 0 && !lists[3].length && handled > last.handled) {
       setCelebrate(true);
       const timer = window.setTimeout(() => setCelebrate(false), 1800);
       return () => window.clearTimeout(timer);
@@ -282,7 +282,7 @@ export function ReviewMarks({
         aria-label={"批注，" + pending + " 项待处理"}
         onClick={() => { if (!open) locate(id); setOpen(!open); }}
       >
-        <CommentIcon done={!pending && lists[1].length>0}/>
+        <CommentIcon done={!pending && !lists[3].length && lists[1].length>0}/>
         <span>批注</span>{pending > 0 && <b>{pending}</b>}
       </button>
       {open && host && createPortal(
@@ -292,13 +292,13 @@ export function ReviewMarks({
           <header>
             <ReviewEmblem key={tab} kind={tab === 0 ? "edit" : tab === 1 ? "done" : "star"}/>
             <strong>简历批注</strong>
-            {!pending && lists[1].length > 0 && <small role="status">{lists[1].some(n=>n.changed)
-              ? <button onClick={()=>{setOpen(false);reassess();}}>改好了，重新评测</button>
+            {!pending && handled+lists[3].length > 0 && <small role="status">{lists[3].length>0
+              ? <button onClick={()=>{setOpen(false);reassess();}}>重新评测</button>
               : lists[1].every(n=>decisions[n.index]==="ignored") ? "没有待处理的批注了" : "都处理好啦"}</small>}
             <button aria-label="关闭批注" onClick={() => setOpen(false)}><X size={17}/></button>
           </header>
           <div className="review-filters" role="group" aria-label="筛选批注">
-            {["待处理","已处理","亮点"].map((name,i) => (
+            {["待处理","已处理","亮点",...(lists[3].length?["待复评"]:[])].map((name,i) => (
               <button key={name} disabled={!lists[i].length} aria-pressed={tab === i}
                 onClick={() => pick(lists[i][0])}>{name} <b key={lists[i].length}>
                   {lists[i].length}
@@ -328,8 +328,15 @@ export function ReviewMarks({
                 </button>
                 {active && <div className="review-reason">
                   {current.changed && <strong className="changed-note">这段你改过了，批注对应的是原稿</strong>}
-                  {anchor?.exact && <blockquote><span>{anchor.exact}</span></blockquote>}
+                  {(note.targets?.length??0)>1 && <div className="review-references">
+                    {note.targets?.map((ref,k)=>ref.id && item.ids.includes(ref.id) && <button key={k}
+                      aria-pressed={anchor===ref} onClick={()=>{selectNote({note,id:ref.id!,target:k});locate(ref.id!);}}>
+                      {ref.exact||"原文 "+(k+1)}
+                    </button>)}
+                  </div>}
+                  {(note.targets?.length??0)<=1 && anchor?.exact && <blockquote><span>{anchor.exact}</span></blockquote>}
                   <p>{note.body}</p>
+                  {note.edit?.action && !note.edit.draft && note.edit.action!==note.body && <p>{note.edit.action}</p>}
                   {note.alternatives?.map(option=><p key={option}>{option}</p>)}
                   {note.fill && <p>{note.fill}</p>}
                   {!!note.details?.length && <details>

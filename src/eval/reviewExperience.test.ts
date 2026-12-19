@@ -1,6 +1,6 @@
 import { it, expect } from "vitest";
 import { initialResume, type Resume } from "../flow";
-import { reviewReady, reviewStamp, liveNotes } from "./reviewExperience";
+import { reviewReady, reviewStamp, liveNotes, sameReviewSource } from "./reviewExperience";
 import type { Session } from "./ReviewPanel";
 
 function draft(): Resume {
@@ -32,6 +32,15 @@ it("only invites a populated resume without template fields", () => {
   expect(reviewReady(doc)).toBe(false);
 });
 
+it("后台重试必须重新采集标点改动和行号变动，撤销到原稿后可复用", () => {
+  const doc=draft(), other=structuredClone(doc);
+  expect(sameReviewSource(doc, other)).toBe(true);
+  other.lines[5].text+="。";
+  expect(sameReviewSource(doc,other)).toBe(false);
+  other.lines[5].text=doc.lines[5].text;
+  other.lines[5].id="replaced";
+  expect(sameReviewSource(doc,other)).toBe(false);
+});
 it("retains the report on punctuation edits but flags metrics and layout changes", () => {
   const doc = draft(),
     stamp = reviewStamp(doc);

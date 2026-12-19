@@ -72,13 +72,17 @@ describe("requested examples", () => {
     it(template + " uses the public demo project and skills", () => {
       const doc = initialResume(template),
         source = toMarkdown(doc.lines);
-      expect(source).toContain("滚木能力建设");
-      expect(source).toContain("EchoFrame");
+      expect(source).toContain("任务编排");
+      expect(source).toContain("[github.com/Hanaroku152/EchoFrame](https://github.com/Hanaroku152/EchoFrame)");
+      expect(source).toContain("P95 延迟为 69 ms");
+      const internships = source.split("## 实习经历")[1].split("## 开源贡献")[0];
+      expect(internships.match(/滚木事业部/g)).toHaveLength(3);
+      expect(internships).not.toMatch(/^- .*?[\d％%]/m);
       expect(source).not.toContain("CityHub");
       expect(source).toContain("123 4567 8910");
       expect(readResume(doc).template).toBe(template);
       expect(source).toContain("字节跳动");
-      expect(source).toContain("花绿青事业部");
+      expect(source).toContain("自动化评测");
       expect(source).not.toContain("填写熟悉");
       expect(source).toContain("hello@example.com");
       const start = doc.lines.findIndex(

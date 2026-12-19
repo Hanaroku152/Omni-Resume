@@ -1,8 +1,8 @@
 import type { Session } from "./ReviewPanel";
 import { createReviewState } from "./reviewState";
 
-type Live = Session & { stamp: string };
-type Saved = Omit<Live, "progress" | "cache" | "synthesis" | "notes">;
+export type Live = Session & { stamp: string };
+export type Saved = Omit<Live, "progress" | "cache" | "synthesis" | "notes">;
 
 // String keys hold the latest report (including legacy records) or a pointer.
 // Compound keys scope each immutable assessment to its own resume.
@@ -19,20 +19,12 @@ export async function access<T>(mode: IDBTransactionMode, run: (store: IDBObject
       let result: T;
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(tx.error);
-      run(tx.objectStore("latest"), value => { result = value; });
+      try { run(tx.objectStore("latest"), value => { result = value; }); }
+      catch (error) { tx.abort(); reject(error); }
     });
   } finally {
     db.close();
   }
-}
-
-export function saveReport(id: string, session: Live, reportId?: string) {
-  const { report, originals, mode, target, jd, last, score, scorePending, stamp, planning } = session;
-  const data: Saved = { report, originals, mode, target, jd, last, score, scorePending, stamp, planning };
-  return access<void>("readwrite", store => {
-    if (reportId) store.add(data, [id, reportId]);
-    store.put(reportId ?? data, id);
-  });
 }
 
 function latest(store: IDBObjectStore, id: string, finish: (data?:Saved)=>void) {
@@ -42,18 +34,6 @@ function latest(store: IDBObjectStore, id: string, finish: (data?:Saved)=>void) 
     const entry = store.get([id, req.result]);
     entry.onsuccess = () => finish(entry.result);
   };
-}
-
-export function removeReport(id: string, keepLatest = false) {
-  return access<void>("readwrite", store => {
-    const remove = (saved?: Saved) => {
-      store.delete(IDBKeyRange.bound([id], [id, []]));
-      if (saved) store.put(saved, id);
-      else store.delete(id);
-    };
-    if (keepLatest) latest(store, id, remove);
-    else remove();
-  });
 }
 
 export function historicalReport(id: string, reportId: string) {

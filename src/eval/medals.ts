@@ -1,3 +1,6 @@
+import { competitions } from "./achievements/competitions";
+import { coveredByProgram, ownMetrics, publication, repositoryKey } from "./achievements/outcomes";
+import type { ProjectGrade } from "./projectQuality";
 import { academicAwards } from "./academicAwards";
 import type { Facts, Evaluation } from "./engine";
 import type { WorkRecord } from "./experience";
@@ -7,65 +10,10 @@ import { academicHonor } from "./honorSchools";
 import { projectScope } from "./structure";
 import { asserted } from "./claims";
 
-export const tiers = {
-  school: [
-    ["名校背景", 0],
-    ["顶尖学府", 0],
-  ],
-  grade: [
-    ["学业优异", 0.5],
-    ["学业翘楚", 1.5],
-  ],
-  scholarship: [["国家奖学金", 1.5]],
-  work: [
-    ["名企实习", 1],
-    ["顶级名企", 2],
-  ],
-  code: [
-    ["开源贡献者", 1],
-    ["核心维护者", 2.5],
-  ],
-  star: [
-    ["人气开源", 1],
-    ["高星项目", 2.5],
-  ],
-  paper: [
-    ["科研论文", 1.5],
-    ["顶会顶刊", 3],
-  ],
-  cup: [
-    ["竞赛获奖", 0.5],
-    ["竞赛巅峰", 2.5],
-  ],
-  product: [
-    ["独立开发者", 1],
-    ["万人产品", 2.5],
-  ],
-  share: [
-    ["技术分享", 0.5],
-    ["技术影响力", 2],
-  ],
-  patent: [["授权专利", 1]],
-  plan: [["开源计划结项", 1.5]],
-} as const;
-type Category = keyof typeof tiers;
-export const isRareTier = (symbol: Category, index: number) =>
-  symbol === "scholarship" || index === 1;
-export type Medal = {
-  symbol: Category;
-  name: string;
-  rare: boolean;
-  max: number;
-  earned: number;
-  reason: string;
-  occurrences?: string[];
-  sourceEntries?: number[];
-  entry?: number;
-  upgrade?: string;
-  progress: number;
-};
+import { bonusLimit,tiers,medalId,isRareTier,type Category,type Medal } from "./achievements/catalog";
+export {tiers, isRareTier, type Medal} from "./achievements/catalog";
 const valid = (s: string) =>
-  !/计划(?!结项|已结项|通过|完成)|拟申请|拟投稿|打算|争取|未获|未拿到|未通过|未结项|未授权|待授权|尚未|目标|预计|预期|模拟|压测|测试数据|填写|20XX|示例|计划达到|希望|力争|尚无|未达到|未达|未上线|待上线|未发布|未实现|未达到|没有达到|尚未合并/.test(
+  !/计划(?!结项|已结项|通过|完成)|拟申请|申请中|拟投稿|未结题|拟授权|未受邀|未获批|未结项|待结项|未完成|他人获得|拟获|候选|打算|争取|未获|未拿到|未通过|未结项|未授权|待授权|尚未|目标(?!检测|识别|跟踪)|预计|预期|模拟|压测|测试数据|填写|20XX|示例|计划达到|希望|力争|尚无|未达到|未达|未上线|待上线|未发布|未实现|未达到|没有达到|尚未合并/.test(
     s,
   );
 const program =
@@ -77,7 +25,7 @@ const completed = (s: string) =>
     s,
   );
 function quantity(text: string, label: string) {
-  const num = "(\\d[\\d,]*(?:\\.\\d+)?)\\s*([万千k]?)\\+?";
+  const num = "(\\d[\\d,]*(?:\\.\\d+)?)\\s*([万千k]?)\\+?(?![\\d.]|\\s*[%％])";
   const re = new RegExp(
     "(?:" +
       label +
@@ -106,6 +54,7 @@ export function scoreMedals(
   r: Evaluation,
   evidence: EntryEvidence[],
   jobs: WorkRecord[],
+  grades: ProjectGrade[] = [],
 ) {
   const winners = new Map<Category, Medal>();
   const workAwards = new Map<number, { label: string; reason: string }>();
@@ -139,12 +88,13 @@ export function scoreMedals(
     if (symbol === "code") {
       const change =
         entry == null ? "" : evidence[entry].body.replace(/[\s，。；]/g, "");
-      if (change && creditedChanges.has(change) && !contributions.has(key))
+      const repository = repositoryKey(identity.split(/[|｜]/)[0], change);
+      if (change && creditedChanges.has(change) && !contributions.has(repository))
         return;
       if (change) creditedChanges.add(change);
-      const prior = contributions.get(key);
+      const prior = contributions.get(repository);
       if (key && (!prior || prior.max < max))
-        contributions.set(key, {
+        contributions.set(repository, {
           symbol,
           rare,
           reason,
@@ -152,12 +102,13 @@ export function scoreMedals(
           earned: 0,
           max,
           progress,
-          name: !rare && max === 1.5 ? "核心贡献者" : name,
+          name: !rare && max === 1.5 && entry != null && evidence[entry].contributor ? "核心贡献者" : name,
         });
     }
-    const bucket = matches.get(name) ?? new Map<string, string>();
+    const award = medalId({symbol,rare});
+    const bucket = matches.get(award) ?? new Map<string, string>();
     if (key && !bucket.has(key)) bucket.set(key, reason);
-    matches.set(name, bucket);
+    matches.set(award, bucket);
     const old = winners.get(symbol);
     if (old && (old.max > max || (old.max === max && old.progress >= progress)))
       return;
@@ -224,30 +175,12 @@ export function scoreMedals(
     workAwards.set(job.entry, { label, reason });
     award("work", rare, reason, job.entry, "", 0, value);
   }
-  const awards = (f.awards || "")
-    .split(/[\n，；;|｜]/)
-    .filter(
-      (s) =>
-        valid(s) &&
-        /等奖|金奖|银奖|铜奖|奖学金|冠军|亚军|优秀奖|金牌|银牌|铜牌|Outstanding Winner|获奖/i.test(
-          s,
-        ),
-    );
-  for (const s of awards.flatMap((line) => line.split(/[，,；;、|｜]/))) {
-    if (s.includes("奖学金")) continue;
-    const rare =
-      /ICPC.*(?:World Finals|全球总决赛).*?(?:获奖|奖牌|[金银铜]牌)|ICPC.*(?:亚洲|Asia|区域).*金牌|(?:MCM|ICM|数学建模).*Outstanding Winner|Kaggle.*金牌|(?:挑战杯|中国国际大学生创新大赛).*(?:全国|国家级).*(?:特等奖|金奖)/i.test(
-        s,
-      );
-    if (
-      rare || /(?:CCPC|ICPC|中国大学生程序设计竞赛).*(?:金|银|铜)(?:牌|奖)/i.test(s) ||
-      /省一等奖|(?:国家级|全国|国赛|国家一等).*(?:奖|冠军|亚军|牌)|(?:省级|省赛|区域赛).*(?:一等奖|特等奖|冠军|金奖|金牌)/.test(
-        s,
-      )
-    )
-      award("cup", rare, s);
-  }
-  const misc = [...(f.distinctions || []), ...(f.awards || "").split("\n")];
+  const contests = competitions(f);
+  const awards = contests.map(c => c.reason);
+  for (const {reason, points} of contests)
+    award("cup", points >= 2.5, reason, undefined, "", 0, points);
+  const misc = [...(f.distinctions || []), f.awards || ""].flatMap(line =>
+    line.split(/[。\n；;]/).filter(Boolean));
   const plans = [
     ...misc,
     ...f.entries.flatMap((e) =>
@@ -260,20 +193,22 @@ export function scoreMedals(
       /未发表|未录用|仅参会|计划参加|未受邀|未参与|未入选/.test(s)
     )
       return;
-    if (completed(s)) award("plan", false, s, entry);
+    if (completed(s) && !/导师项目|指导他人|担任导师|作为导师|评审专家|非本人|辅导学生|他人结项/.test(s))
+      award("plan", false, s, entry);
     if (
       /专利/.test(s) &&
       /授权|获批|ZL\s*\d{8}/i.test(s) &&
-      /发明人|本人|独立发明|共同发明|第[一二三]作者/.test(s) &&
-      !/非发明人|非本人|外观设计/.test(s)
+      /发明人|独立发明|共同发明|本人(?:独立|共同)发明|本人.{0,8}获.{0,8}专利授权/.test(s) &&
+      !/非发明人|非本人|外观设计|不是发明人|他人专利|仅协助|导师为发明人|非专利发明人|仅为申请人/.test(s)
     )
-      award("patent", false, s, entry);
+      award("patent", false, s, entry, "", 0, /第一发明人|独立发明/.test(s) && /发明专利/.test(s) ? 1.5 : /实用新型/.test(s) ? 0.5 : 1);
     if (
       !/技术社区|技术分享|技术博客|技术大会|技术文章|技术账号|技术类|技术公众号|原创文章|原创技术|掘金|QCon|ArchSummit|技术演讲/i.test(
         s,
       )
     )
       return;
+    if (/所在平台|公司账号|他人账号|团队账号|转载|转发他人|代运营|仅参会|旁听|竞品|对标/.test(s)) return;
     const views = quantity(s, "阅读量|阅读"),
       fans = quantity(s, "粉丝数|粉丝");
     const talk = /主讲|受邀.*(?:分享|演讲|讲师)|担任.*(?:讲师|嘉宾)/.test(s);
@@ -293,6 +228,7 @@ export function scoreMedals(
             ? "距离「技术影响力」还差 " + (1e6 - views) + " 次阅读"
             : "技术账号达到 1 万粉丝可升级为「技术影响力」",
         Math.max(views / 1e6, fans / 10000),
+        rare ? 2 : views >= 100000 || fans >= 5000 || talk ? 1 : 0.5,
       );
   }
   misc.forEach((s) => distinction(s));
@@ -300,6 +236,13 @@ export function scoreMedals(
     const fact = evidence[i],
       head = e.heading || e.title,
       title = e.title.split(/[|｜]/)[0].trim();
+    const hints = (f.achievementEvidence ?? []).filter(([ref,,q]) => {
+      const [entry, point] = ref.split(".").map(Number);
+      return entry === i && (point == null ? head : e.points[point])?.includes(q);
+    });
+    const external = hints.filter(([,k]) => k === "externalResult").map(([, ,q]) => q);
+    const has = (key: string) => hints.some(([,k,q]) =>
+      key === k && !external.some(other => other.includes(q) || q.includes(other)));
     const sentences = e.points
       .flatMap((p) =>
         p.split(/[。；\n]|，(?=压测|模拟|计划|预计|目标|测试数据)/),
@@ -310,31 +253,9 @@ export function scoreMedals(
     if (!title || !text.replace(/[。\s]/g, "")) return;
     for (const s of sentences) distinction(head + " · " + s, i);
     if (r.kinds[i] === "科研论文") {
-      const accepted =
-        /已发表|正式发表|已刊登|已录用|已接收|\bpublished\b|\baccepted\b/i.test(
-          all,
-        ) && !/未发表|未录用|not accepted|未被录用|拟发表/i.test(all);
-      const top =
-        /CCF\s*[- ]?A\b|\b(?:NeurIPS|ICML|ICLR|CVPR|ICCV|ACL|EMNLP|SIGCOMM|OSDI|SOSP|Nature|Science)\b/i.test(
-          all,
-        ) && !/Workshop|研讨会|非主会/i.test(all);
-      const lead =
-        /一作|第一作者|first author|主导|负责核心/i.test(all) &&
-        !/非第一作者|非一作|非本人/.test(all);
-      if (
-        accepted &&
-        (lead || /作者|本人|负责|参与|设计|实验/.test(text)) &&
-        (top ||
-          /期刊|会议|学报|发表于|SCI|EI收录|CCF|IEEE|ACM|AAAI|IJCAI/i.test(all))
-      )
-        award(
-          "paper",
-          top && lead,
-          head +
-            " · " +
-            (top && lead ? "顶级会议或期刊，承担核心科研工作" : "已录用或发表"),
-          i,
-        );
+      const paper = publication(head, e.points.join("。"), has("paperLead"));
+      if (paper && !external.some(q => /录用|发表|接收|作者|一作|accepted|published/i.test(q)))
+        award("paper", paper.rare, head + " · " + (paper.rare ? "承担核心科研工作" : "已录用或发表"), i, "", 0, paper.points);
       return;
     }
     const scope = projectScope(e);
@@ -343,18 +264,19 @@ export function scoreMedals(
         all,
       ) || scope === "solo";
     const owned =
-      personal &&
+      (personal || has("productOwner")) &&
       !/非个人|非独立|并非独立|他人项目|上游仓库/.test(all) &&
       !fact.upstream &&
       !/社区贡献|上游贡献|参与他人|fork\s+自/i.test(head);
-    const starText = (valid(head) ? head : "") + "。" + text;
-    const stars = Math.round(quantity(starText.replace(/⭐️?|★/g," Stars: ").replace(/颗星/g," Stars"), "stars?\\b|星标"));
+    const metrics = ownMetrics(sentences.map(asserted), external);
+    const starText = [...ownMetrics(valid(head) ? [head] : [], external), ...metrics].join("。");
+    const stars = Math.floor(quantity(starText.replace(/⭐️?|★/g," Stars: ").replace(/颗星/g," Stars"), "stars?\\b|星标"));
     const lowerBound =
       /\+\s*stars?|stars?\s*[:：]?\s*[\d,.k]+\+|(?:超过|至少)\s*[\d,.k]+\s*stars?/i.test(
         starText,
       );
     if (
-      owned &&
+      owned && personal &&
       r.kinds[i] !== "工作实践" &&
       stars >= 100 &&
       /开源|github\.com|stars?/i.test(all) &&
@@ -369,32 +291,33 @@ export function scoreMedals(
           ? "达到 1000 Stars 可升级为「高星项目」"
           : "距离「高星项目」还差 " + (1000 - stars) + " Stars",
         stars,
+        stars >= 10000 ? 3 : stars >= 1000 ? 2.5 : stars >= 500 ? 1.5 : 1,
       );
     if (
       owned &&
       r.kinds[i] === "项目" &&
-      (scope !== "team" || /本人主导|主要负责人/.test(text)) &&
+      (scope !== "team" || /本人主导|主要负责人/.test(text) || has("productOwner")) &&
       /上线|发布|实际使用|月活|付费用户|服务企业客户|营收|收入|MAU/i.test(text)
     ) {
+      const usage = metrics.join("。");
       const users = quantity(
-        text,
+        usage,
         "累计用户|真实用户|注册用户|累计使用人数|累计真实用户|用户数|活跃用户|月活用户|月活|MAU\\b",
       );
-      const monthly = quantity(text, "月活用户|月活|MAU\\b");
-      const paid = quantity(text, "付费用户|付费客户");
+      const monthly = quantity(usage, "月活用户|月活|MAU\\b");
+      const paid = quantity(usage, "付费用户|付费客户");
       const count = Math.max(users, monthly, paid);
       if (
         count >= 100 ||
         monthly >= 50 ||
         paid >= 5 ||
-        quantity(text, "企业客户|服务企业客户") > 0 ||
+        quantity(usage, "企业客户|服务企业客户") > 0 ||
         /(?:收入|营收|销售额).{0,5}[1-9][\d,.]*[万千]?(?:元|美元|人民币)/.test(
-          text,
+          usage,
         )
       ) {
-        const reason = sentences.find((s) =>
-          /用户|月活|MAU|企业客户|收入|营收|销售额/i.test(s),
-        );
+        const reason = metrics.find(s => count && quantity(s, "累计用户|真实用户|注册用户|累计使用人数|累计真实用户|用户数|活跃用户|月活用户|月活|MAU\\b|付费用户|付费客户") === count)
+          ?? metrics.find(s => /企业客户|收入|营收|销售额/.test(s));
         award(
           "product",
           count >= 10000,
@@ -404,6 +327,7 @@ export function scoreMedals(
             ? "距离「万人产品」还差 " + (10000 - count) + " 位用户"
             : "真实用户达到 1 万可升级为「万人产品」",
           count,
+          monthly >= 100000 ? 3 : count >= 10000 ? 2.5 : monthly >= 1000 || paid >= 100 ? 2 : count >= 1000 ? 1.5 : 1,
         );
       }
     }
@@ -433,54 +357,54 @@ export function scoreMedals(
       pr &&
       substantive &&
       !program.test(all) &&
-      !plans.some((s) => {
-        const linked = [...s.matchAll(/#\d+/g)].map((m) => m[0]);
-        const ids = [...text.matchAll(/#\d+/g)].map((m) => m[0]);
-        return linked.length && ids.length
-          ? ids.every((id) => linked.includes(id))
-          : s.includes(title);
-      })
+      !coveredByProgram(plans, repo, text)
     ) {
-      if (fact.adopted) award("code", false, title + " · 有已合并的有效 PR", i);
-      else if (!/已拒绝|已关闭|驳回/.test(text)) pending = { name: title };
+      if (external.some(q => /PR|pull|合并|采纳|提交/i.test(q)) ||
+        /(?:同事|导师|队友|他人)(?:的|提交的?)?\s*PR\s*#?\d+\s*(?:已合并|被采纳)/i.test(text)) return;
+      if (fact.adopted) {
+        const grade = grades.find(g => g.entry === i && g.evaluated);
+        const tested = grade && grade.levels[1] >= 3 && grade.levels[3] >= 2 && grade.levels[4] >= 2;
+        award("code", false, repo + " · 已合并" + (tested ? "，有实现与验证记录" : ""), i, "", 0, tested ? 1.5 : 1);
+      }
+      else if (!/已拒绝|已关闭|驳回|未采纳|拒绝合并|未通过|已撤销|已放弃|rejected|closed/i.test(fact.body)) pending = { name: title };
     }
   });
   // Only the strongest role counts for each repository. Additional repositories
   // share one point, even if their roles are different.
   const repos = [...contributions.values()].sort((a, b) => b.max - a.max);
   const lines = [...winners.values()].filter((m) => m.symbol !== "code");
-  repos.forEach((m, i) => {
+  for (const [i, m] of repos.entries()) {
     const points = i === 0 ? m.max : i <= 2 ? 0.5 : 0;
-    lines.push({...m, max:points, sourceEntries:m.entry==null?[]:[m.entry]});
-  });
-  lines.sort((a, b) => Number(b.rare) - Number(a.rare) || b.max - a.max);
-  const available = Math.max(0, 12 - lines.reduce((sum, x) => sum + x.max, 0));
-  let earned = 0;
-  for (const m of lines) {
-    const tierName = tiers[m.symbol].find(
-      (_, i) => isRareTier(m.symbol, i) === m.rare,
-    )![0];
-    const sources = matches.get(tierName);
-    if (m.symbol !== "code" && !m.occurrences && sources && sources.size > 1)
-      m.occurrences = [...sources.values()];
-    m.earned = Math.min(12 - earned, m.max);
-    earned += m.earned;
-    if (m.upgrade) {
-      const delta = Math.min(available, tiers[m.symbol][1]![1] - m.max);
-      m.upgrade +=
-        delta > 0 ? "，升级后可多得 " + delta + " 分。" : "。附加分已达上限。";
+    const prior = lines.find(line => medalId(line) === medalId(m));
+    if (prior) {
+      prior.max += points;
+      (prior.occurrences ??= [prior.reason]).push(m.reason);
+      if (m.entry != null) prior.sourceEntries!.push(m.entry);
+    } else {
+      lines.push({...m, max: points, sourceEntries: m.entry == null ? [] : [m.entry]});
     }
   }
+  lines.sort((a, b) => Number(b.rare) - Number(a.rare) || b.max - a.max);
+  // Apply the ceiling to the total. Sorting or adding another award must
+  // never erase a previously earned distinction.
+  const earned = Math.min(bonusLimit, lines.reduce((sum, x) => sum + x.max, 0));
+  for (const m of lines) {
+    const sources = matches.get(medalId(m));
+    if (m.symbol !== "code" && sources && sources.size > 1)
+      m.occurrences = [...sources.values()];
+    m.earned = m.max;
+    if (earned === bonusLimit) delete m.upgrade;
+  }
   const extra = lines.length
-    ? { label: "附加能力", earned, weight: 12, score: earned, lines }
+    ? { label: "附加能力", earned, weight: bonusLimit, score: earned, lines }
     : null;
   const possibleBonus =
-    pending && !winners.has("code") ? Math.min(12, earned + 1) : earned;
+    pending && !winners.has("code") ? Math.min(bonusLimit, earned + 1) : earned;
   return {
     extra,
     extraPoints: earned,
     workAwards,
-    pending,
+    pending: possibleBonus > earned ? pending : undefined,
     possibleBonus,
     awards,
     contribution: winners.get("code"),

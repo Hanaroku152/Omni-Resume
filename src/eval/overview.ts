@@ -19,7 +19,7 @@ export function overview(
   function jobs() {
     const related = work.filter((w) => w.relevant);
     const owned = related.filter((w) => w.owned);
-    const outcomes = owned.filter((w) => w.measured || w.live);
+    const outcomes = owned.filter((w) => w.measured || w.live || w.delivered);
     if (!work.length) return "现有经历还看不出具体职责和交付成果";
     if (!related.length) return "目前的工作经历与目标方向联系较少";
     if (!owned.length) return "有对口经历，个人承担的工作还不够清楚";
@@ -55,16 +55,16 @@ export function overview(
   }
 
   function research() {
-    if (!papers.length) return "暂时没有可评估的论文记录";
+    if (!papers.length) return "还没看到你如何设计实验、对照基线和验证结论";
     const contributions = count(papers, "个人贡献");
     const methods = count(papers, "研究方法");
     const experiments = count(papers, "实验设计", 1);
     if (!contributions)
       return methods || experiments
         ? "研究内容有具体描述，个人贡献还不够清楚"
-        : "已有论文记录，研究方法和个人贡献还不够清楚";
+        : "已有研究记录，研究方法和个人贡献还不够清楚";
     if (contributions < papers.length)
-      return "部分研究写清了个人贡献，其他论文中的分工还不够明确";
+      return "部分研究写清了个人贡献，其他研究中的分工还不够明确";
     if (!methods) return "个人分工清楚，研究方法的特点还不够突出";
     if (experiments < papers.length)
       return "能看出个人贡献和研究思路，实验依据还有欠缺";

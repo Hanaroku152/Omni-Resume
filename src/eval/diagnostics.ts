@@ -1,4 +1,5 @@
-import type { Task } from "./scheduler";
+import { taskUsage } from "./pipeline/usage";
+import type { Task } from "./pipeline/task";
 const key = "omni-eval:diagnostics:v1";
 const issues = {
   shape: "返回格式异常",
@@ -55,13 +56,17 @@ export function diagnostic(
           : "其他",
         state: states.includes(t.state) ? t.state : "未知",
         ms: Math.round(t.ms),
+        factPoints:t.factCounts?.points,
+        factReadings:t.factCounts?.readings,
+        factGrounded:t.factCounts?.grounded,
+        factMetrics:t.factCounts?.metrics,
         proposed: t.findingsCount?.proposed,
         rejected: t.findingsCount?.rejected,
         limited: t.findingsCount?.limited,
         reused: t.reuse,
         promptTokens: t.usage?.reduce((n,u)=>n+(u.cached!=null ? u.input??0 : 0),0),
         cachedTokens: t.usage?.reduce((n,u)=>n+(u.input!=null ? u.cached??0 : 0),0),
-        attempts: t.attempts ?? Number(!!t.requested),
+        ...taskUsage(t),
         cause: cause(t),
         retryCode: t.retryCode,
         pages: c?.pages,
@@ -111,11 +116,18 @@ export function safeLog(value: unknown): Log | undefined {
         : "其他",
     state: states.includes(t.state) ? t.state : "未知",
     ms: Number(t.ms) || 0,
+    factPoints:count(t.factPoints),
+    factReadings:count(t.factReadings),
+    factGrounded:count(t.factGrounded),
+    factMetrics:count(t.factMetrics),
     proposed: count(t.proposed),
     rejected: count(t.rejected),
     limited: count(t.limited),
     reused: count(t.reused)??0,
     promptTokens: count(t.promptTokens),
+    inputTokens: count(t.inputTokens), outputTokens: count(t.outputTokens),
+    totalTokens: count(t.totalTokens), cacheReadTokens: count(t.cacheReadTokens),
+    retryTokens: count(t.retryTokens) ?? 0, missingUsage: count(t.missingUsage) ?? 0,
     cachedTokens: count(t.cachedTokens),
     attempts: Number(t.attempts) || 0,
     cause:

@@ -58,7 +58,9 @@ it("两页按实际证据计分，第二页的问题不会被第一页覆盖", a
   const result = visualScore(checks, facts);
   expect(result.reviewed).toBe(2);
   expect(result.reasons).toMatchObject([{ page: 2, counted: true }]);
-  expect(result.lines.at(-1)?.earned).toBe(2);
+  expect(result.lines[0].parts.find((p) => p.id === "contrast")?.earned).toBe(
+    2,
+  );
   expect(visualScore(checks.reverse(), facts).score).toBe(result.score);
 });
 
@@ -67,7 +69,10 @@ it("错页引文和缺失证据不作通过或扣分处理", async () => {
   rows[1].comments[0].refs[0].quote = "课程预约接口";
   expect(check()[1].state).toBe("unknown");
   expect(visualScore(check(), facts).reviewed).toBe(1);
-  expect(visualScore([], facts).lines.at(-1)?.earned).toBeNull();
+  expect(
+    visualScore([], facts).lines[0].parts.find((p) => p.id === "contrast")
+      ?.earned,
+  ).toBeNull();
 });
 
 it("同一处批注跨维度只扣一次，审美偏好不扣分", async () => {
@@ -92,9 +97,11 @@ it("本地与截图指向同一处时按页合并，不累计扣分", async () =
   const rows = check();
   const local = visualScore([], facts);
   const both = visualScore([...rows, ...rows], facts);
-  expect(both.lines.at(-1)?.parts[0].earned).toBe(2.4);
-  expect(both.lines.at(-1)?.parts[0].earned).toBe(
-    local.lines.at(-1)?.parts[0].earned,
+  expect(both.lines[0].parts.find((p) => p.id === "contrast")?.earned).toBe(
+    2.4,
+  );
+  expect(both.lines[0].parts.find((p) => p.id === "contrast")?.earned).toBe(
+    local.lines[0].parts.find((p) => p.id === "contrast")?.earned,
   );
   expect(both.reasons.every((x) => !x.counted)).toBe(true);
 });
@@ -105,8 +112,8 @@ it("字体和字号一致性共用一项，不影响独立的字距扣分", asyn
     ["D4", "D5", "D6"].map((id) => ({ ...row, id })),
     facts,
   );
-  expect(result.lines[0].weight).toBe(7);
-  expect(result.lines[0].earned).toBe(5.6);
+  expect(result.lines[0].weight).toBe(3);
+  expect(result.lines[0].earned).toBe(2.4);
 });
 it("真实纸外文字触发上限，缺图不触发裁切上限", async () => {
   const { facts } = await sample();
@@ -138,7 +145,9 @@ it("页均扣分不掩盖严重问题，缺页不参与平均", async () => {
     { id: "contrast", page: 2, loss: 0, note: "正常" },
     { id: "contrast", page: 3, loss: 0, note: "正常" },
   ];
-  const part = visualScore([], facts).lines[5].parts[0];
+  const part = visualScore([], facts).lines[0].parts.find(
+    (p) => p.id === "contrast",
+  )!;
   expect(part.level).toBe("严重");
   expect(part.earned).toBe(2.9);
 });

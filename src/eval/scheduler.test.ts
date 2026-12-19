@@ -448,7 +448,7 @@ it("区分缓存读取和输出，不把未返回的用量当成零",async()=>{
 it("视觉单独复查只重发引文不匹配的页，恢复 PDF 空格并回填原页码",async()=>{
  const base=setup();
  const sheets=["后端 开发","前端 开发"].map((text,index)=>({image:"image"+index,width:100,height:100,regions:[{text,kind:"body",x:0,y:0,w:1,h:1,page:index+1,id:"r"+index}]}));
- const pages=sheets.map((s,index)=>({index,width:100,height:100,fill:100,lines:s.regions.map(r=>({kind:r.kind,text:r.text,box:[0,0,1,1]}))}));
+ const pages=sheets.map((s,index)=>({index,pageNumber:index+1,width:100,height:100,fill:100,lines:s.regions.map((r,point)=>({point,kind:r.kind,text:r.text,box:[0,0,1,1]}))}));
  let calls=0;
  const response=await runReview({...base,visual:true,visionOnly:true,sheets,retryTransient:true,data:{...base.data,visual:{...base.data.visual,pages}},
  async request(_,__,payload){
@@ -462,4 +462,47 @@ it("视觉单独复查只重发引文不匹配的页，恢复 PDF 空格并回�
  expect(response.tasks[0]).toMatchObject({id:"M3",state:"完成",attempts:2,visualCheck:{firstMissing:[2],missing:[],issue:"citation"}});
  expect(response.rows.map(r=>r.quote)).toEqual(["后端 开发","前端 开发"]);
  expect(response.rows[1].comments?.[0].refs[0]).toMatchObject({id:"r1",source:1});
+});
+
+it("视觉缓存跨岗位复用，页面变化才需要重新审阅",async()=>{
+ const base=setup();
+ let calls=0;
+ const sheets=[{image:"page",width:100,height:100,regions:[{text:"项目经历",kind:"section",x:0,y:0,w:1,h:.1,page:0,id:"r"}]}];
+ const pages=[{index:0,pageNumber:1,width:100,height:100,fill:10,lines:[{point:0,kind:"section",text:"项目经历",box:[0,0,1,.1]}]}];
+ const run=(role:string)=>runReview({...base,sheets,visual:true,visionOnly:true,data:{text:{...base.data.text,roles:[role]},visual:{...base.data.visual,pages}},
+ async request(_,__,payload){
+   calls++;
+   expect(JSON.stringify(payload)).not.toContain(role);
+   return {reviews:[{index:0,state:"pass",quote:"项目经历",note:"层次分明，保留当前分区。"}]};
+ }});
+ for(const role of ["后端开发","前端开发","Agent 开发","AI Infra","推荐算法","测试开发","大模型算法"])await run(role);
+ expect(calls).toBe(1);
+ sheets[0].image="updated";
+ await run("测试开发");
+ expect(calls).toBe(2);
+});
+
+it("只补审失败页并回填完整视觉缓存，接下来的复评可以直接复用",async()=>{
+ const {retryVisual}=await import("./workflow");
+ const {beginEvaluation}=await import("./scoring/evaluate");
+ const {summarizeUsage}=await import("./pipeline/usage");
+ const base=setup();
+ const sheets=["项目经历","实习经历"].map((text,i)=>({image:"page"+i,width:100,height:100,regions:[{text,kind:"section",x:0,y:0,w:1,h:.1,page:i,id:"r"+i}]}));
+ const pages=sheets.map((s,index)=>({index,pageNumber:index+1,width:100,height:100,fill:10,lines:[{point:0,kind:"section",text:s.regions[0].text,box:[0,0,1,.1]}]}));
+ let calls=0;
+ const options={...base,sheets,visual:true,visionOnly:true,data:{...base.data,visual:{...base.data.visual,pages}},
+ async request(_:unknown,__:unknown,payload:unknown){
+   const request=JSON.parse((payload as {text:string}[])[0].text);
+   calls++;
+   if(calls===2)expect(request.pages.map((p:{pageNumber:number})=>p.pageNumber)).toEqual([2]);
+   return {reviews:(calls===1?["项目经历","错误引文"]:["实习经历"]).map((quote,index)=>({index,state:"pass",quote,note:"标题清晰，保持一致。"}))};
+ }};
+ const before=await runReview(options);
+ const {assess}=beginEvaluation({facts:{contact:true,entries:[],skills:"",layout:[],bodyPt:10,boldRatio:5,lineRatio:1.5,stable:true,placeholders:0,dateErrors:0},target:{roles:["后端开发"],needs:[],stage:"日常实习"},planning:{},sheets});
+ const result=await retryVisual({...before,assess,assessment:assess(),synthesis:undefined,currentTasks:before.tasks,
+  timings:{...summarizeUsage(before.tasks),reviewMs:0,scoringMs:0,totalMs:0,synthesisMs:0}},options);
+ expect(result.rows.map(r=>r.page)).toEqual([1,2]);
+ expect(result.rows[1].comments?.[0].refs[0].source).toBe(1);
+ expect((await runReview(options)).tasks[0].state).toBe("复用");
+ expect(calls).toBe(2);
 });

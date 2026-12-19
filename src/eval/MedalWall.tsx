@@ -2,8 +2,9 @@ import { useState, useRef, useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { Award, X, ChevronLeft, ArrowRight } from "lucide-react";
 import { honorIcon } from "./honorIcon.js";
-import { tiers, isRareTier } from "./medals";
-import { medalId, medalKey, readMedals, markSeen } from "./medalStore";
+import { bonusLimit, tiers, isRareTier } from "./achievements/catalog";
+import { acknowledgeMedals, observeIndex } from "./evaluationStore";
+import { medalId, readMedals, wallItems } from "./medalStore";
 import "./medalWall.css";
 
 const rules: Record<keyof typeof tiers, string[]> = {
@@ -33,8 +34,8 @@ const rules: Record<keyof typeof tiers, string[]> = {
     "论文被指定的顶级会议或期刊录用，且你是一作、共同一作或承担了核心研究工作。",
   ],
   cup: [
-    "获得国家级竞赛奖项，或在省级竞赛中获得一等奖及以上。",
-    "获得 ICPC 亚洲区域赛金牌、Kaggle 金牌等高水平竞赛奖项。",
+    "写清赛事、赛段和奖项。技术类比赛可以补一句你负责的工作。",
+    "在 ICPC、CCPC 等程序设计竞赛的重要赛段取得突出成绩。",
   ],
   product: [
     "说明产品上线后的活跃用户或付费情况。",
@@ -108,18 +109,7 @@ export function MedalWall({
   const saved = useRef<HTMLButtonElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
   const [fresh, setFresh] = useState<string[]>([]);
-  useEffect(() => {
-    const reload = () => setWall(readMedals(id));
-    const sync = (e: StorageEvent) => {
-      if (!e.key || e.key === medalKey(id)) reload();
-    };
-    window.addEventListener("omni-medals", reload);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("omni-medals", reload);
-      window.removeEventListener("storage", sync);
-    };
-  }, [id]);
+  useEffect(() => observeIndex(id, index => setWall(index.wall)), [id]);
   useEffect(() => {
     if (!open) return;
     const node = dialog.current!;
@@ -131,15 +121,16 @@ export function MedalWall({
     if (selected !== null) back.current?.focus();
     else saved.current?.focus({ preventScroll: true });
   }, [open, selected]);
+  const items = wallItems(wall?.items ?? []);
   const cards = catalog.map((m, index) => {
     const key = medalId(m);
-    const result = wall?.items.find((item) => medalId(item) === key);
+    const result = items.find((item) => medalId(item) === key);
     const max = result?.max ?? m.max;
     const value = result?.earned ? "+" + result.earned + " 分" : "";
     return { ...m, max, value, index, key, result, label: result?.name || m.name };
   });
   const unlocked = cards.filter((m) => m.result);
-  const points = unlocked.reduce((n, m) => n + (m.result?.earned || 0), 0);
+  const points = Math.min(bonusLimit, unlocked.reduce((n, m) => n + (m.result?.earned || 0), 0));
   const groups = [
     cards,
     unlocked,
@@ -186,7 +177,7 @@ export function MedalWall({
         onClick={() => {
           saved.current = null;
           setFresh(wall?.unread || []);
-          markSeen(id);
+          if (wall?.unread.length) void acknowledgeMedals(id, wall).catch(() => { /* Retry on next open. */ });
           setFilter(0);
           select(null);
           setOpen(true);
@@ -233,7 +224,7 @@ export function MedalWall({
                   {wall && (
                     <span>
                       稀有 {unlocked.filter((m) => m.rare).length} 枚　附加分 +
-                      {points}
+                      {points}{points === bonusLimit && "（已满）"}
                     </span>
                   )}
                   <p>

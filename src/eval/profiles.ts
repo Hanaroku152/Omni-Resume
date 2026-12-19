@@ -115,7 +115,7 @@ export const vocabulary: Record<string, RegExp> = {
   数据质量: /清洗|校验|去重|缺失值|同源隔离|污染检测|去污染|按来源切分/,
 };
 export const policy = {
-  version: "12.1",
+  version: "12.15",
   longLine: 120,
   bodyPt: 8.5,
   minLineRatio: 1.2,
@@ -198,15 +198,33 @@ function literal(word: string) {
     "i",
   );
 }
-export type Need = { label: string; bonus: boolean };
+export type Need = { label: string; bonus: boolean; semantic?: boolean; duty?: boolean };
+const exempt = /非必要|不作为必备|不需要有|不作要求|不(?:作(?:为)?硬性要求|要求|需要|强制|限制|限|必掌握)|无需|无须|非必[需须备]|不做要求|not required|no need/i;
+const preferred = /优先|加分|更佳|更好|有则更好|可选|非硬性|nice to have|preferred|optional/i;
+export function jdClauses(text:string) {
+  let optional=false;
+  return text.split(/[\n。；;]+/).flatMap(part=>{
+    if(/^\s*(任职要求|必备|岗位要求|岗位职责|加分项|优先条件|基本要求|必须|必需)/.test(part))
+      optional=/^\s*(加分项|优先条件)/.test(part);
+    return part.split(/[，,]|但(?=需|须|要求|必须)|(?=不要求|无需|无须|不需要|不强制)/).map(piece=>({
+      piece,excluded:exempt.test(piece),bonus:optional||preferred.test(piece)
+    })).filter(x=>x.piece.trim());
+  });
+}
+// Publication is a requirement about the role, not a literal technology to
+// search for in every project. Keep the user's optional/removed chip authoritative.
+export function researchRequirement(text: string) {
+  return !exempt.test(text) && !/不限论文|论文不限|非必需|无论文要求|不看论文|不以论文|无需发表|无发表要求|不必发表/.test(text) &&
+    /(?:发表|录用|接收|一作|第一作者|顶会|顶刊|要求|具备|至少).{0,14}论文|论文.{0,10}(?:发表|录用|一作|成果)|科研(?:经历|经验|成果|能力|工作)|原创研究|学术研究|(?:publish(?:ed)?|first.author).{0,20}papers?/i.test(text);
+}
 export function parseJD(text: string): Need[] {
   const result = new Map<string, Need>();
-  let optional = false;
-  for (const part of text.split(/[\n。；;]+/)) {
-    if (/^\s*(任职要求|必备|岗位要求|岗位职责|加分项|优先条件)/.test(part))
-      optional = /^\s*(加分项|优先条件)/.test(part);
-    for (const piece of part.split(/[，,]/)) {
-      const bonus = optional || /优先|加分|nice to have|preferred/i.test(piece);
+  for (const {piece,bonus,excluded} of jdClauses(text)) {
+      if(excluded)continue;
+      if (researchRequirement(piece)) {
+        const label = piece.trim();
+        if (!result.has(label) || !bonus) result.set(label, {label, bonus, semantic:true});
+      }
       const hits = tech
         .map((t) => ({ t, m: literal(t).exec(piece) }))
         .filter((x) => x.m)
@@ -215,17 +233,21 @@ export function parseJD(text: string): Need[] {
         labels: string[] = [];
       for (const { t, m } of hits) {
         if (m!.index < end) continue;
+        const gap=piece.slice(end,m!.index);
+        if(end>=0 && !gap.trim() && (
+          (t==="数据库" && /MySQL|PostgreSQL|Redis/i.test(labels.at(-1)!)) ||
+          (t==="缓存" && labels.at(-1)==="Redis"))) continue;
         if (
           end >= 0 &&
-          /^\s*(或是|或者|或|or|\/)\s*$/i.test(piece.slice(end, m!.index))
+          /^\s*(或是|或者|或|or|\/|／)\s*$/i.test(piece.slice(end, m!.index))
         )
           labels[labels.length - 1] += " 或 " + t;
         else labels.push(t);
         end = m!.index + m![0].length;
       }
+      if(labels.length>1 && /任选其一|至少一种|任意一种|任选一种/.test(piece)) labels=[labels.join(" 或 ")];
       for (const label of labels)
         if (!result.has(label) || !bonus) result.set(label, { label, bonus });
-    }
   }
   return [...result.values()];
 }
@@ -286,9 +308,9 @@ export function blend(target: Target, includeSpecialties = false) {
       }
     }
   }
-  for (const { label, bonus } of target.needs) {
+  for (const { label, bonus, semantic, duty } of target.needs) {
     const name = label.trim();
-    if (!name) continue;
+    if (!name || researchRequirement(name)) continue;
     const key = name.toLowerCase(),
       prev = [...map.values()].find((v) => v.name.toLowerCase() === key);
     const terms = name
@@ -300,14 +322,14 @@ export function blend(target: Target, includeSpecialties = false) {
     const source = bonus ? "JD 加分" : "JD 要求";
     if (prev) {
       if (!prev.sources.includes(source)) prev.sources.push(source);
-      if (!bonus) prev.weight = policy.must;
+      if (!bonus && (!semantic || duty)) prev.weight = policy.must;
       continue;
     }
     map.set(name, {
       name,
       sources: [source],
       test: (t) => terms.some((r) => r.test(t)),
-      weight: bonus ? 0 : policy.must,
+      weight: bonus || (semantic && !duty) ? 0 : policy.must,
     });
   }
   return [...map.values()];

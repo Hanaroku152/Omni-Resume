@@ -21,13 +21,14 @@ function explicitMonth(source: string) {
 // Only use the selected education record. June is an internal planning
 // checkpoint for year-only cohorts, not a claimed graduation month.
 function cohortMonth(source: string) {
-  const text = source.normalize("NFKC").replace(/\s/g, "");
+  const text = source.normalize("NFKC").replace(/\s/g, "")
+    .replace(/(?<!\d)([12]\d|3\d)级(?=本科|学士|硕士|博士)/g,"20$1级");
   const end = text.match(/(?:预计毕业(?:时间|日期)?|毕业时间|毕业日期)[:：]?(20\d{2})(?![\d./-]|年\d)|(?<!\d)(20\d{2})(?:届|年(?:预计)?毕业)|20\d{2}(?:[年./-]\d{1,2}月?)?(?:至|到|[-—–~～]+)(20\d{2})(?![\d./-]|年\d)/);
   if (end) return (end[1] || end[2] || end[3]) + "-06";
   if (/毕业|结业|休学|延期|延毕|肄业|专升本|第二学士|本硕|本博|联合培养|交换生|退学/.test(text)) return "";
   const duration = text.match(/(?:学制[:：]?([二三四五六2-6])年|([二三四五六2-6])年制)/);
   const digit = duration?.[1] || duration?.[2];
-  const bachelor = /本科|学士|bachelor/i.test(text) && !/硕士|博士|研究生/.test(text);
+  const bachelor = /本科|学士|bachelor|B\.?Sc\b|BEng\b/i.test(text) && !/硕士|博士|研究生/.test(text);
   const years = digit ? Number(digit) || "零一二三四五六".indexOf(digit)
     : bachelor && !/临床医学|口腔医学|建筑学|中医学|医学学士/.test(text) ? 4 : 0;
   if (!years) return "";
@@ -80,12 +81,14 @@ function recruiting(
     later,
     room,
   });
+  if (stage === "转岗")
+    return slot("转岗准备",
+      "找一份目标岗位说明，区分能沿用的经验和需要重新证明的职责。",
+      "用面试反馈核对能力缺口，再决定补做验证还是调整目标岗位。");
   if (!stage.endsWith("实习") && stage !== "应届校招")
-    return slot(
-      stage === "转岗" ? "转岗准备" : "求职准备",
-      "选取两份目标岗位说明，逐项对照自己负责过的任务，先投已有成果能支撑的岗位。",
-      "按面试反馈选择一项反复被追问的能力，在现有团队争取一次独立交付。",
-    );
+    return slot("求职准备",
+      "对照目标职级的职责范围，选一段能讲清个人决策和结果的经历。",
+      "按面试反馈调整投递范围，重点确认岗位的负责边界和交付要求。");
   if (left !== null && left < 0)
     return slot(
       "核对毕业资格",
@@ -238,6 +241,14 @@ export function candidateProfile(
       "按 " +
       (summerCycle ? "3 月暑期投递" : "8 月秋招投递") +
       "倒排，留给入职和交付的时间不足四个月。先整理已有成果，岗位开放即可投递。";
+  }
+  if (stage==="日常实习" && summerCycle && schedule.label.startsWith("暑期")) {
+    schedule.now = "先核对日常岗位的到岗天数和连续实习要求，给暑期投递留出时间。";
+    if (month>=5 && month<=8)
+      schedule.now = "按能连续到岗的时间筛选日常岗位，核实团队的最短实习周期。";
+  }
+  if (stage==="日常实习" && !summerCycle && left!=null && left>3 && left<=12) {
+    schedule.now = "先确认日常岗位是否接受本届毕业生、能否满足到岗周期。"+schedule.now;
   }
   const limited = campus && options.availability === "limited";
   const room = schedule.room && !limited;

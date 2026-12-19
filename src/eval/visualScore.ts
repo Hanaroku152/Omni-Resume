@@ -8,6 +8,7 @@ const defaultRule: Record<VisualAxis, RuleId> = {
   spacing: "gap",
   alignment: "left",
   contrast: "contrast",
+  finish: "rhythm",
 };
 const direct: Partial<Record<string, RuleId>> = {
   D1: "size",
@@ -22,11 +23,17 @@ const direct: Partial<Record<string, RuleId>> = {
   L3: "balance",
 };
 const active = (c: Decision) => c.state === "partial" || c.state === "fail";
-export function visualScore(checks: Decision[], facts: Facts) {
+export function visualScore(
+  checks: Decision[],
+  facts: Facts,
+  repairs?: ReadonlySet<string>,
+) {
   const pages = facts.pageFills?.length ?? 0;
-  const observations: Observation[] = facts.stable
-    ? [...(facts.visualFacts ?? [])]
-    : [];
+  const observations: Observation[] =
+    facts.stable || facts.scanPages?.length
+      ? [...(facts.visualFacts ?? [])]
+      : [];
+  const ramp = (n: number) => Math.min(1, Math.max(0, n));
   const scan = scanLoad(facts);
   const record = (id: RuleId, loss: number, note: string) =>
     observations.push({ id, loss, note });
@@ -36,37 +43,42 @@ export function visualScore(checks: Decision[], facts: Facts) {
       if (!facts.pdfSource) record("clip", 0, "预览未发现越界。");
       if (active(c))
         for (const message of facts.layout.length ? facts.layout : [c.note]) {
-          const id = /图片|图标/.test(message)
-            ? "assets"
-            : /标题/.test(message)
-              ? "orphan"
-              : /空白页|没有可见内容/.test(message)
-                ? "balance"
-                : /重叠|遮挡/.test(message)
-                  ? "overlap"
-                  : "clip";
-          record(id, id === "clip" ? 1 : id === "assets" ? 0.8 : 0.5, message);
+          const id = /超出|裁切|越界|截断/.test(message)
+            ? "clip"
+            : /图片|图标/.test(message)
+              ? "assets"
+              : /标题/.test(message)
+                ? "orphan"
+                : /空白页|没有可见内容/.test(message)
+                  ? "balance"
+                  : /重叠|遮挡/.test(message)
+                    ? "overlap"
+                    : "clip";
+          record(
+            id,
+            id === "clip"
+              ? 1
+              : id === "assets"
+                ? 0.8
+                : id === "overlap"
+                  ? 0.6
+                  : 0.5,
+            message,
+          );
         }
     }
     const id = direct[c.id];
     if (!id || (id === "balance" && pages < 2)) continue;
     let loss = active(c) ? (c.state === "fail" ? 0.8 : 0.2) : 0;
-    if (c.id === "D1")
-      loss = Math.max(
-        loss && ((facts.bodyPt ?? 9) < 7.5 ? 0.8 : 0.4),
-        scan?.smallType ?? 0,
-      );
-    if (c.id === "D2")
-      loss = Math.max(
-        loss && ((facts.lineRatio ?? 2) < 1.05 ? 0.7 : 0.4),
-        scan?.dense ?? 0,
-      );
-    if (c.id === "D3")
-      loss = Math.max(
-        loss && ((facts.boldRatio ?? 0) > 65 ? 0.8 : 0.5),
-        scan?.emphasis ?? 0,
-      );
-    if (c.id === "L3" && loss) loss = 0.4;
+    // Thresholds in the editor are prompts, not jumps in the grade.
+    if (c.id === "D1" && facts.bodyPt != null)
+      loss = Math.max(ramp((9 - facts.bodyPt) / 2), scan?.smallType ?? 0);
+    if (c.id === "D2" && facts.lineRatio != null)
+      loss = Math.max(ramp((1.3 - facts.lineRatio) / 0.36), scan?.dense ?? 0);
+    if (c.id === "D3" && facts.boldRatio != null)
+      loss = Math.max(ramp((facts.boldRatio - 40) / 20), scan?.emphasis ?? 0);
+    if (c.id === "L3" && loss && facts.pageFills?.length)
+      loss = ramp((0.24 - facts.pageFills!.at(-1)!) * 3);
     record(
       id,
       loss,
@@ -96,7 +108,7 @@ export function visualScore(checks: Decision[], facts: Facts) {
     record(
       "length",
       Math.max(0, scan.load - (shared * average) / 4),
-      scan.reason + (scan.readingLimit < 100 ? " 小字号与连续长段同时出现，排版最高 " + scan.readingLimit + " 分。" : "") + (shared ? " 连续长段已单列，扣分不叠加。" : ""),
+      scan.reason,
     );
   } else if (facts.stable) {
     const counts = facts.entries
@@ -111,6 +123,24 @@ export function visualScore(checks: Decision[], facts: Facts) {
         Math.max(...counts) > 5 ? 0.5 : counts.some((n) => n > 3) ? 0.2 : 0,
         "最长条目为 " + Math.max(...counts) + " 行。",
       );
+  }
+  if (repairs) {
+    for (const [i, o] of observations.entries()) {
+      if (
+        repairs.has(o.id) &&
+        [
+          "clip",
+          "overlap",
+          "orphan",
+          "assets",
+          "contrast",
+          "secondary",
+          "margin",
+          "balance",
+        ].includes(o.id)
+      )
+        observations[i] = { ...o, loss: 0 };
+    }
   }
   const images = checks.filter(
     (c) =>
@@ -168,6 +198,14 @@ export function visualScore(checks: Decision[], facts: Facts) {
         const repeated = observations.some(
           (x) => x.loss && x.anchor === ref.id && x.page === page,
         );
+        const sameCause =
+          (id === "density" && (scan?.load ?? 0) > 0.3) ||
+          (id === "result" &&
+            observations.some((x) => x.id === "bold" && x.loss >= 0.5));
+        if (sameCause) {
+          reasons.push(reason);
+          continue;
+        }
         if (local) covered.set(id, (covered.get(id) ?? new Set()).add(page));
         if (!local && !repeated) {
           covered.set(id, (covered.get(id) ?? new Set()).add(page));
@@ -263,23 +301,99 @@ export function visualScore(checks: Decision[], facts: Facts) {
       reviewed: reviewed.size,
     };
   });
-  const scored = lines.flatMap((l) =>
-    l.earned == null
-      ? []
-      : [{ name: l.name, max: l.weight, earned: l.earned, reason: l.reason }],
+  // Positive evidence is page-specific. Merely returning more pass flags
+  // cannot dilute a defect. The headroom belongs to hierarchy and rhythm.
+  const verifiedPages = new Set(
+    images.filter((c) => c.visual).map((c) => c.page!),
   );
-  const total = scored.reduce((n, l) => n + l.max, 0);
-  const limit =
-    facts.stable &&
-    facts.visualFacts?.some((e) => e.id === "clip" && e.loss === 1)
-      ? Math.min(80, scan?.readingLimit ?? 100)
-      : scan?.readingLimit ?? 100;
-  const score = total
-    ? Math.min(
-        limit,
-        Math.round((100 * scored.reduce((n, l) => n + l.earned, 0)) / total),
-      )
+  const strength = (id: RuleId) => {
+    // Reserve excellence for complete, obstacle-free readings with concrete examples.
+    const confirmed = new Set(
+      images
+        .filter(
+          (c) =>
+            c.state === "pass" &&
+            c.visual?.hierarchy === "pass" &&
+            c.visual?.finish === "pass" &&
+            c.visual?.spacing === "pass" &&
+            c.visual?.contrast === "pass" &&
+            c.visual?.alignment === "pass" &&
+            c.visualPasses?.includes(id),
+        )
+        .map((c) => c.page),
+    );
+    for (const issue of observations)
+      if (issue.loss && issue.id === id) {
+        if (!issue.page) return 0;
+        confirmed.delete(issue.page);
+      }
+    return confirmed.size / Math.max(1, pages);
+  };
+  const focus =
+    2 * strength("section") + 2 * strength("entry") + 2 * strength("result");
+  const rhythm = 2 * strength("rhythm");
+  const highlight =
+    strength("section") === 1 && strength("entry") === 1
+      ? strength("result") === 1
+        ? "经历标题和关键成果都很醒目，保留现在的层次就好。"
+        : "分区清楚，扫一眼就能找到每段经历的标题。"
+      : rhythm === 2
+        ? "段落之间留白自然，顺着读下来不容易跳行。"
+        : undefined;
+  const peak = (...ids: RuleId[]) =>
+    Math.max(
+      0,
+      ...observations.filter((e) => ids.includes(e.id)).map((e) => e.loss),
+    );
+  const limit = Math.min(
+    scan?.readingLimit ?? 100,
+    100 - Math.round(20 * peak("clip", "overlap")),
+    100 - Math.round(24 * peak("contrast")),
+    100 - Math.round(20 * peak("size", "leading")),
+    // Very small type within tightly packed lines compounds eye strain.
+    100 - Math.round(36 * Math.sqrt(peak("size") * peak("leading"))),
+    100 - Math.round(16 * peak("orphan")),
+  );
+  const measured = lines.some((l) => l.weight > 0);
+  const scored = measured
+    ? lines.map((l) => {
+        const loss = l.weight - (l.earned ?? 0);
+        const reserve = l.parts.some((p) => p.id === "section")
+          ? 6 - focus
+          : l.parts.some((p) => p.id === "rhythm")
+            ? 2 - rhythm
+            : 0;
+        return {
+          name: l.name,
+          max: l.max,
+          earned: round(Math.max(0, l.max - loss - reserve)),
+          reason: l.reason,
+        };
+      })
+    : [];
+  const score = measured
+    ? Math.min(limit, Math.round(scored.reduce((n, l) => n + l.earned, 0)))
     : null;
+  const pageEvidence = images.filter(
+    (c) =>
+      c.visual && c.visual.hierarchy && c.visual.contrast && c.visual.spacing,
+  );
+  const completeImages =
+    pages > 0 && new Set(pageEvidence.map((c) => c.page)).size === pages;
+  const local =
+    facts.stable &&
+    (scan ||
+      ([facts.bodyPt, facts.lineRatio, facts.boldRatio].filter(
+        (n) => n != null && Number.isFinite(n),
+      ).length >= 2 &&
+        facts.entries.reduce((n, e) => n + e.points.length, 0) < 3) ||
+      (facts.bodyPt != null &&
+        observations.some(
+          (o) => o.page && ["density", "overlap", "margin"].includes(o.id),
+        )));
+  const available =
+    measured &&
+    (!!local || (completeImages && (facts.stable || !!facts.pdfSource)));
   return {
     lines,
     scored,
@@ -287,6 +401,8 @@ export function visualScore(checks: Decision[], facts: Facts) {
     limit,
     reasons,
     pages,
-    reviewed: new Set(images.filter((c) => c.visual).map((c) => c.page)).size,
+    available,
+    highlight,
+    reviewed: verifiedPages.size,
   };
 }

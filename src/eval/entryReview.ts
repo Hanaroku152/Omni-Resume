@@ -1,3 +1,4 @@
+import {ambiguousLatency} from "./proofAdvice";
 import {asserted, unsupportedSplit} from "./claims";
 import type { Entry } from "./engine";
 import type { WorkRecord } from "./experience";
@@ -62,6 +63,7 @@ export function entryReview(
       ? "能看出团队在做" + subject + "，个人负责的部分还不够明确。"
       : job.summary;
   }
+  if (model) return model;
   const common =
     /苍穹外卖|瑞吉外卖|黑马(?:商城|点评)|谷粒商城|外卖系统|电商商城|秒杀商城|图书管理系统/.test(
       e.title,
@@ -91,14 +93,13 @@ export function entryReview(
   )
     return "题材常见，现有功能与入门练习重合较多。仅凭这些描述，很难看出你独立解决了什么难题。";
   const prefix = common && !/常见|同质化|雷同/.test(model) ? "题材常见。" : "";
-  if (model) return prefix + model;
   if (latency)
     return (
       prefix +
       (benchmark?.match(/^([^：:。；，]{2,22})[：:]/)?.[1] || "性能测试") +
       "的亮点是明确了负载条件。" +
       latency +
-      "，这个结果可以和同等负载下的其他方案比较。"
+      (benchmark && ambiguousLatency(benchmark) ? "，还需要明确计时范围，才能与其他方案比较。" : "，可与负载和计时范围相同的方案比较。")
     );
   if (contrast && /同一|相同|同样/.test(text))
     return (

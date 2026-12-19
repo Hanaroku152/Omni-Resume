@@ -1,4 +1,4 @@
-import { blocksScore, type Task } from "./scheduler";
+import { blocksScore, fallbackNotice, fallbackReviews, type Task } from "./pipeline/task";
 import { useEffect, useRef, useState } from "react";
 import "./progress.css";
 
@@ -14,6 +14,7 @@ type Props = {
   summary: string;
   error: string;
   stale: boolean;
+  refreshing?: boolean;
   onMinimize: () => void;
   onSkipSummary:()=>void;
   onStop: () => void;
@@ -77,6 +78,7 @@ export function ReviewProgress({
   onMinimize,
   onSkipSummary,
   stale,
+  refreshing,
   onStop,
   onRetry,
   onVisionRetry,
@@ -86,9 +88,11 @@ export function ReviewProgress({
   const failed = tasks.filter(blocksScore);
   const skipped = tasks.filter(t => !blocksScore(t) && ["失败","部分完成"].includes(t.state));
   const visual=skipped.find(t=>t.id==="M3");
+  const fallbacks=fallbackReviews(tasks);
   const notice = [
+    fallbackNotice(fallbacks),
     visual ? (visual.state==="部分完成"?"部分页面采用本地排版检查":"视觉审阅未完成，已使用本地排版检查") : "",
-    skipped.some(t => t.id !== "M3") ? "部分批注未完成，已保留可核验的结果" : "",
+    skipped.some(t => t.id !== "M3" && !fallbacks.includes(t.id)) ? "部分批注未完成，已保留可核验的结果" : "",
   ].filter(Boolean).join("。");
   const partial = !busy && failed.length > 0;
   const done = !busy && !partial;
@@ -226,11 +230,11 @@ export function ReviewProgress({
       <ProgressMeter target={percent}/>
       {busy && detail && <p className="oe-detail">{detail}</p>}
       {stale && <p role="status">简历已更新，本次报告对应评测开始时的版本。</p>}
-      {!busy && (
+      {!busy && !stale && (
         <p>
           {partial
             ? (failed.find(t => t.reason)?.reason ?? "部分评分依据缺失") + "。已保留通过校验的结果，重试后再生成总分。"
-            : [summary, tasks.some(t=>t.state==="本地补充") && "综合解读由本地生成", notice].filter(Boolean).join(" · ")}
+            : [summary, tasks.some(t=>t.id==="synthesis" && t.state==="本地补充") && "综合解读由本地生成", notice].filter(Boolean).join(" · ")}
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -244,13 +248,17 @@ export function ReviewProgress({
           </>
         ) : (
           <>
-            <button onClick={onBack}>返回设置</button>
+            {!stale && <button onClick={onBack}>返回设置</button>}
             {!partial && visual && !stale && !!visual.visualCheck?.pages && visual.reason!=="缺少原稿截图" &&
               <button onClick={onVisionRetry} title="只发送未完成的页面，可能计费">重试视觉审阅</button>}
-            <button className={partial ? "" : "oe-main"} onClick={onOpen}>
+            <button className={partial || stale ? "" : "oe-main"} onClick={onOpen}>
               查看报告
             </button>
-            {partial && (
+            {!partial && !stale && fallbacks.length>0 && <button onClick={onRetry} title="复用已完成的审阅，补充请求可能计费">补充审阅</button>}
+            {stale && <button className="oe-main" disabled={refreshing} onClick={onBack}>
+              {refreshing ? "准备原稿…" : "评测最新简历"}
+            </button>}
+            {partial && !stale && (
               <button className="oe-main" onClick={onRetry}>
                 仅重试未完成任务
               </button>
