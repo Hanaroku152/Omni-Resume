@@ -7,6 +7,7 @@ import {BrandPage,DrawerIcon,ThemeIcon,playToolGesture} from "./design/MotionIco
 import {resumePrefs, saveResumePrefs} from "./resumePrefs";
 import { ReviewPanel, type Session } from "./eval/ReviewPanel";
 import { ScoreHistory } from "./eval/ScoreTrend";
+import { fingerprint } from "./eval/scheduler";
 import { readScores, writeScores } from "./eval/scoreHistory";
 import { ReviewTrigger,ReviewMarks } from "./eval/ReviewTools";
 import { reviewStamp,reviewReady } from "./eval/reviewExperience";
@@ -3018,7 +3019,9 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
       {starting && <StartResume initial={doc.template} close={()=>setStarting(false)}
         create={(template,name)=>{setStarting(false);createDoc("blank",template,name)}} />}
       {reviewEdit && reviewEdit.documentId === activeId && <RewriteDialog
-        {...reviewEdit} sampleRef={sampleRef} layout={trialLayout}
+        {...reviewEdit} stale={doc.lines.find(l=>l.id===reviewEdit.id)?.text!==reviewEdit.original}
+        nearby={[-1,1].map(offset=>doc.lines[doc.lines.findIndex(l=>l.id===reviewEdit.id)+offset]?.text ?? "")}
+        sampleRef={sampleRef} layout={trialLayout}
         onClose={() => setReviewEdit(null)}
         onChange={draft => setReviewEdit({...reviewEdit,draft})}
         onLocate={() => {setReviewEdit(null);locate(reviewEdit.id);revealInPaper(reviewEdit.id,true)}}
@@ -3043,8 +3046,10 @@ export default function Studio({boot}: {boot: Awaited<ReturnType<typeof openDraf
           const reportId = completed ? Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-") : undefined;
           if (completed && !saveMedals(activeId,completed.medals,hasStarterText(review.source)))
             setNotice("评测完成了，但这次的勋章没能保存在浏览器里。");
-          void saveReport(activeId,saved,reportId).then(()=>{
-            if (completed && !writeScores(activeId,[...readScores(activeId),{time,score:completed.score,reportId}]) && activeIdRef.current===activeId)
+          const scope = completed ? fingerprint(saved.last.key).catch(() => undefined) : undefined;
+          void saveReport(activeId,saved,reportId).then(async()=>{
+            const digest = await scope;
+            if (completed && !writeScores(activeId,[...readScores(activeId),{time,score:completed.score,reportId,scope:digest}]) && activeIdRef.current===activeId)
               setNotice("报告已保存，但浏览器没能保存评分记录。");
           },()=>{
             if (completed) writeScores(activeId,[...readScores(activeId),{time,score:completed.score}]);

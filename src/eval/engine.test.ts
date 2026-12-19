@@ -177,7 +177,7 @@ it("rejects ungrounded or duplicated model comments", () => {
     expect(verify(p, raw)[0].state).toBe("unknown");
 });
 
-it("excludes missing dimensions and caps blocking findings", () => {
+it("separates readiness warnings from the grade", () => {
   const r = evaluate(f, target);
   const pass = {
     ...r,
@@ -186,7 +186,7 @@ it("excludes missing dimensions and caps blocking findings", () => {
     blockers: [],
   };
   expect(grade(pass)).toMatchObject({ total: 100, denominator: 80 });
-  expect(grade({ ...pass, blockers: ["不可投递"] }).total).toBe(65);
+  expect(grade({ ...pass, blockers: ["不可投递"] }).total).toBe(100);
   expect(grade({ ...pass, checks: [] }).total).toBeNull();
 });
 
@@ -196,7 +196,7 @@ it("distinguishes implementation from verified outcomes and rechecks the same en
   const a = evaluate(before, target),
     b = evaluate(after, target);
   expect(a.blockers).toContain("全部经历缺少可识别的交付或验证");
-  expect(grade(a).total!).toBeLessThanOrEqual(65);
+  expect(grade(a).total).toBe(grade(a).raw);
   expect(
     compare(snapshot(before, a), snapshot(after, b))?.reviews,
   ).toContainEqual(
@@ -405,7 +405,7 @@ it("可靠性提醒引用触发并发检查的原文", () => {
     expect(r.coverage).toBe(75);
     expect(r.checks.find((c) => c.id === "C1")?.state).toBe("fail");
     expect(r.checks.find((c) => c.id === "C2")?.state).toBe("na");
-    expect(grade(r).total).toBeLessThanOrEqual(65);
+    expect(grade(r).total).toBe(grade(r).raw);
   });
   it("区分计划、测试状态和可复核的定性验收", () => {
     const scores = [
@@ -490,7 +490,7 @@ it("后端基础能力不要求专项经验，明确 JD 才核对专项", () => 
     level: 0.75,
   });
   const required = { ...backend, needs: parseJD("要求具备可观测性经验") };
-  expect(evaluate(points(basic), required).coverage).toBe(plain.coverage);
+  expect(evaluate(points(basic), required).coverage!).toBeLessThan(plain.coverage!);
   expect(evaluate(points(basic), required).abilities.find(a=>a.name==="可观测性")?.level).toBe(0);
   expect(
     evaluate(points(basic, "设计分布式 Trace 采集方案"), required).coverage,

@@ -1,3 +1,4 @@
+import { reportView } from "./reportView";
 import icon from "./honorIcon.js?raw";
 import guidance from "./guidance.js?raw";
 import honors from "./honors.js?raw";
@@ -11,7 +12,7 @@ import type { ReviewData } from "./document";
 import type { Note } from "./manuscript";
 import shell from "../review.html?raw";
 export function reviewHtml(data: ReviewData) {
-  const payload = JSON.stringify(data).replaceAll("<", "\\u003c");
+  const payload = JSON.stringify(reportView(data)).replaceAll("<", "\\u003c");
   return shell
     .replace("</style>", () => brand + paperStyle + journal + honorStyle + "\n</style>")
     .replace(

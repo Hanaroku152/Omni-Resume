@@ -9,7 +9,7 @@ body {
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   background: var(--omni-paper);
   color: var(--ink);
-  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 }
 header {
   background: var(--omni-paper);

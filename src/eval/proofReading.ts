@@ -5,7 +5,7 @@ import type { Tone } from "./tone";
 
 export const unbold = (s: string) => s.replace(/\*\*([^*\n]+)\*\*/g, "$1");
 export const incompleteDraft = (text: string) =>
-  /【(?:对照版本或时间段|负载条件|起点|终点|实际时长|待填[^】]*|请补[^】]*)】|\{\{.*?\}\}|待填写|待补充|请填写/.test(
+  /\[\[补[：:]|【(?:对照版本或时间段|负载条件|起点|终点|实际时长|待填[^】]*|请补[^】]*)】|\{\{.*?\}\}|待填写|待补充|请填写/.test(
     text,
   );
 
@@ -33,6 +33,22 @@ const single = (n: Note) =>
 const rank = (n: Note) =>
   n.severity === "优先" ? 0 : n.severity === "优化" ? 2 : 1;
 
+// Keep numbers, units and verbs bound to their entire sentence, including emphasis.
+export function moveSentences(source:string,draft:string) {
+  if (/未|不|仅|尚|但|除|计划|预计|目标|只|限于|此前|之后|因此|从而|其中|分别|相较|对比|基于此|团队|导师|他人|协助|负责|主导|测试环境|前者|后者|该项|上述|如下|首先|随后|最终|以上|以下/.test(source)) return;
+  const available=source.split(/[。；]/).map(t=>t.trim()).filter(Boolean);
+  const parts=draft.split(/([。；])/);
+  if (available.length<2 || available.some(t=>unbold(t).includes("**"))) return;
+  for (let i=0;i<parts.length;i+=2) {
+    const text=parts[i].trim();
+    if(!text)continue;
+    const j=available.findIndex(t=>unbold(t)===text);
+    if(j<0)return;
+    parts[i]=available.splice(j,1)[0];
+  }
+  return available.length ? undefined : parts.join("");
+}
+
 // Map an approved extract back to Markdown. Never flatten links, code or inline styles.
 function restore(source: string, draft: string) {
   // Plain text must meet the same extraction checks as rich text.
@@ -43,6 +59,8 @@ function restore(source: string, draft: string) {
   if (identifiers(source).some(term => !retained.has(term))) return;
   if (/尚未|未能|没有|仅限|仅在|计划|预计|目标|只在|不支持|限制为|不能/.test(source)
       && words(source) !== words(draft)) return;
+  const moved=moveSentences(source,draft);
+  if(moved)return moved;
   const parts = draft.split(/([。；])/);
   const sentences = source.split(/[。；]/);
   let index = 0;
@@ -215,7 +233,7 @@ export function prepareProof(
     if (
       source &&
       unbold(source) === points.get(id) &&
-      !/[\x60<>\[\]~\\]|!\(|__/.test(source) &&
+      !/[\x60~\\]|!\(|__|<\/?[a-z][^>]*>|\]\(|\[\[|\]\[/i.test(source) &&
       !protectedLine
     ) {
       const proposed =
@@ -232,7 +250,7 @@ export function prepareProof(
         candidate.trim() &&
         candidate !== source &&
         !incompleteDraft(candidate) &&
-        numbers(candidate) === numbers(source) &&
+        (numbers(candidate) === numbers(source) || moveSentences(source,unbold(candidate))===candidate) &&
         !unbold(candidate).includes("**") &&
         !notes.some(
           (x) =>

@@ -115,7 +115,7 @@ export const vocabulary: Record<string, RegExp> = {
   数据质量: /清洗|校验|去重|缺失值|同源隔离|污染检测|去污染|按来源切分/,
 };
 export const policy = {
-  version: "11.0",
+  version: "12.1",
   longLine: 120,
   bodyPt: 8.5,
   minLineRatio: 1.2,

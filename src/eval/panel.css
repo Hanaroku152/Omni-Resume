@@ -654,3 +654,11 @@
 }
 .oe-setup .oe-key a { color: var(--gold-ink); }
 .oe-dialog .oe-key > div:first-child button:hover { color: var(--text); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (transition-behavior: allow-discrete) {
+    .oe-dialog { opacity: 0; transition: opacity .14s ease, display .14s allow-discrete, overlay .14s allow-discrete; }
+    .oe-dialog[open] { opacity: 1; }
+    @starting-style { .oe-dialog[open] { opacity: 0; } }
+  }
+}

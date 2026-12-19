@@ -1,3 +1,4 @@
+import { unconfirmed } from "./claims";
 import type { Packet } from "./judge";
 import { technicalContext } from "./technical";
 
@@ -133,7 +134,7 @@ export function technicalExamples(
     data.entries.flatMap((e) => e.points.map((p) => [p.ref, p.text] as const)),
   );
   return (readTechnical(raw, data) ?? []).flatMap(
-    ([ref, owner, depth, stage, proof, , method, quote]) => {
+    ([ref, owner, depth, stage, proof, impact, method, quote]) => {
       const text = texts.get(ref)!;
       const key = (method + "|" + quote).replace(/[\s，。；、]/g, "");
       if (
@@ -145,7 +146,7 @@ export function technicalExamples(
       )
         return [];
       if (
-        /(?:导师|团队|同事|他人)(?:负责|主导|完成|实现|独立|验证|整体|的成果|将|取得)|仅(?:负责|参与)(?:记录|文档|旁听)|未能通过|没通过|无法通过|未获通过|没有通过|未做对照|无基线|不具可比性|未设基线|未做对比|误将|伪造|仅旁听|未参与|计划|预计|尚未|目标是|拟于|仅观摩|未通过|未验证|未执行|并未|未能|假设|预期|未实现|有望|未做|未经|未复现|未实测|未完成|未达|待验证|团队成果|另一(?:个|项|段)|^(熟悉|了解|掌握)/.test(
+        unconfirmed(text) || /(?:导师|团队|同事|他人)(?:负责|主导|完成|实现|独立|验证|整体|的成果|将|取得)|仅(?:负责|参与)(?:记录|文档|旁听)|未能通过|没通过|无法通过|未获通过|没有通过|未做对照|无基线|不具可比性|未设基线|未做对比|误将|伪造|仅旁听|未参与|计划|预计|尚未|目标是|拟于|仅观摩|未通过|未验证|未执行|并未|未能|假设|预期|未实现|有望|未做|未经|未复现|未实测|未完成|未达|待验证|团队成果|另一(?:个|项|段)|^(熟悉|了解|掌握)/.test(
           text,
         )
       )
@@ -179,7 +180,7 @@ export function technicalExamples(
       )
         return [];
       seen.add(key);
-      return [{ ref, method, quote }];
+      return [{ ref, method, quote, owner, depth, stage, proof, impact }];
     },
   );
 }

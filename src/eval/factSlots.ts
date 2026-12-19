@@ -1,3 +1,4 @@
+import { unconfirmed } from "./claims";
 import type { Facts } from "./engine";
 import { mask, type Packet } from "./judge";
 import { classifyEmployer } from "./employer";
@@ -106,7 +107,7 @@ export function decodeSlots(raw: unknown, data: Input) {
       continue;
     if (
       ["accepted", "honor", "verified", "own", "current"].includes(k) &&
-      /未|计划|拟|目标|无权|并非|不再|离职|not |pending/i.test(source)
+      unconfirmed(source)
     )
       continue;
     if (

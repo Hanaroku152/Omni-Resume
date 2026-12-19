@@ -41,7 +41,7 @@
 .rewrite-layout strong[data-warning] { color: var(--gold-ink); }
 .rewrite-layout summary { cursor: pointer; color: var(--muted-ink); }
 .rewrite-metrics { clear: both; padding-top: 10px; }
-.rewrite-metrics[aria-busy=true] { visibility: hidden; }
+.rewrite-metrics[aria-busy=true] { opacity: .55; }
 .rewrite-dialog .oe-foot { gap: 12px; }
 .rewrite-dialog .oe-foot button:first-child { margin: 0 auto 0 0; padding-inline: 0; }
 .rewrite-dialog .oe-foot .oe-main { margin-left: 0; }

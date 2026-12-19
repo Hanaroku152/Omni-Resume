@@ -24,8 +24,12 @@ const facts = {
   typography: evaluation.checks.filter((c: { id: string }) => /^D[4-9]$/.test(c.id)),
 };
 const date = new Date(sample.score.career.asOf + "T04:00:00Z");
+// The offline report keeps JD labels in the visible checklist only.
+const needs = sample.score.directions[0].requirements.map(
+  ({name,optional}:{name:string;optional:boolean}) => ({label:name,bonus:optional}),
+);
 const { r, score } = beginEvaluation({
-  facts, sheets, target: evaluation.target, planning: {},
+  facts, sheets, target: { ...evaluation.target, needs }, planning: {},
 }, date).assess();
 if (score.total == null || score.incomplete) throw new Error("示例评分不完整");
 const html = reviewHtml({ ...sample, score, evaluation: { ...evaluation, ...r } });

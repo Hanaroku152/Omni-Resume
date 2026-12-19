@@ -78,8 +78,7 @@ export function grade(r: Evaluation, incomplete = false) {
         known.reduce((s, d) => s + d.weight * d.score!, 0) / denominator,
       )
     : null;
-  const total =
-    raw === null ? null : r.blockers.length ? Math.min(65, raw) : raw;
+  const total = raw;
   const unknown = r.checks.filter((c) => c.state === "unknown").length,
     skipped = r.checks.filter((c) => c.state === "na").length;
   const applicable = r.checks.length - skipped;

@@ -40,7 +40,7 @@ const $=id=>document.getElementById(id);
 function add(parent,tag,text='',cls=''){
  const el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el;
 }
-const {entries,findings,sections}=report;
+const {entries}=report;
 const len=t=>Array.from(t.replace(/\s/g,'')).length;
 const short=e=>e.title.split(/[｜|]/)[0].trim()||'未命名';
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;

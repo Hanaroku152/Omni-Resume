@@ -3,7 +3,7 @@ import { visualAxes, type VisualAxis, type Status } from "./engine";
 import {unsafeAdvice, unsupportedInference} from "./claims";
 import { asksForMoreProjects, contradictsBaseline, unsupportedDivision } from "./structure";
 import { placeholder, isAssessment } from "./tone";
-import { uniqueSpan } from "./anchors";
+import { originalQuote } from "./anchors";
 import { type Packet } from "./judge";
 
 import type { Sheet } from "./manuscript";
@@ -71,19 +71,6 @@ export function evidence(packet: Packet, sheets: Sheet[], facts: Facts) {
   };
 }
 // Restore whitespace from the actual PDF line. Never relax character or uniqueness checks.
-function originalQuote(text:string,quote:string,prefix?:string,suffix?:string){
-  const positions:number[]=[];
-  let normalized="";
-  for(let i=0;i<text.length;i++){
-    if(/[\s\u200b\u00ad]/u.test(text[i]))continue;
-    positions.push(i);
-    normalized+=text[i];
-  }
-  const exact=quote.replace(/[\s\u200b\u00ad]/gu,"");
-  if(exact.length<2||exact.includes("[隐藏]"))return;
-  const start=uniqueSpan(normalized,{exact,prefix,suffix});
-  if(start>=0)return text.slice(positions[start],positions[start+exact.length-1]+1);
-}
 export function validateGroup(
   group: number,
   data: ReturnType<typeof evidence>,
@@ -142,8 +129,7 @@ export function validateGroup(
           if(ref.point!==undefined && ref.point!==i || ref.quote.includes("[隐藏]"))return [];
           // Compare on whitespace-free text only: models routinely re-space "|" and
           // collapse double spaces, which made exact `includes` reject valid quotes.
-          const exact=visual?originalQuote(text,ref.quote,prefix,suffix)
-            :uniqueSpan(text.replace(/[\s\u200b\u00ad]/gu,""),{exact:ref.quote,prefix,suffix})>=0?ref.quote:undefined;
+          const exact=originalQuote(text,ref.quote,prefix,suffix);
           return exact?[{point:i,exact}]:[];
         });
         if(candidates.length!==1)continue;

@@ -23,6 +23,7 @@ import type { Packet, Comment } from "./judge";
 import { pipeline } from "./registry";
 import type {ResumeDocument as Input, ReviewData} from "./document";
 interface Context {
+  study?: string;
   facts: Facts;
   target: Target;
   sheets?: Sheet[] | null;
@@ -44,7 +45,7 @@ export function beginEvaluation(context: Context, date = new Date()) {
   const { facts, target, sheets, planning } = context;
   const profile = candidateProfile(
     target,
-    facts.education ?? "",
+    [facts.education,context.study].filter(Boolean).join("\n"),
     planning,
     date,
   );
@@ -114,14 +115,14 @@ export async function reviewDocument(
   });
   signal.throwIfAborted();
   const [analysis,extracted]=await Promise.all([reading,extraction]);
-  const {facts,evidence}=adaptFacts(context.facts,extracted?.slots);
-  for(const {ref,method,quote} of extracted?.proofs??[]){
+  const {facts,evidence,study}=adaptFacts(context.facts,extracted?.slots);
+  for(const {ref,method,quote,...reading} of extracted?.proofs??[]){
     const [i,index]=ref.split(".").map(Number);
     const entry=facts.entries[i];
     if(entry?.points[index]?.includes(method)&&entry.points[index].includes(quote))
-      (entry.technicalProof??=[]).push({index,method,quote});
+      (entry.technicalProof??=[]).push({index,method,quote,...reading});
   }
-  const { assess,profile }=beginEvaluation({...context,facts},new Date(wallTime));
+  const { assess,profile }=beginEvaluation({...context,facts,study},new Date(wallTime));
   // Keep note anchors intact, but never promote an unimplemented plan as a highlight.
   const supported=(f:Finding)=>!f.highlight||!f.refs.some(ref=>facts.entries[ref.entry]?.excluded.includes(ref.point));
   result.findings=result.findings.filter(supported);

@@ -25,10 +25,16 @@ export interface Judge {
   ) => Promise<Comment[]>;
 }
 export function mask(s: string) {
-  return s.replace(
-    /https?:\/\/\S+|[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9](?:[ -]?\d){9}|(?:sk-|ghp_)[\w-]{10,}/gi,
-    match => /^(?:Recall|Precision|NDCG|MRR|MAP|HitRate|Hits?|Top|Pass)@(?:[1-9]\d{0,4}|k)$/i.test(match) ? match : "[隐藏]",
-  );
+  // Strip credentials before considering any @-notation exceptions.
+  return s.replace(/https?:\/\/[^\s，。；、]+/gi, url => {
+    if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:[/?#]|$)/i.test(url)) return "[开源PR链接]";
+    if (/^https:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/\d{4}\.\d+/i.test(url)) return "[论文链接]";
+    return "[隐藏]";
+  }).replace(/(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|AKIA[A-Z0-9]{16}|(?:\+?86[- ]?)?1[3-9](?:[ -]?\d){9}/gi,"[隐藏]")
+    .replace(/[\w.+-]+@[\w.-]+/g, match =>
+      /^(?:Recall|Precision|NDCG|MRR|MAP|HitRate|Hits?|Top|Pass)@(?:[1-9]\d{0,4}|k)$/i.test(match) ||
+      /^[a-z][\w-]*@v?\d{1,3}(?:\.\d{1,3}){1,2}$/i.test(match) ||
+      /^(?:docker-compose|react|torch|numpy|cuda)@\d{1,3}$/i.test(match) ? match : "[隐藏]");
 }
 import { entryKind } from "./engine";
 export function prepare(entries: Entry[], target: Target) {
@@ -199,7 +205,12 @@ async function requestModel(
                 max_tokens: 16384,
                 response_format: { type: "json_object" },
               }
-            : { temperature: 0 }),
+            : {
+                temperature: 0,
+                ...((base.hostname==="api.deepseek.com" && /^deepseek-(chat|reasoner)$/.test(config.model) ||
+                  base.hostname==="api.openai.com" && /^gpt-4(o|\.1)/.test(config.model)) &&
+                  /json/i.test(instruction) ? {response_format:{type:"json_object"}} : {})
+              }),
           messages: [
             { role: "system", content: instruction },
             { role: "user", content: input },
@@ -221,12 +232,22 @@ async function requestModel(
     if (result.choices?.[0]?.finish_reason === "length")
       throw new OutputLimitError();
     if (typeof content !== "string") throw Error("缺少回复");
-    const parsed = JSON.parse(
+    const parsed = parseReply(
       content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""),
     );
     if (call) call.status = "parsed";
     return parsed;
   } finally {
     if (call) call.ms = Math.round(performance.now() - start);
+  }
+}
+
+export function parseReply(raw: string) {
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    const start = raw.indexOf("{");
+    if (start <= 0 || /[\[\]}"]/.test(raw.slice(0,start))) throw error;
+    return JSON.parse(raw.slice(start));
   }
 }

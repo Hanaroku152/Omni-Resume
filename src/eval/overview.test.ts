@@ -125,3 +125,10 @@ it("首页只压缩同一要点内原样出现的指标，保留权衡，不替�
  for(const change of [strength.replace("12%","13%"),strength.replace("增加","降低")])
  expect(readNarrative({...data,strength:change},input)).toBeUndefined();
 });
+
+it("总评与批注使用相同的归因范围，保留另一项有依据的质疑",()=>{
+ const improvement="此次改造未拆分各设计贡献，仍需说明评测集是否独立。";
+ const mixed={...packet,entries:[...packet.entries,{entry:1,kind:"项目" as const,points:["两批任务的准确率分别为 90% 和 92%。"]}]};
+ expect(readNarrative({...data,improvement},mixed)?.improvement).toBe("仍需说明评测集是否独立。");
+ expect(readNarrative({...data,improvement:"各环节收益没有分别证明。"},packet)).toBeUndefined();
+});

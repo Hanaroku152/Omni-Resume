@@ -11,6 +11,10 @@ const otherActor =
   /(?:研发人员|开发人员|研发同学|开发同学|研发|导师|同事|组长|其他人|团队成员|他人|团队|小组|带教|架构师)(?:来|共同|独立|主要|最终|全程)?(?:负责|主导|牵头|设计|实现|完成|开发|上线|部署|交付|取得|达成)|(?:由|交给)(?:导师|同事|团队|他人|组长)/;
 // Keep attribution and completion scope across commas. A new sentence or
 // an explicit subject/status transition starts a separate claim.
+export function unconfirmed(text:string) {
+  return pending.test(text) || failed.test(text) ||
+    /未(?:获|任|曾|入|达|开始|合并|接收|录用|执行|实测|复现|做|经|能)|无权|并非|不再(?:任职|在岗|担任)|离职|拟(?:任|获|于)|计划|待上线|not |pending/i.test(text);
+}
 export function claimScope(text: string) {
   let excluded = false;
   return text
@@ -85,7 +89,19 @@ export function unsupportedInference(statement: string, source: string) {
 
 // Treat proposals, third-party work and results with a limited scope as
 // constraints on generated advice, including rewrites with no draft.
+// A combined result supports the whole change. Ask for component attribution
+// only where the writer actually claims separate gains or a single cause.
+export function unsupportedSplit(message: string, source: string) {
+  if (!/(?:拆分|分开|分别|分项|独立|各自|逐项|区分).{0,14}(?:收益|增益|提速|贡献|提升幅度|耗时占比)|各(?:环节|模块|项改动|项优化).{0,6}(?:贡献|收益)/.test(message)) return false;
+  if (/个人|本人|团队分工|队友|合作者|统计口径|计时起点|测量范围|端到端范围/.test(message)) return false;
+  const outcomes = source.split(/[。；\n]/).filter(t =>
+    /\d/.test(t) && /时延|耗时|延迟|提速|吞吐|性能|成本|提升|降低|缩短|下降|减少|提高|降至|准确率|成功率|召回|通过率|显存|帧率|LCP|AUC|TTFT/i.test(t));
+  return outcomes.length > 0 && !outcomes.some(t =>
+    /(?:分别|各自)(?:带来|贡献|提升|降低|节省|缩短|减少|优化|提速)|贡献了|归因于|仅靠|单靠|独立带来|完全来自|得益于|仅通过|单项增益|单独提升|消融实验/.test(t));
+}
+
 export function unsafeAdvice(message: string, source: string) {
+  if (unsupportedSplit(message, source)) return true;
   const limited =
     /尚未|未曾|未上线|未合并|未发布|待验证|目标|计划|拟于|预计|准备|打算|拟在|暂无|未完成|预期|未交付|未部署|未落地|评审中/.test(
       source,

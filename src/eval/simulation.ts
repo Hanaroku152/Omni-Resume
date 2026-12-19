@@ -64,6 +64,7 @@ type Group = {
   plan?: { stages: { target: number }[] };
 };
 type Basis = {
+  portfolio?: { work:boolean; project:boolean };
   denominator: number;
   available: boolean;
   blocked: boolean;
@@ -76,18 +77,24 @@ function compute(
   bonusPoints: number,
   condition?: string,
 ) {
-  const { denominator, available, blocked } = basis;
+  const { denominator, available } = basis;
   const earned = groups.map((g, i) =>
     scores[i] == null || scores[i] === g.score
       ? g.earned
       : credit(g.weight, scores[i]!, g.ceiling, g.label),
   );
+  // Extra evidence cannot invalidate a previously eligible single-track score.
+  // Leave individual radar scores unchanged. The credit fills only unused practice weight.
+  const pool = groups[0].weight + groups[1].weight;
+  const standalone = [basis.portfolio?.work, basis.portfolio?.project].map((ok,i)=>
+    ok && scores[i]!=null ? credit(pool,scores[i]!,groups[i].ceiling,groups[i].label) : 0);
+  const protection = Math.max(0,round(Math.max(...standalone)-earned[0]-earned[1]));
   const core = available
-    ? round((round(earned.reduce((a, b) => a + b, 0)) * 100) / denominator)
+    ? round((round(earned.reduce((a, b) => a + b, protection)) * 100) / denominator)
     : null;
   const raw = core == null ? null : compositeScore(core, bonusPoints);
-  const total = raw == null ? null : blocked ? Math.min(65, raw) : raw;
-  return { scores, earned, core, raw, total, bonusPoints, condition };
+  const total = raw;
+  return { scores, earned, protection, core, raw, total, bonusPoints, condition };
 }
 
 export function forecast(
@@ -104,11 +111,7 @@ export function forecast(
       index === 2 && pending && possibleBonus > extraPoints
         ? "若「" +
           pending.name +
-          "」的 PR 获采纳并有记录，附加分由 " +
-          extraPoints +
-          " 提至 " +
-          possibleBonus +
-          " 分。此项取决于上游决定，未计入预测。"
+          "」的 PR 仍在评审中，可补充回归用例和复现步骤。合并结果未计入预测。"
         : undefined;
 
     return compute(basis, planned, scores, bonusPoints, condition);
@@ -130,7 +133,7 @@ export function alternatives(
     description: string;
     result: ReturnType<typeof compute>;
   }[] = [];
-  if (!basis.available || options.limited || basis.blocked) return routes;
+  if (!basis.available || options.limited) return routes;
   const material = groups.map((g) => g.plan?.stages[0]?.target ?? g.score);
   const add = (
     kind: string,
@@ -169,7 +172,7 @@ export function alternatives(
           role +
           "实习，独立交付并上线一项任务，保留同条件对照结果。" +
           (skills.length ? "同时实际应用「" + skills.join("、") + "」。" : "") +
-          "仅获得录用不加分。",
+          "重点是实际交付。",
         scores,
       );
     }
@@ -199,13 +202,13 @@ export function alternatives(
       fit.score!=null && fit.plan && fit.plan.stages[2].target>fit.score) {
     const scores=material.slice();
     scores[4]=fit.plan.stages[2].target;
-    add("practice","技术深挖","用现有经历补足「"+selected.join("、")+"」的实践与验证记录。只有新增可复核的证据才计分，面试练习本身不加分。",scores);
+    add("practice","技术深挖","用现有经历补足「"+selected.join("、")+"」的实践与验证记录。",scores);
   }
   if (routes.length)
     add(
       "material",
       "仅改简历",
-      "只采用当天可完成的内容和排版调整，不计入新的项目、实习或开源成果。",
+      "先调整现有内容和排版。",
       material,
     );
   return routes;

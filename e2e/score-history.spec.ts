@@ -34,7 +34,8 @@ test("评测趋势关联本机报告，刷新、悬停、固定、清空",async(
     localStorage.setItem(key,JSON.stringify([73,78,76,81,83,82,86].map((score,i)=>({score,time:Date.now()-86400000*(7-i)}))));
     return data;
   });
-  expect(Object.keys(stored[0]).sort()).toEqual(["reportId","score","time"]);
+  expect(Object.keys(stored[0]).sort()).toEqual(["reportId","scope","score","time"]);
+  expect(stored[0].scope).toMatch(/^[a-f0-9]{64}$/);
   await page.reload();
   await trigger.hover();
   await expect(pop.locator("li")).toHaveCount(7);

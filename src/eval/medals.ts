@@ -220,16 +220,12 @@ export function scoreMedals(
       : /实习/.test(header + e.group)
         ? "名企实习"
         : "名企经历";
-    const reason =
-      header +
-      " · " +
-      (job.promotion ?? (research ? "研究机构研发" : job.platform + " 档")) +
-      " · 同类取最高分";
+    const reason = header;
     workAwards.set(job.entry, { label, reason });
     award("work", rare, reason, job.entry, "", 0, value);
   }
   const awards = (f.awards || "")
-    .split("\n")
+    .split(/[\n，；;|｜]/)
     .filter(
       (s) =>
         valid(s) &&

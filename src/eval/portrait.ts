@@ -59,7 +59,7 @@ export function portrait(
   if (work.length) {
     const weight = proven.length > 1 ? 94 : proven.length ? 84 : 57;
     offer(
-      "实践派",
+      proven.filter(j=>j.relevant && (j.platform==="S" || j.platform==="S+")).length >= 2 ? "大厂实战派" : "实践派",
       weight,
       (proven.length ? proven : work).map((j) => j.entry),
     );

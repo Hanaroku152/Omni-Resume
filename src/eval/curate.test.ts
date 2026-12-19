@@ -70,3 +70,29 @@ it("亮点和建议分开计数，保留不同经历，避免同一位置冲突"
     ),
   ).toEqual(["0", "1", "3"]);
 });
+
+it("四行长段比不带改稿的局部换词更值得占一个名额",()=>{
+ const minor=note("word","将“版本”改为明确的版本号",{edit:{original:"版本",action:"改词",order:0}});
+ const dense=note("long","把结果提前",{rule:"L2",type:"建议",severity:"优化",targets:[{id:"long",kind:"block",boxes:[{x:0,y:0,w:1,h:1,page:0}]}]});
+ const chosen=curate([minor,dense,...Array.from({length:4},(_,i)=>note(String(i),"需核对"+i,{severity:"优先"}))],[]);
+ expect(chosen).toContain(dense);
+ expect(chosen).not.toContain(minor);
+});
+
+it("同一长段可保留不同的规模与结果引文，整段核对和重叠引文不能叠加亮点",()=>{
+ const scope=note("one","明确了处理规模",{type:"亮点",rule:"C1",quote:"每秒三千个请求"});
+ const issue=note("one","核对基线",{quote:"延迟降低一半"});
+ expect(curate([issue,scope],[])).toEqual([issue,scope]);
+ expect(curate([{...issue,quote:scope.quote},scope],[])).toHaveLength(1);
+ expect(curate([{...issue,type:"核对"},scope],[])).toHaveLength(1);
+});
+
+it("块级定位将不同口径的负载亮点与基线建议放入同一张卡片",()=>{
+ const scope=note("one","规模明确",{title:"保留负载规模",type:"亮点",rule:"C1",quote:"每秒 300 个请求",
+   targets:[{id:"one",kind:"block",boxes:[{x:0,y:0,w:1,h:1,page:1}]}]});
+ const issue=note("one","说明比较对象",{rule:"C2",quote:"延迟降低一半"});
+ const result=curate([issue,scope],[]);
+ expect(result).toHaveLength(1);
+ expect(result[0].body).toContain("每秒 300 个请求");
+ expect(issue.body).toBe("说明比较对象");
+});

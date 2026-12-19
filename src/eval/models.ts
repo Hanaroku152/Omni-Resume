@@ -1,5 +1,5 @@
 import { loadAgentConfig, type AgentConfig } from "../agent";
-import { mask, requestJudge } from "./judge";
+import { mask, requestSummary } from "./judge";
 import type { Sheet } from "./manuscript";
 
 export type Settings = {
@@ -51,10 +51,10 @@ export async function probe(
       },
       { type: "image_url", image_url: { url: c.toDataURL() } },
     ];
-    const result = await requestJudge(config, prompt, input, signal);
+    const result = await requestSummary(config, prompt, input, signal);
     return result?.ok === true && result.color === color;
   }
-  return (await requestJudge(config, prompt, input, signal))?.ok === true;
+  return (await requestSummary(config, prompt, input, signal))?.ok === true;
 }
 export async function privacyCopy(sheets: Sheet[]) {
   const out: Sheet[] = [];

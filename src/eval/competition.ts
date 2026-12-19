@@ -107,9 +107,9 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const levels = directionLevels(abilities, byJD);
     if (coverage != null) coverage = directionCoverage(abilities, byJD);
     const parts = abilities.map((a,i)=>row(a.name, a.weight * 100, levels[i] * a.weight * 100,
-      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
+      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : a.concrete ? "已有具体实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
     const fit = parts.length ? [row(byJD ? "必备要求" : "方向实践", sum(parts,"max"),
-      sum(parts,"earned"), byJD ? "自定义岗位按必备要求评估" : "按方向核心实践评估", undefined, parts)] : [];
+      sum(parts,"earned"), byJD ? "结合方向实践与岗位必备要求评估" : "按方向核心实践评估", undefined, parts)] : [];
     return { name, abilities, fit, coverage, available: !!parts.length, byJD };
   });
   const primary = directions[0];
@@ -148,7 +148,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
             r.target.stage,
           )
         : groups.length === 4 ? primary.coverage
-        : label === "教育背景" ? educationScore : Math.min(scoreLimit,ability(label, baseScore, lines));
+        : label === "项目质量" ? projectPeak : label === "教育背景" ? educationScore : Math.min(scoreLimit,ability(label, baseScore, lines));
     const earned = score == null ? 0 : credit(max, score, ceiling, label);
     // Keep each component intact. The conversion difference belongs to the group.
     groups.push({
@@ -257,10 +257,24 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       const verified = fact.verified[0];
       if (!verified) {
         // A traceable change can show implementation without proving adoption or impact.
-        if (!fact.hasPR || !fact.implementation || !mechanisms) return;
+        if (!fact.implementation || !mechanisms) {
+          const patch = fact.hasPR && fact.tasks.find(t=>/修复|改进|新增|重构|补充.{0,12}测试/.test(t.text) && !/计划|拟提交|未提交|他人|导师|团队主导/.test(t.text));
+          if (patch) {
+            // A traceable change with a specific boundary earns scope credit only.
+            const specific = /(?:PR\s*#?\s*\d+|\/pull\/\d+)/i.test(patch.text) &&
+              /(?:修复|改进|新增|重构|补充).{2,50}(?:在.{1,16}时|导致|触发|重复|丢失|越界|泄漏|转义|超时|回滚|死锁|断连|竞态|兼容|边界|回归测试)/.test(patch.text) &&
+              !/仅建议|他人提交|尚未修复|待修复|未实现|计划|拟提交/.test(patch.text);
+            const scope = specific ? 2 : 0;
+            projects.push({...row(title,20,scope,"可追溯的修改，未确认合入与验证结果",patch.text,[
+              row("贡献范围",3,scope,"有修改内容与提交编号",patch.text),
+              row("技术与验证",17,0,"缺少实现细节与验证依据")
+            ]),entry:i});
+          }
+          return;
+        }
         const quote = fact.tasks.find(t=>t.mechanism)?.text;
         const parts = [
-          row("贡献范围",3,2,"原文有修改线索和提交编号，未核验合并状态",quote),
+          row("贡献范围",3,fact.hasPR ? 2 : 1,fact.hasPR ? "原文有修改线索和提交编号，未核验合并状态" : "有具体实现，尚未确认合入",quote),
           row("技术难度",5,5*fact.engineering,"仅计具体实现",quote),
           row("架构取舍",4,trade?2:0,"按已描述的约束与取舍评估",quote),
           row("测试验证",3,0,"尚缺可复核的回归结果"),
@@ -355,9 +369,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const jobs = ranked(work)
     .sort((a,b)=>Number(b.work?.relevant)-Number(a.work?.relevant)).slice(0, 3);
   const best = ranked(projects).slice(0, 2);
-  // A small supplementary contribution must not dilute a complete project.
-  if (best.length === 2 && r.kinds[best[1].entry!] === "开源贡献" && !evidence[best[1].entry!].upstream &&
-      best[1].earned < best[0].earned) best.pop();
+  // Keep both assessments visible; only the strongest standalone evidence sets the floor.
   // Writing advice only. Compare each project on its own so a strong internship
   // cannot hide the skills demonstrated by a project.
   const projectFocus = projects.length > 2 ? directions.flatMap(({name}, index) => {
@@ -381,6 +393,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     }
     return picked.length ? [{name,picked}] : [];
   }) : [];
+  const projectPeak = Math.max(0,...projects.map(p =>
+    ability("项目质量", Math.round(100 * p.earned / p.max), [p])));
   const records = jobs.flatMap((j) => (j.work ? [j.work] : []));
   // Only internship applicants without substantive work use a project-only portfolio.
   const firstPlacement = r.target.stage.endsWith("实习") && !records.some(w=>w.merit > 0);
@@ -390,19 +404,18 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   }
   const pool = weights[0] + weights[1];
   const stageWeight = weights[0];
-  // Use portfolio structure only. Never let the grade of a project set its weight.
+  // Preserve the strongest eligible single-track portfolio as a lower bound.
   const direct = records.filter(w => w.relevant && w.match >= 14 && w.hasWorkEvidence);
   const delivered = direct.filter(w => w.owned && (w.live || w.measured || w.depth >= 9));
   const established = delivered.length > 0 && (primary.coverage == null || primary.coverage>=50);
   const workOnly = established && !projects.some(p=>evidence[p.entry!].tasks.some(t=>t.mechanism) || evidence[p.entry!].upstream || /实现|设计|开发|构建|搭建|测试|验证/.test(evidence[p.entry!].body));
-  const upstream = projects.some(p=>p.entry!=null && evidence[p.entry].upstream);
   if (workOnly) weights[0] = pool;
-  else if (direct.length && best.length && !upstream) {
+  else if (direct.length && best.length) {
     const share = !delivered.length ? .5 : delivered.length === 1 ? .63 : delivered.length === 2 ? .75 : .83;
     weights[0] = Math.max(stageWeight, Math.round(pool * share));
   }
   weights[1] = pool - weights[0];
-  const splitReason = workOnly ? "项目质量未单独计分，实践能力按已有对口实习与工作评估。" :
+  const splitReason = !firstPlacement && weights[0]===0 ? "项目证据更充分，本次按项目评估实践能力。" : weights[1]===0 ? "项目质量未单独计分，实践能力按已有对口实习与工作评估。" :
     firstPlacement ? "未识别到实习或工作内容，按项目评估实践经历。" : weights[0] === stageWeight
       ? "按求职阶段和方向分配。"
       : "根据对口职责、验证和实际交付，工作权重从 " +
@@ -422,15 +435,15 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   );
   const topPaper = ranked(papers)[0];
   if (best.length === 2)
-    best.forEach((p, i) => {
+    best.forEach((p) => {
       p.reason = (p.reason.startsWith("开源贡献")?"开源贡献 · ":"")+"项目原分 " + p.earned + " / 20";
-      p.max = i ? 6 : 14;
+      p.max = 10;
       p.earned = round((p.earned * p.max) / 20);
     });
   group(
     "项目质量",
     best,
-    "选取有实现和验证依据的开源实践或个人项目，最多两项。两项按 7∶3 加权，重点看方案取舍和验证。",
+    "选取有实现和验证依据的开源实践或个人项目，最多两项。以最有力的项目为基准，重点看方案取舍和验证。",
     ["B2", "B3", "B4", "M1"],
   );
 
@@ -480,7 +493,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   group(
     primary.byJD ? "岗位匹配" : "方向覆盖",
     primary.fit,
-    primary.byJD ? "自定义岗位按必备要求评估。" : "按主方向的核心实践评估，职位要求单独核对。",
+    primary.byJD ? "结合方向实践与岗位必备要求评估。" : "按主方向的核心实践评估，职位要求单独核对。",
     ["coverage", "M5"],
     !primary.available,
   );
@@ -545,7 +558,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       career?.summerPlacement,
     ),
   }));
-  const basis={denominator,available:base.total!=null,blocked:!!r.blockers.length,extraPoints};
+  const basis={portfolio:{work:established,project:r.target.stage.endsWith("实习")},denominator,available:base.total!=null,blocked:!!r.blockers.length,extraPoints};
   const scenarios=forecast(basis,planned,possibleBonus,pending);
   const routes=career?alternatives(basis,planned,primary.name,career,planned[4].plan?.skills??[],planned[4].plan?.verifiedSkill):[];
   const { core, raw, total } = scenarios[0];

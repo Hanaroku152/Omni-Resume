@@ -90,21 +90,21 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
       const next = jobs.map(j=>j!==active ? j : {...j,live:true, measured:true,
         quality:j.quality+gain,merit:Math.min(100,j.merit+gain)}).sort((a,b)=>b.merit-a.merit);
       return timeline(undefined,plan(active.title,[trackFor(role)?.trial ?? "整理验收条件和可复核的对照结果。"]),
-        plan("深化当前实习",["以当前任务实际上线并完成同条件验证为前提，不重复计算实习段数。"],workScore(next,stage)));
+        plan("深化当前实习",["跟进当前任务上线，在相同条件下验证改动前后的差异。"],workScore(next,stage)));
     }
     if (summerPlacement && allowPlacement && campus && roles[0]) {
       const projected = projectedDelivery(jobs,stage,role,true);
       if (projected > current) return timeline(undefined,undefined,plan("暑期实习",[
         "先投暑期岗，不必在投递前再赶一段日常实习。优先看能独立负责"+role+"核心任务的团队。",
         trackFor(role)?.trial ?? "保留任务验收记录和同条件下的对比结果。",
-        "预计分数以完成一项不同于现有经历的线上交付并验证结果为前提。仅获得录用不加分。"
+        "争取把一项新任务从方案做到上线，并跟进实际效果。"
       ],projected));
     }
     if (relevant) {
       const projected = campus && allowPlacement && roles[0]
         ? projectedDelivery(jobs, stage, role, true) : current;
       const months = projected > current ? plan("完成对口实习", [
-        "预估以在新实习中独立交付并上线一项任务、保留同条件对比和可复核的结果为前提。仅获得录用不加分。"
+        "争取独立负责一项上线任务，在相同条件下比较改动前后的结果。"
       ], projected) : undefined;
       if (relevant.live && relevant.measured && relevant.depth>0) return months && timeline(undefined, undefined, months);
       const entry = f.entries[relevant.entry];
@@ -153,9 +153,10 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     const selected = parts.filter(p=>p.max>0 && p.earned/p.max < .75)
       .sort((a,b)=>(b.max*.75-b.earned)-(a.max*.75-a.earned)).slice(0,2);
     // Project a verified outcome only for a specific existing application.
-    const applied = r.abilities.filter(a => a.level === .75 && a.entry != null && a.excerpt &&
+    const applications = r.abilities.filter(a => a.level === .75 && a.entry != null && a.excerpt &&
       parts.some(p => p.name === a.name && p.max > 0 && p.earned >= .75 * p.max && p.earned < p.max))
-      .sort((a,b) => b.weight - a.weight)[0];
+      .sort((a,b) => b.weight - a.weight);
+    const applied=applications[0];
     if (!selected.length && !applied) return;
     const examples:Record<string,string> = {
       任务编排:"把多步任务拆成可恢复的步骤，让中断的任务从失败处继续。",
@@ -184,7 +185,12 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     // With no new skill to build, verifying an existing implementation can
     // happen in weeks. Do not count the same result again in the last phase.
     const early = !weeks && applied?.corroborated;
-    return {...timeline(undefined,early ? months : weeks,early ? undefined : months), skills, verifiedSkill: applied?.name};
+    const next = early && applications.find(a=>a.name!==applied.name && a.entry!==applied.entry);
+    const later = next ? plan("在另一段经历验证「"+next.name+"」",[
+      "以「"+f.entries[next.entry!].title+"」为例，"+(trackFor(role)?.trial ?? "固定输入和验收标准，保留对照结果。"),
+      "为这次改动单独记录测试结果。"
+    ],base(l=>(l.parts??[]).reduce((n,p)=>n+([applied.name,next.name].includes(p.name)?p.max-p.earned:0),0))) : undefined;
+    return {...timeline(undefined,early ? months : weeks,early ? later : months), skills, verifiedSkill: applied?.name};
   }
   if (d.label === "项目质量") {
     if (d.lines.length) {

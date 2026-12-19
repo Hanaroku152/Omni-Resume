@@ -58,7 +58,8 @@ it("同一方向的得分不受排列、权重和 JD 影响，实证与提及分
   const entries=[{...work,points:["负责实现订单接口，基于 MySQL 设计数据读写，超时自动重试。补充断网、重连和并发改名等 24 组回归用例。"]}];
   const result=run({entries});
   const reverse=run({entries},{roles:["Agent 开发","后端开发"],stage:"社招"});
-  expect(result.groups[4].score).toBe(83);
+  expect(result.groups[4].score).toBe(88);
+  expect(result.directions[0].verified).not.toContain('数据存储');
   expect(reverse.directions[1].scores[0]).toBe(result.groups[4].score);
   expect(result.directions[0].verified).toContain("可靠性");
   expect(result.directions[0].missing).toEqual([]);
@@ -111,6 +112,10 @@ it("个人项目不重复计算开发，PR 不推断合并", () => {
   };
   const x = run({ entries: [pr] });
   expect(x.groups[1].earned).toBe(0);
+  const detailed = run({ entries: [{...pr,points:["修复导出引号转义导致的重复编码，提交 PR #321，未合并"]}] });
+  expect(detailed.groups[1].earned).toBeGreaterThan(0);
+  expect(detailed.groups[1].score).toBeLessThan(20);
+  expect(detailed.extra!.lines.some(m=>m.symbol==="code")).toBe(false);
   expect(x.extra!.lines.some(m=>m.symbol==="code")).toBe(false);
 });
 it("判定通过的排版检查不因小数分配扣分", () => {
@@ -375,7 +380,7 @@ it("工作按实际岗位、目标和阶段分层，三段强相关实习可突�
   expect(one).toBeGreaterThan(
     score([{ ...entries[0], heading: "腾讯 | 测试实习生" }]),
   );
-  expect(one).toBe(
+  expect(one).toBeGreaterThan(
     score([{ ...entries[0], heading: "小型软件公司 | 后端开发实习生" }]),
   );
   expect(score(entries, "首次实习")).toBe(three);
@@ -551,7 +556,7 @@ it("跨方向时需要新项目和实际交付，三个阶段累计且不改变�
   }
 });
 
-it("阶段预估沿用实际权重、附加分和封顶规则，兼容自定义与无方向",()=>{
+it("阶段预估沿用实际权重、附加分且不受投递提醒截断，兼容自定义与无方向",()=>{
   for(const stage of ["首次实习","应届校招","转岗","社招"]) {
     for(const roles of [[],["用户研究"],["后端开发","推荐算法"]]) {
       const t={...target,stage,roles,needs:[]};
@@ -567,7 +572,7 @@ it("阶段预估沿用实际权重、附加分和封顶规则，兼容自定义�
         expect(s.raw).toBe(compositeScore(s.core!,s.bonusPoints));
         previous=s.total!;
       }
-      expect(scoreReport({...review,blockers:["请核对信息"]},f).scenarios.every(s=>s.total!<=65)).toBe(true);
+      expect(scoreReport({...review,blockers:["请核对信息"]},f).scenarios).toEqual(result.scenarios);
       expect(scoreReport(review,f,true).scenarios.every(s=>s.total===null)).toBe(true);
     }
   }

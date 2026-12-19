@@ -1,8 +1,5 @@
 function honorPoints(m) {
-  if(m.symbol==="school" && m.max===0) return "已计入教育背景";
-  return m.earned === m.max
-    ? "附加分 +" + m.earned + " 分"
-    : "面值 " + m.max + " 分 · 封顶后计入 " + m.earned + " 分";
+  return m.earned ? "附加分 +" + m.earned + " 分" : "已获得";
 }
 function mountHonors(scene, dimensions, extra, select) {
   const medals = (extra?.lines || []).map((m) => ({
@@ -33,11 +30,10 @@ function mountHonors(scene, dimensions, extra, select) {
     add(dialog, "h2", m.name).id = "honorTitle";
     add(dialog, "small", (m.rare ? "稀有勋章 · " : "") + m.score);
     if (m.count > 1) {
-      add(dialog, "p", m.symbol==="code" ? "来自 "+m.count+" 个仓库。同一仓库按最高职责计分，其余仓库各加 0.5 分，最多再加 1 分。" : "共获得 " + m.count + " 次，同类只加一次分。").id = "honorBasis";
+      add(dialog, "p", m.symbol==="code" ? "来自 "+m.count+" 个仓库。" : "共获得 " + m.count + " 次。").id = "honorBasis";
       const list = add(dialog, "ol", "", "honorSources");
       for (const reason of m.occurrences) add(list, "li", reason);
     } else add(dialog, "p", m.basis).id = "honorBasis";
-    if (m.upgrade) add(dialog, "div", m.upgrade, "upgradeHint");
     const target =
       !m.dimension &&
       [...document.querySelectorAll(".bonusCategory")].find(
@@ -81,12 +77,12 @@ function mountHonors(scene, dimensions, extra, select) {
   function showAll() {
     dialog.replaceChildren();
     add(dialog, "h2", "全部勋章").id = "honorTitle";
-    add(dialog, "p", "附加分 +" + extra.earned + " / 12").id = "honorBasis";
+    add(dialog, "p", "附加分 +" + extra.earned).id = "honorBasis";
     for (const m of medals) {
       const b = add(
         dialog,
         "button",
-        m.name + (m.count > 1 ? " ×" + m.count : "") + (m.max===0?" · 仅展示":" · +" + m.earned + " 分"),
+        m.name + (m.count > 1 ? " ×" + m.count : "") + (!m.earned?"":" · +" + m.earned + " 分"),
         "medalRow",
       );
       b.insertAdjacentHTML(

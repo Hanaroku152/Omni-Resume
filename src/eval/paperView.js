@@ -118,9 +118,8 @@ if (report.score) {
     gauge.classList.toggle("overBase", total > 100);
     if (!Number.isInteger(total)) gauge.classList.add("decimalScore");
     const parts = add(scene,"div","","scoreParts");
-    add(parts,"span","基础分 " + report.score.core + " / 100");
-    add(parts,"span","附加分 +" + (extra?.earned ?? 0) + " / 12");
-    if (report.score.raw > total) add(parts,"span","存在阻断项，最高 65 分");
+    add(parts,"span","基础分 " + report.score.core);
+    add(parts,"span","附加分 +" + (extra?.earned ?? 0));
     mountHonors(scene,dimensions,extra,index=>{
       if(phase) radar.querySelector(".timeLabels button")?.click();
       numbers.children[index].click();
@@ -147,32 +146,25 @@ if (report.score) {
         ? "评审未完成"
         : "证据不足"
       : run?.mode === "deep"
-        ? "综合评分 / 112"
-        : "本地试算 / 112",
+        ? "综合评分"
+        : "本地试算",
   );
   add(hero, "h2", "竞争力分析").dataset.section = "02";
   const segments = [];
   const splitScore = add(hero, "div", "", "splitScore");
-  for (const [name, items] of [
-    ["履历竞争力", groups.slice(0, 4)],
-    ["简历呈现", groups.slice(4)],
-  ]) {
-    if (!items.some((d) => d.weight)) continue;
+  for (const [index,name] of ["履历竞争力","简历呈现"].entries()) {
+    const value=report.score.scenarios[0].segments[index];
+    if (value == null || total == null) continue;
     const segment = add(splitScore, "div");
-    const earned =
-      Math.round(items.reduce((s, g) => s + g.earned, 0) * 10) / 10;
-    const max = Math.round(items.reduce((s, g) => s + g.weight, 0) * 10) / 10;
     add(segment, "strong", name);
-    const label = add(segment, "b", earned + " / " + max);
+    const label = add(segment, "b", value+"%");
     const track = add(segment, "div", "", "scoreTrack");
     const bar = add(track, "i");
-    bar.style.width = (100 * earned) / max + "%";
-    segments.push({label,bar,max,indices:items.map(g=>groups.indexOf(g))});
+    bar.style.width = value+"%";
+    segments.push({label,bar,index});
   }
   if (total == null)
     add(splitScore, "p", "还没有足够的依据给出总分，可以先看看逐段批注。");
-  if (total != null && !groups[1]?.weight && groups[0]?.weight && report.score.splitReason)
-    add(splitScore, "p", report.score.splitReason, "footnote");
   const numbers = add(hero, "div", "", "scores");
   dimensions.forEach((d, i) => {
     const row = add(numbers, "button", "", "gradeLine");
@@ -181,7 +173,7 @@ if (report.score) {
     if (d.score > 100) row.classList.add("beyond");
     row.setAttribute(
       "aria-label",
-      d.label + " " + d.score + " 分，满分 " + d.ceiling + " 分" + (d.plan?.target > d.score ? "，改进后预计 " + d.plan.target + " 分" : ""),
+      d.label + " " + d.score + " 分" + (d.plan?.target > d.score ? "，改进后预计 " + d.plan.target + " 分" : ""),
     );
     row.onclick = () => {
       pinned = true;
@@ -226,12 +218,11 @@ if (report.score) {
   const peak = Math.max(100, ...targets);
   const radiusFor = n => Math.min(100,n)*.96 + Math.max(0,n-100)*.52;
   const pad = Math.ceil(radiusFor(peak) - 96);
-  if (peak > 100) add(radar, "small", "外圈为 100 分，超出部分按压缩比例显示。", "footnote");
   svg.setAttribute(
     "viewBox",
     [-pad, -42 - pad, 390 + 2 * pad, 364 + 2 * pad].join(" "),
   );
-  svg.setAttribute("aria-label", "能力雷达图，方向匹配、表达与排版满分 100，其余维度最高 150");
+  svg.setAttribute("aria-label", "能力雷达图");
   const wheel = add(radar, "div", "", "wheel");
   wheel.append(svg, numbers);
   function draw(tag, attrs) {
@@ -380,7 +371,7 @@ if (report.score) {
       const badge=add(page.querySelector("h3"),"span","","currentValue");
       if(d.label==="方向匹配度" && ev.target.roles.length>1) add(badge,"small","主方向 ");
       add(badge,"b",series[phase][index]);
-      add(badge,"small",d.ceiling===100?" / 100":" 分");
+      add(badge,"small"," 分");
       const panel=add(page,"section","","nextStep");
       if(d.label==="视觉排版") page.querySelector(".scoreReason").before(panel);
       if (!["表达质量","方向匹配度"].includes(d.label)) emphasizeReport(page.querySelector(".scoreReason"));
@@ -415,7 +406,7 @@ if (report.score) {
     const showPlan=phase && (workPlan || isFit || action?.steps.length || series[phase][index]>d.score);
     current.hidden=!!showPlan && d.label!=="视觉排版";
     if(!showPlan) {
-      if(phase && d.label==="视觉排版" && d.lines.some(l=>(l.name==="扫读负担" || l.name==="信息密度与留白") && l.earned<l.max))
+      if(phase && d.label==="视觉排版" && d.lines.some(l=>(l.name==="扫读负担" || l.name==="信息密度与留白") && l.needsWork))
         add(next,"p","精简后需要重新测量换行和留白，暂时保留当前排版分。");
       return;
     }
@@ -450,9 +441,7 @@ if (report.score) {
     const head = bonus.querySelector("h3");
     add(head, "b", extra.lines.length + " 枚勋章");
     add(head, "span", "综合加分 +" + extra.earned);
-    const detail = add(head,"small","当前基础分 " + report.score.core + "，综合评分 " + total + "。");
 
-    if (report.score.raw > total) detail.append("存在阻断项，综合评分上限为 65。");
   }
   if (showGoal) {
     const panel = add(radar,"div","","timePanel");
@@ -507,9 +496,7 @@ if (report.score) {
       [...switcher.children].forEach((b,i)=>b.setAttribute("aria-pressed",String((routes[i-1]??null)===chosen)));
       const forecast = scenarios[phase];
       const flat = phase && forecast.total === total;
-      const reason = flat && (forecast.raw > forecast.total
-        ? "请先核对报告中的关键信息，综合分暂时受限。"
-        : series[phase].some((n,i) => n > series[0][i])
+      const reason = flat && (series[phase].some((n,i) => n > series[0][i])
           ? "单项有提升，加权后综合分暂时不变。"
           : "这一阶段的建议还不足以改变评分。");
       condition.textContent = chosen?.description || forecast.condition || reason || "";
@@ -527,7 +514,7 @@ if (report.score) {
         const delta = n - dimensions[i].score;
         btn.classList.toggle("beyond",n>100);
 
-        const name = dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分，满分 "+dimensions[i].ceiling+" 分"+(delta?"，提升 "+delta+" 分":"");
+        const name = dimensions[i].label+" "+(phase?"预计 ":"")+n+" 分"+(delta?"，提升 "+delta+" 分":"");
         btn.setAttribute("aria-label",name);
         dots[i].querySelector("title").textContent = name;
         dots[i].setAttribute("fill",n>100?"#df9d1c":colors[phase]);
@@ -547,12 +534,12 @@ if (report.score) {
       const overall=Math.round(mix(a.total,b.total)*10)/10;
       const gain=Math.round((overall-total)*10)/10;
       const write=(node,text)=>{if(node.textContent!==text) node.textContent=text;};
-      write(scoreNumber,overall+" / 112");
+      write(scoreNumber,overall+" 分");
       write(scoreDelta,gain?"+"+gain:phase?"持平":"");
-      segments.forEach(({label,bar,max,indices})=>{
-        const earned=Math.round(indices.reduce((n,i)=>n+mix(a.earned[i],b.earned[i]),0)*10)/10;
-        write(label,earned+" / "+max);
-        bar.style.width=(earned*100/max)+"%";
+      segments.forEach(({label,bar,index})=>{
+        const pct=Math.round(mix(a.segments[index],b.segments[index])*10)/10;
+        write(label,pct+"%");
+        bar.style.width=pct+"%";
       });
       series[left].forEach((start,i)=>{
         const n = start+(series[left+1][i]-start)*fraction;
@@ -614,7 +601,7 @@ if (report.score) {
     selectDimension(
       Math.max(
         0,
-        showGoal ? targets.reduce((best,n,i) => n-dimensions[i].score > targets[best]-dimensions[best].score ? i : best,0) : dimensions.findIndex((d) => d.earned),
+        showGoal ? targets.reduce((best,n,i) => n-dimensions[i].score > targets[best]-dimensions[best].score ? i : best,0) : dimensions.findIndex((d) => d.score),
       ),
     );
 }

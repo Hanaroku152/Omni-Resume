@@ -4,14 +4,29 @@ import type { PdfPage, Run } from "./pdfLayout";
 GlobalWorkerOptions.workerSrc = workerURL;
 const assets = new URL("../reader/", new URL(import.meta.url)).href;
 
+// Local timings contain no document or file identifiers.
+function measureOCR(stage:string,start:number) {
+  const name="omni.ocr."+stage;
+  if (performance.getEntriesByName(name).length>=32) performance.clearMeasures(name);
+  performance.measure(name,{start});
+}
 async function scanner() {
+  let started=performance.now();
   const { createWorker, OEM } = await import("tesseract.js");
+  measureOCR("module",started);
+  started=performance.now();
   return createWorker(["chi_sim", "eng"], OEM.LSTM_ONLY, {
     workerPath: assets + "worker.min.js",
     corePath: assets + "tesseract-core-lstm.wasm.js",
     langPath: assets.slice(0, -1),
     cacheMethod: "none",
     workerBlobURL: false,
+    logger: ({status,progress})=>{
+      if (progress===1 && ["loading tesseract core","initializing tesseract","loading language traineddata","initializing api"].includes(status)) {
+        measureOCR(status,started);
+        started=performance.now();
+      }
+    },
   });
 }
 
@@ -98,13 +113,16 @@ export async function parsePDF(
       const text = runs.map((r) => r.text).join("");
       if (force || text.trim().length < 16 || /[\uFFFD\u0000]{2}/.test(text)) {
         status("正在本机识别第 " + n + " 页的图片文字，首次加载需要一些时间");
+        const cold=!ocr;
         ocr ??= await scanner();
         signal.throwIfAborted();
+        const recognitionStart=performance.now();
         const { data: result } = await ocr.recognize(
           canvas,
           {},
           { blocks: true, text: true },
         );
+        measureOCR(cold?"firstPage":"nextPage",recognitionStart);
         confidence = result.confidence;
         runs = [];
         for (const block of result.blocks ?? [])

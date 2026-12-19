@@ -1,3 +1,4 @@
+import { reportView } from "./reportView";
 import { expect, it } from "vitest";
 import { describeLines } from "./document";
 import { evaluate, type Facts } from "./engine";
@@ -32,7 +33,9 @@ it.each(roleCases)("%s 共享交付证据，复印同一经历不提高匹配度
  expect(evaluate(copy,target).coverage).toBe(ev.coverage);
  const weak={...f,entries:[job,{...job,id:"p",title:"练习",group:"个人项目",points:["做了一个工具"]}]};
  const plus=scoreReport(evaluate(weak,target),weak);
- expect(plus.groups[0].earned+plus.groups[1].earned).toBeGreaterThanOrEqual(result.groups[0].earned-4.1);
+ expect(plus.groups[0].earned+plus.groups[1].earned+plus.scenarios[0].protection).toBeGreaterThanOrEqual(result.groups[0].earned);
+ expect(plus.scenarios[0].earned).toEqual(plus.groups.map(g=>g.earned));
+ expect(plus.groups[1].earned).toBe(0);
  const plan={...job,points:["计划实现"+body+"，尚未通过验收。"]};
  expect(entryEvidence(plan,role).depth).toBe(0);
 });
@@ -105,13 +108,14 @@ it.each(roleCases)("%s 同一页多轮截图判断不改变实测分、总分及
    expect(scoreReport(evaluate(small,target),small).groups[6].score!).toBeLessThan(rounds[0][0][0]!);
  }
 });
-it.each(roleCases)("%s 深度实践的平台背书有上限，线上交付可替代",(role,body)=>{
+it.each(roleCases)("%s 深度实践的平台背书有上限，与实际交付独立",(role,body)=>{
  const target={roles:[role],stage:"日常实习",needs:[]};
  const job={id:"x",group:"实习",title:role,points:["独立负责"+body]};
  const record={...assessWork(job,evaluate({...defaults,entries:[job]},target)),entry:0,merit:84,match:20,quality:40,relevant:true,depth:12,measured:true,owned:true};
  const score=(platform:string,live:boolean,depth=12)=>workScore([{...record,platform,live,depth}],target.stage);
- expect(score("S",false)-score("",false)).toBe(4);
- expect(score("S+",true)).toBe(score("",true));
+ expect(score("S",false)-score("",false)).toBe(2);
+ expect(score("S+",true)-score("",true)).toBe(2);
+ expect(score("S",true)).toBeGreaterThan(score("S",false));
  expect(score("S+",false,0)).toBe(score("",false,0));
 });
 it("隐去学历不提高教育分",()=>{
@@ -195,4 +199,39 @@ it.each(roleCases)("%s 企业全称与简称的实习分、勋章一致",(role,b
   const full=review("滴滴出行 用户增长部");
   expect(full).toMatchObject({platform:"S",medal:true});
   expect(full).toEqual(review("滴滴 用户增长部"));
+});
+
+it.each(roleCases)("%s 区分执行、主导和他人工作，不靠职位授予个人贡献",(role,body)=>{
+ const record=(prefix:string)=>{
+   const job={id:"j",title:"样例公司 | "+role+"实习",group:"实习",points:[prefix+body+"，通过集成测试并上线。"]};
+   return assessWork(job,evaluate({...defaults,entries:[job]},{roles:[role],stage:"日常实习",needs:[]}));
+ };
+ expect(record("独立负责").ownership).toBeGreaterThan(record("").ownership);
+ expect(record("").owned).toBe(true);
+ expect(record("导师主导，自己仅协助").owned).toBe(false);
+});
+
+it.each(roleCases)("%s 离线报告只保留展示数据，预测各阶段与完整评分一致",(role,body)=>{
+ const job={id:"j",title:"腾讯 | "+role+"实习",group:"实习",points:["独立负责"+body+"，通过集成测试并上线。"]};
+ const facts={...defaults,entries:[job]};
+ const r=evaluate(facts,{roles:[role],stage:"日常实习",needs:[]});
+ const score=scoreReport(r,facts);
+ const data={name:"示例",pages:1,sections:[],sectionLengths:[],entries:[job],findings:[],score,
+   evaluation:{...r,comments:[],source:"private-model",diff:null}};
+ for(const sourceKind of [undefined,"pdf" as const]){
+   const view=reportView({...data,sourceKind});
+   const json=JSON.stringify(view);
+   const legacy=structuredClone(data);
+   legacy.evaluation.version="12.0";
+   for(const medal of legacy.score.extra?.lines ?? []) if(medal.symbol==="work") medal.reason+=" · S+ 档 · 同类取最高分";
+   expect(JSON.stringify(reportView(legacy))).not.toContain("同类取最高分");
+   expect(json).not.toMatch(/"(weight|weights|ceiling|raw|adjustment|protection|merit|conversion|denominator|splitReason|max|platform|progress|upgrade|rank)"|最高分|项目原分|private-model/);
+   expect(view.score?.scenarios.map(s=>s.total)).toEqual(score.scenarios.map(s=>s.total));
+   expect(view.score?.groups.map(g=>g.score)).toEqual(score.groups.map(g=>g.score));
+   expect(view.score?.scenarios[0].segments).toEqual(score.groups.slice(0,2).map((_,i)=>{
+     const groups=i?score.groups.slice(4):score.groups.slice(0,4);
+     const earned=groups.reduce((sum,g)=>sum+g.earned,i?0:score.scenarios[0].protection);
+     return Math.round(1000*earned/groups.reduce((sum,g)=>sum+g.weight,0))/10;
+   }));
+ }
 });

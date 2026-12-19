@@ -33,6 +33,8 @@ jobs:
         if: steps.scope.outputs.docs != 'true'
       - run: npm test
         if: steps.scope.outputs.docs != 'true'
+      - run: npm run eval:check
+        if: steps.scope.outputs.docs != 'true'
       - run: npx playwright install --with-deps chromium
         if: steps.scope.outputs.docs != 'true'
       - run: npm run test:e2e

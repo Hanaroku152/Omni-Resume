@@ -73,10 +73,10 @@ it("08 缺少基线触发提示，绝对比例豁免", () => {
   expect(state("耗时降低 60%", "C2")).toBe("partial");
   expect(state("通过率 60%", "C2")).toBe("na");
 });
-it("09 严重溢出封顶，未完成评审不发总分", () => {
+it("09 严重溢出提示独立，未完成评审不发总分", () => {
   expect(
     grade(run(work, { layout: ["文字超出页面"] })).total!,
-  ).toBeLessThanOrEqual(65);
+  ).toBe(grade(run(work, { layout: ["文字超出页面"] })).raw);
   expect(grade(run(), true).total).toBeNull();
 });
 it("10 修复一处后定向核验", () => {
@@ -217,11 +217,11 @@ it("14 岗位能力取同一任务中最强的证据，不叠加重复词", () =
   ).toBe(100);
   expect(run("未使用 Redis 实现缓存").coverage).toBe(0);
 });
-it("15 缺联系方式触发限制，但不会让经历价值分数发生变化", () => {
+it("15 缺联系方式触发提醒，但不会让经历价值分数发生变化", () => {
   const full = grade(run()),
     missing = grade(run(work, { contact: false }));
   expect(full.dimensions[0]).toEqual(missing.dimensions[0]);
-  expect(missing.total!).toBeLessThanOrEqual(65);
+  expect(missing.total).toBe(full.total);
   expect(rubric.flatMap((d) => d.ids).some((id) => id.startsWith("A"))).toBe(
     false,
   );

@@ -13,6 +13,8 @@ export type TrialLayout = {
 };
 
 type Props = {
+  stale?: boolean;
+  nearby?: string[];
   original: string;
   draft: string;
   title: string;
@@ -33,7 +35,7 @@ function Comparison({parts, before}: {parts: ReturnType<typeof rewriteDiff>["bef
   })}</div>;
 }
 
-export function RewriteDialog({ original, draft, title, message, context, layout, sampleRef,
+export function RewriteDialog({ stale, nearby, original, draft, title, message, context, layout, sampleRef,
   onChange, onApply, onLocate, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(original === draft);
@@ -52,7 +54,7 @@ export function RewriteDialog({ original, draft, title, message, context, layout
     <dialog ref={dialog} className="oe-dialog rewrite-dialog" aria-labelledby="rewrite-title" onCancel={onClose}>
       <div className="oe-head">
         <ReviewEmblem kind="edit"/>
-        <div><h2 id="rewrite-title">预览改写</h2><p>{context}</p></div>
+        <div><h2 id="rewrite-title">预览改写</h2><p>{context}</p>{nearby?.map((text,i)=>text && <small key={i}>{i?"下文":"上文"} · {text.slice(0,70)}</small>)}</div>
         <button aria-label="关闭改写" onClick={onClose}><X size={18}/></button>
       </div>
       <div className="oe-body">
@@ -67,6 +69,7 @@ export function RewriteDialog({ original, draft, title, message, context, layout
         </div>
         {editing ? <textarea autoFocus aria-label="修改稿" value={draft} onChange={e => onChange(e.target.value)}/>
           : <div className="rewrite-result"><Comparison parts={after}/></div>}
+        {stale && <p role="alert">原文已变化，请重新定位后再改写。</p>}
         {incomplete && <p role="alert">请先填写或删除待补充的内容。</p>}
         <div className="rewrite-layout" hidden={!changed}>
           <strong role="status" data-warning={!pending && overflow || undefined}>
@@ -86,7 +89,7 @@ export function RewriteDialog({ original, draft, title, message, context, layout
       <div className="oe-foot">
         <button onClick={onLocate}><LocateFixed size={16}/>定位原文</button>
         <small>应用后可撤销</small>
-        <button className="oe-main" disabled={!changed || incomplete || pending} onClick={onApply}><Check size={16}/>确认应用</button>
+        <button className="oe-main" disabled={stale || !changed || incomplete || pending} onClick={onApply}><Check size={16}/>确认应用</button>
       </div>
     </dialog>
   );

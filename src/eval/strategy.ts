@@ -12,7 +12,6 @@ export function strategy(
   const primary = roles[0];
   if (
     !primary ||
-    r.blockers.length ||
     r.abilities.some((a) => !a.language && a.sources.includes("JD 要求") && a.level < 0.75)
   )
     return;
@@ -60,7 +59,7 @@ export function strategy(
     /编程|代码生成|代码修复|IDE|Coding Agent/i.test(
       practice.map((a) => a.quote).join(" "),
     )
-      ? "优先看编程助手团队的代码修改、沙箱执行和回归评测岗位，确认能否参与真实任务的失败分析。"
+      ? "可同时关注编程助手和企业级 Agent 平台，分别准备代码修改的回归验证与工具调用的失败恢复。"
       : "优先筛选能独立负责" +
         focus +
         "的" +
@@ -86,6 +85,6 @@ export function strategy(
     (campus ? "再做同类实习" : "重复同等职责") +
     "的增益有限。" +
     direction +
-    next
+    (campus && direct.length>=2 ? "面试前选一次「"+focus+"」相关交付，讲清自己做的决策、放弃的方案和判断结果的依据。" : next)
   );
 }

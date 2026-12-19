@@ -18,6 +18,7 @@ const states = [
 ];
 function cause(t: Task) {
   const s = t.reason ?? "";
+  if (["已跳过","结构校验","请求异常"].includes(s)) return s;
   if (/超时/.test(s)) return "超时";
   if (/密钥|权限/.test(s)) return "认证或权限";
   if (/受限/.test(s)) return "限流";
@@ -47,13 +48,19 @@ export function diagnostic(
     tasks: tasks.map((t) => {
       const c = t.visualCheck;
       return {
-        id: /^(?:M\d|JD|[BP]:\d+|facts|synthesis|perspective|plan|strategy|profile)$/.test(
+        id: /^(?:M\d|JD|[BP]:\d+|facts|synthesis|portfolio|conflict|perspective|plan|strategy|profile)$/.test(
           t.id,
         )
           ? t.id
           : "其他",
         state: states.includes(t.state) ? t.state : "未知",
         ms: Math.round(t.ms),
+        proposed: t.findingsCount?.proposed,
+        rejected: t.findingsCount?.rejected,
+        limited: t.findingsCount?.limited,
+        reused: t.reuse,
+        promptTokens: t.usage?.reduce((n,u)=>n+(u.cached!=null ? u.input??0 : 0),0),
+        cachedTokens: t.usage?.reduce((n,u)=>n+(u.input!=null ? u.cached??0 : 0),0),
         attempts: t.attempts ?? Number(!!t.requested),
         cause: cause(t),
         retryCode: t.retryCode,
@@ -66,6 +73,7 @@ export function diagnostic(
 }
 type Log = ReturnType<typeof diagnostic>;
 const allowedCauses = new Set([
+  "已跳过","结构校验","请求异常",
   "",
   "超时",
   "认证或权限",
@@ -92,16 +100,23 @@ export function safeLog(value: unknown): Log | undefined {
     return;
   const pages = (v?: number[]) =>
     Array.isArray(v) ? v.filter(Number.isInteger).slice(0, 100) : undefined;
+  const count=(n:unknown)=>typeof n==="number" && Number.isSafeInteger(n) && n>=0 ? n : undefined;
   const tasks = r.tasks.filter(Boolean).map((t) => ({
     id:
       typeof t.id === "string" &&
-      /^(?:M\d|JD|[BP]:\d+|facts|synthesis|perspective|plan|strategy|profile)$/.test(
+      /^(?:M\d|JD|[BP]:\d+|facts|synthesis|portfolio|conflict|perspective|plan|strategy|profile)$/.test(
         t.id,
       )
         ? t.id
         : "其他",
     state: states.includes(t.state) ? t.state : "未知",
     ms: Number(t.ms) || 0,
+    proposed: count(t.proposed),
+    rejected: count(t.rejected),
+    limited: count(t.limited),
+    reused: count(t.reused)??0,
+    promptTokens: count(t.promptTokens),
+    cachedTokens: count(t.cachedTokens),
     attempts: Number(t.attempts) || 0,
     cause:
       typeof t.cause === "string" &&

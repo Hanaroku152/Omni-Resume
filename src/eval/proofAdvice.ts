@@ -1,5 +1,5 @@
 import { missingBenchmarkContext } from "./evidenceSignals";
-import { asserted, comparisonEvidence, substantiated } from "./claims";
+import { asserted, unsupportedSplit, comparisonEvidence, substantiated } from "./claims";
 import type { Note } from "./manuscript";
 
 // Keep the percentile and its unit together. A sampling window does not
@@ -73,6 +73,8 @@ export function issueCode(n: Pick<Note, "rule" | "title" | "body">) {
     case "case": case "wording": return "writing.spelling";
   }
   const text = n.title + " " + n.body;
+  if (/一致率|蒸馏一致性/.test(text) && /准确率|质量|效果/.test(text)) return "metric.agreement";
+  if (/各环节收益|分别证明|各自贡献|共用.{0,5}结果|拆分.{0,6}收益/.test(text)) return "metric.attribution";
   if (/泛化|外推|同.{0,3}(批|组|套|题集).{0,16}(复测|调优|调参|调试)|训练.{0,6}测试.{0,5}重叠|独立(题|测试集|评测集)|留出集/.test(text))return "evidence.generalization";
   if (/(?:技术栈|组件|技术名词|工具).{0,10}(?:堆|罗列|列举|清单)|(?:只列|罗列|堆叠).{0,8}(?:技术|组件|工具)/.test(text))return "implementation.list";
   if (/(?:计划|目标).{0,12}(?:已完成|未实现|不能证明|已交付|实际结果)/.test(text))return "delivery.plan";
@@ -100,7 +102,9 @@ function sameEvidence(a: Note, b: Note, source: string) {
 }
 
 function contradicted(n: Note, source:string) {
+  if (n.type==="AI" && unsupportedSplit(n.title+" "+n.body, source)) return true;
   if (n.type === "AI" && n.quote && source.includes(n.quote) && (n.targets?.length ?? 0) <= 1) {
+
     const missing = missingBenchmarkContext(source);
     const absence = n.body.trim().match(/^(?:该项|该成果|此处|这段)?(?:没有|缺少|未提供|未说明|缺乏)(?:明确的?|具体的?)?(运行环境|测试环境|测试负载|并发数|量化结果|量化数据|量化指标)[。！]?$/);
     if (absence && !/[。；;].+/.test(source.trim())) {

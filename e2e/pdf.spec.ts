@@ -103,6 +103,7 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
     "同一时间戳下如何避免漏读",
   );
   await expect(offline.locator(".proofProgress")).toContainText("已处理 1");
+  await review.bringToFront();
   await review.reload();
   await review.locator(".pdf-records summary").click();
   await review.locator("button.pdf-row").first().click();
@@ -111,6 +112,7 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   await expect((await restored).locator(".proofProgress")).toContainText(
     "已处理 1",
   );
+  await review.bringToFront();
   const choose = review.waitForEvent("filechooser");
   await review.getByRole("button", { name: "上传新版复评" }).click();
   await (await choose).setFiles({ ...file, name: "updated.pdf" });
@@ -126,6 +128,9 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
     "复制意见",
   );
   await expect(review.locator(".pdf-records summary")).toContainText("2 次");
+  // The report opened a new tab. A real file drop targets the visible upload
+  // page, where PDF.js can schedule its animation frames.
+  await review.bringToFront();
   await review.evaluate((encoded) => {
     const dataTransfer = new DataTransfer();
     dataTransfer.items.add(
@@ -186,6 +191,7 @@ test("扫描件本地识别，低可信信息先核对", async ({ page }, info) 
   await expect(page.locator("pre")).toContainText("Redis", { timeout: 80000 });
   await expect(page.locator(".oe-main")).toBeVisible();
   await expect(page.locator("pre")).toBeHidden();
+  expect(await page.evaluate(()=>performance.getEntriesByName("omni.ocr.firstPage").length)).toBeGreaterThan(0);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(390);

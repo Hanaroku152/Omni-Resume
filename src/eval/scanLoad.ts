@@ -26,6 +26,8 @@ export function scanLoad(f: Facts) {
     Math.min(0.5, (long / rows.length) * 1.6) +
     (rows.some(n => n >= 6) ? 0.15 : 0));
   return {
+    // Combined reading burden only where both small type and wrapping are measured.
+    readingLimit: 100 - Math.round(42 * smallType * load * rows.length / all.length),
     emphasis,
     smallType,
     dense,
