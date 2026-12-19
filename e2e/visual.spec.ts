@@ -29,8 +29,9 @@ test("同版编辑器与导出的 PDF 视觉分接近，窄屏报告可读", asy
     const n = Number(await visual.locator("b").textContent());
     await report.setViewportSize({ width: 390, height: 844 });
     await expect(report.locator(".insight .quickTake")).toBeVisible();
-    expect(
-      await report.evaluate(() => document.documentElement.scrollWidth),
+    // ResizeObserver updates the report band after the viewport changes.
+    await expect.poll(() =>
+      report.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(391);
     await report.close();
     return n;

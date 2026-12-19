@@ -60,9 +60,19 @@ test("opens the A4 demo as a separate document", async ({ page }) => {
   await name.fill("原稿");
   await name.blur();
   await page.getByRole("button", { name: "模板", exact: true }).click();
-  await page.getByRole("button", { name: "打开示例副本" }).click();
-  await expect(name).toHaveValue(/花绿青/);
-  await expect.poll(() => readLibrary(page).then(lib => lib.items.map(item => item.name))).toContain("原稿");
+  const openCopy = page.getByRole("button", { name: "打开示例副本" });
+  await openCopy.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(openCopy).toBeInViewport();
+  await openCopy.click();
+  // The demo title can change. Check that a separate draft is active.
+  await expect.poll(async () => {
+    const { activeId, items } = await readLibrary(page);
+    const active = items.find(item => item.id === activeId);
+    return Boolean(active?.name && active.name !== "原稿" &&
+      items.some(item => item.id !== activeId && item.name === "原稿"));
+  }).toBe(true);
+  await expect(name).not.toHaveValue("原稿");
+  await expect(paper).toContainText("任务编排");
 });
 
 test("intro is optional and can be reopened without changing the draft",async({page})=>{
