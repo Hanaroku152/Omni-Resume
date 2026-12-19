@@ -1,5 +1,13 @@
 # Omni-Resume 发布指南
 
+## v0.6.0 候选版
+
+- 编辑器与独立 PDF 测评共用经历识别、原文批注和投递建议。改动简历后可复用仍然有效的审阅结果，未完成的复评保留上次完整报告。
+- 编辑器的全量备份包含已保存的测评报告和原稿截图。请妥善保管备份。独立 PDF 测评历史仍保存在原浏览器。
+- 公开示例保留脱敏前的参考评分。使用精简后的公开稿重新测评，分数可能不同。运行 `scripts/refresh-sample.ts` 会重新试算并覆盖示例，发布前应核对评分说明、截图及动图。
+
+正式发布前核对[封版清单](./omni-eval/release-scope.md)。候选版本号不代表已完成验收。
+
 ## 本地验收
 
 使用 Node.js 22 或 24 和仓库锁文件。浏览器测试使用独立简历目录。Windows 需要 Edge，Linux 需先执行 `npx playwright install --with-deps chromium`。
@@ -7,6 +15,8 @@
 ```sh
 npm ci
 npm test
+npm run eval:check
+npm run build
 npm run test:e2e
 ```
 
@@ -22,12 +32,12 @@ Windows 下在仓库根目录使用 PowerShell 运行 `.\scripts\package-site.ps
 
 ## 仓库工作流
 
-- Verify editor 在 main 的推送和合并请求上运行测试。main 推送通过后上传静态构建产物，自动过期时间为七天。
-- Build, test and publish 仅接受手动触发，且限定 main 分支。发布前检查站点可见性、仓库的 Pages 可用性、GitHub Actions 来源以及 github-pages 环境审批。需要上线时，在 Actions 手动运行该工作流。构建与浏览器测试通过后，部署任务只接收 dist。
+- Verify editor 在推送到 main 或提交面向 main 的 PR 时运行。仅修改中英文 README 或 `docs/showcase/` 的提交只检查文档链接。main 的完整检查通过后，静态构建产物保留七天。
+- 推送到 main 会自动触发 Build, test and publish，也可在 Actions 中从 main 手动运行。合并前核对站点可见性、Pages 配置和 github-pages 环境审批。构建与测试通过后，部署任务只接收 dist。
 - 回退时可重新部署已验收的静态包，或在新提交中撤销问题改动并重新测试。保留原始提交历史。
 
 ## Local release
 
-Run `npm ci`, `npm test` and `npm run test:e2e`. The browser suite builds the production site in dist. On Windows run `.\scripts\package-site.ps1` to build, archive and checksum it. Serve the extracted contents over loopback HTTP. A different port has separate browser storage.
+Run `npm ci`, `npm test`, `npm run eval:check`, `npm run build` and `npm run test:e2e`. The browser suite builds the production site in dist. On Windows run `.\scripts\package-site.ps1` to build, archive and checksum it. Serve the extracted contents over loopback HTTP. A different port has separate browser storage.
 
-Pushes run checks only. Pages deployment requires a manual run from main. Review privacy, branding permissions, repository settings and environment approvals before publishing. Only the static dist directory belongs in the deployment.
+Pushing to main starts the Pages workflow automatically. You can also run it manually from main. Review privacy, branding permissions, repository settings and environment approvals before merging. Only the static dist directory belongs in the deployment.
