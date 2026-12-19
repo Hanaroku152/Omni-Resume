@@ -41,7 +41,7 @@ Move the slider to explore edits you can make today, experience you can build ov
 
 See why a sentence works or how to improve it, right beside the original.
 
-![Two annotations point to the same retrieval experiment](docs/showcase/notes.webp)
+![Selecting annotations highlights the corresponding text in the redacted résumé](docs/showcase/notes.webp)
 
 ### Role comparison
 
