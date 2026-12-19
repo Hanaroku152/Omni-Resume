@@ -141,6 +141,13 @@ function readPart(value:unknown, packet:Packet,key:"strength"|"improvement") {
   };
   const source = packet.entries.flatMap(e=>e.points).join("。");
   let text=brief(value);
+  // Citing an action does not establish sole ownership. Keep questions,
+  // negation and technical terms such as 独立测试集 intact.
+  text=text.replace(/独立(负责|实现|完成|开发|设计|搭建|承担|交付)/g,(claim,verb,index)=>{
+    const prefix=text.slice(0,index).split(/[，。；！？]/).pop() ?? "";
+    if (/是否|能否|未|没有|并非|不能|无法|不确定|难以|不足以|缺少|尚无|不清楚|若|如果/.test(prefix)) return claim;
+    return source.includes(claim) ? claim : verb;
+  });
   if (key==="improvement") text=text.split(/(?<=[，、；。：])/)
     .filter(part=>!unsupportedSplit(part,source)).join("").replace(/[，、；：]+(?=。|$)/g,"");
   if (!text || unsafeAdvice(text,source) || projectAdviceConflict(text,packet)) return;
