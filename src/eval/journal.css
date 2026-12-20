@@ -1488,9 +1488,35 @@ li::marker {
   gap: 6px 15px;
   flex-wrap: wrap;
   margin: 12px 0;
-  color: #845312;
+  color: #9d6918;
   font-size: 14px;
   font-weight: 600;
+}
+.profileTraits .rankEstimate {
+  position: relative;
+  margin-right: 5px;
+  color: #995b00;
+  font-weight: 750;
+  white-space: nowrap;
+  background: linear-gradient(transparent 72%, #ffe69e 72% 94%, transparent 94%);
+}
+.rankEstimate::after {
+  content: "";
+  position: absolute;
+  top: -.26em;
+  right: -.76em;
+  width: .84em;
+  height: .84em;
+  background: #efa513;
+  clip-path: polygon(50% 0, 62% 34%, 73% 43%, 100% 50%, 73% 58%, 62% 67%, 50% 100%, 38% 67%, 27% 58%, 0 50%, 27% 43%, 38% 34%);
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .rankEstimate::after { animation: rankGlow 4.6s ease-in-out infinite; }
+  @keyframes rankGlow { 50% { opacity: .42; } }
+}
+@media (max-width: 480px) {
+  .profileTraits { column-gap: 8px; }
+  .profileTraits .rankEstimate ~ span::before { margin-right: 8px; }
 }
 .profileTraits span + span:before {
   content: "·";

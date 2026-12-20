@@ -119,8 +119,9 @@ function renderCover(intro, meta, ev) {
     .sort((a,b)=>b.level-a.level || Number(b.scoped)-Number(a.scoped) || a.name.localeCompare(b.name,"zh"));
   const traits = narrative?.traits?.length ? narrative.traits :
     [...new Set(evidence.map(a=>a.name))].slice(0,3);
-  if (traits.length) {
+  if (traits.length || result?.position) {
     const list = add(intro, "div", "", "profileTraits");
+    if(result?.position) add(list,"span","预计"+result.position,"rankEstimate").title="按综合分在假设的正态分布中估算，未使用真实用户数据。";
     for (const tag of traits) add(list, "span", tag);
   }
 

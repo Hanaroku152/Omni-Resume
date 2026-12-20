@@ -123,6 +123,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(scene.locator(".paperName")).not.toBeEmpty();
   await expect(scene.locator(".center small")).toHaveText("综合评分");
   await expect(scene.locator(".scoreParts")).toContainText("附加分 +");
+  await expect(first.locator(".profileTraits .rankEstimate")).toContainText(/预计(?:前|后|超过) [\d.]+%/);
   await expect(scene.locator(".awards button")).toHaveCount(3);
   await expect(scene.locator(".awards")).toContainText("人气开源");
   await scene.locator(".awards button").first().click();

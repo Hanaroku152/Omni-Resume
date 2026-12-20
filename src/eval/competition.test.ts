@@ -257,7 +257,12 @@ it("论文不重复计分，额外成果只加不减且共用上限", () => {
 
 it("定位只读取最终分，缺分不估算，不能输出前零", () => {
   expect(standing(null)).toBeNull();
-  expect(Object.keys(standing(65)!)).toEqual(["level"]);
+  expect(standing(65)?.position).toBe("超过 36%");
+  expect(standing(69.5)?.position).toBe("前 50%");
+  expect(standing(80)?.position).toBe("前 20%");
+  expect(standing(90)?.position).toBe("前 5.1%");
+  expect(standing(95.2)?.position).toBe("前 2%");
+  expect(standing(0)?.position).toBe("后 1%");
   const result = run({ placeholders: 2 });
   expect(result.standing).toEqual(standing(result.total));
 });
@@ -485,7 +490,7 @@ it("综合评分保留附加分，突破百分后仍有排名", () => {
   expect(compositeScore(89.4,12)).toBe(101.4);
   expect(compositeScore(89.4,0)).toBe(89.4);
   expect(compositeScore(100,12)).toBe(112);
-  expect(standing(112)).toEqual({level:"极具竞争力"});
+  expect(standing(112)).toEqual({level:"极具竞争力",position:"前 1%"});
   expect(standing(112.1)).toBeNull();
 });
 it("按阶段与证据选择行动，不给投递本身加分",()=>{
