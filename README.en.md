@@ -8,7 +8,7 @@
 No account. Drafts stay local.<br>
 AI reviews with one DeepSeek key.
 
-### [Editor ↗](https://hanaroku152.github.io/Omni-Resume/) · [Review a PDF ↗](https://hanaroku152.github.io/Omni-Resume/eval/)
+### [Review résumé ↗](https://hanaroku152.github.io/Omni-Resume/eval/) · [Edit résumé ↗](https://hanaroku152.github.io/Omni-Resume/)
 
 [Quick start](#start) · [Sample report](#eval) · [Privacy](#privacy) · [简体中文](README.md)
 

@@ -8,7 +8,7 @@
 无需注册，草稿保存在当前浏览器。<br>
 一个 DeepSeek Key 即可测评。
 
-### [写简历 ↗](https://hanaroku152.github.io/Omni-Resume/) · [测评 PDF ↗](https://hanaroku152.github.io/Omni-Resume/eval/)
+### [测评简历 ↗](https://hanaroku152.github.io/Omni-Resume/eval/) · [编辑简历 ↗](https://hanaroku152.github.io/Omni-Resume/)
 
 [快速开始](#start) · [示例报告](#eval) · [数据与隐私](#privacy) · [English](README.en.md)
 
@@ -52,7 +52,7 @@
 
 拖动时间轴，看看今天能改什么，接下来几周值得补什么。预估分数随行动变化，供你安排优先级。
 
-![切换当天、数周和数月，查看雷达图和项目建议的变化](docs/showcase/growth.webp)
+![切换当天、数周和数月，查看简历修改、项目验证与实习建议](docs/showcase/growth.webp)
 
 ### 求职方向与投递计划
 
