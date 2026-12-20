@@ -1,3 +1,4 @@
+import { parseUsage } from "./ai/usage";
 import { it, expect, vi, afterEach } from "vitest";
 import { updatedLog, recordDiagnostic, diagnostic } from "./diagnostics";
 it("最终批注回填同次评分，日志不接收自由文本",()=>{
@@ -65,4 +66,12 @@ it("存储被禁用时评测可以继续", async () => {
   await expect(
     recordDiagnostic(diagnostic([], "编辑器", "停止", 100)),
   ).resolves.toBeUndefined();
+});
+
+it("保留请求档位和已报告的推理用量，不重复计费",()=>{
+  const usage=parseUsage({prompt_tokens:100,completion_tokens:60,completion_tokens_details:{reasoning_tokens:42}})!;
+  expect(usage.total).toBe(160);
+  const log=diagnostic([{id:"M5",title:"岗位",state:"完成",requested:true,reuse:0,ms:40,
+    effort:"low",usage:[{...usage,attempt:1}]}],"PDF","结束",50);
+  expect(JSON.parse(updatedLog(log,"[]"))[0].tasks[0]).toMatchObject({effort:"low",reasoningTokens:42,outputTokens:60});
 });

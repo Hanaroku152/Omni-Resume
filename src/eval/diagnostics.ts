@@ -5,7 +5,7 @@ const key = "omni-eval:diagnostics:v1";
 function checks(value: unknown) {
   if (!Array.isArray(value)) return;
   return value.filter((v): v is string => typeof v === "string" &&
-    /^[1-3]:(?:json(?::(?:envelope|empty|escape|string|truncated|bracket|separator|syntax)(?::[0-9]{1,8})?)?|alignment:(?:missing|rejected|absent|recovered):[0-9]{1,3}|synthesis:(?:strength|improvement)|portfolio:(?:lead|index|quote)|facts:(?:repairFailed|enum|ref|quote|shape|empty|slots|readings|grounding|links)|[0-9]{1,4}:(?:M[1246]|entry):(?:missing|state|point|quote|note|checked|findings|project|recovered))$/.test(v)).slice(0,80);
+    /^[1-3]:(?:json(?::(?:envelope|empty|escape|string|truncated|bracket|separator|syntax)(?::[0-9]{1,8})?)?|alignment:(?:missing|rejected|absent|recovered):[0-9]{1,3}|synthesis:(?:strength|improvement|repairFailed)(?::(?:format|source|content|duplicate))?|portfolio:(?:lead|index|quote)|facts:(?:repairFailed|enum|ref|quote|shape|empty|slots|readings|grounding|links)|[0-9]{1,4}:(?:M[1246]|entry):(?:missing|state|point|quote|note|checked|findings|project|method|test|testShape|impact|impactShape|task|levels|scores|overall|owner|workEvidence|recovered))$/.test(v)).slice(0,80);
 }
 const issues = {
   shape: "返回格式异常",
@@ -39,13 +39,13 @@ function cause(t: Task) {
   return s ? "未通过检查" : "";
 }
 // No free-form strings from requests, responses, settings or errors.
-export type Trace = { scoring?:number[][]; projects?:number[][]; work?:number[][]; funnel?:number[]; dimensions?:number[][] };
+export type Trace = { scoring?:number[][]; projects?:number[][]; projectScores?:number[][]; work?:number[][]; funnel?:number[]; dimensions?:number[][] };
 function cleanTrace(t?:Trace) {
   if (!t) return;
   const vector = (v:unknown) => Array.isArray(v) ? v.slice(0,20).map(x =>
     Number.isSafeInteger(x) && x>=0 && x<=10000 ? x : 0) : [];
   const table = (v:unknown) => Array.isArray(v) ? v.slice(0,80).map(vector) : [];
-  return {scoring:table(t.scoring), projects:table(t.projects), work:table(t.work), funnel:vector(t.funnel), dimensions:table(t.dimensions)};
+  return {scoring:table(t.scoring), projects:table(t.projects), projectScores:table(t.projectScores), work:table(t.work), funnel:vector(t.funnel), dimensions:table(t.dimensions)};
 }
 export function diagnostic(
   tasks: Task[],
@@ -72,6 +72,9 @@ export function diagnostic(
           : "其他",
         state: states.includes(t.state) ? t.state : "未知",
         ms: Math.round(t.ms),
+        effort: t.requested ? t.effort : undefined,
+        reasoningTokens: t.usage?.some(u=>u.reasoning!=null)
+          ? t.usage.reduce((n,u)=>n+(u.reasoning??0),0) : undefined,
         queueMs:t.queueMs,
         requestMs:t.requestMs,
         factPoints:t.factCounts?.points,
@@ -82,6 +85,7 @@ export function diagnostic(
         proposed: t.findingsCount?.proposed,
         rejected: t.findingsCount?.rejected,
         limited: t.findingsCount?.limited,
+        retained: t.findingsCount?.retained,
         reused: t.reuse,
         promptTokens: t.usage?.reduce((n,u)=>n+(u.cached!=null ? u.input??0 : 0),0),
         cachedTokens: t.usage?.reduce((n,u)=>n+(u.input!=null ? u.cached??0 : 0),0),
@@ -135,6 +139,8 @@ export function safeLog(value: unknown): Log | undefined {
         : "其他",
     state: states.includes(t.state) ? t.state : "未知",
     ms: Number(t.ms) || 0,
+    effort: ["off","low","high"].includes(t.effort ?? "") ? t.effort : undefined,
+    reasoningTokens: count(t.reasoningTokens),
     queueMs:count(t.queueMs),
     requestMs:count(t.requestMs),
     factPoints:count(t.factPoints),
@@ -145,6 +151,7 @@ export function safeLog(value: unknown): Log | undefined {
     proposed: count(t.proposed),
     rejected: count(t.rejected),
     limited: count(t.limited),
+    retained: count(t.retained),
     reused: count(t.reused)??0,
     promptTokens: count(t.promptTokens),
     inputTokens: count(t.inputTokens), outputTokens: count(t.outputTokens),

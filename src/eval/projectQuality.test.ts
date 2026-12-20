@@ -6,10 +6,10 @@ import type { Entry, Facts, Decision } from "./engine";
 import { prepare } from "./judge";
 import { portfolioOf } from "./perspective";
 import { entryEvidence } from "./practice";
-import { projectReview, retainedReview } from "./projectReview";
+import { projectLens, projectReview, retainedReview } from "./projectReview";
 import {
   assessProject,
-  projectPortfolio,
+  projectPortfolio, projectWeights,
   projectValue,
 } from "./projectQuality";
 import { runReview } from "./scheduler";
@@ -140,7 +140,7 @@ it("核验后的模块职责参与评分，无效引文回退到原有判断",()
     return beginEvaluation({facts:facts([e]),target,planning:{}}).assess(rows,[],true).score.qualityTrace.work[0];
   }
   expect(score("设计去重协议并实现幂等校验").slice(1,4)).toEqual([2,1,13]);
-  expect(score("设计去重协议并实现幂等校验","partial").slice(1)).toEqual([2,1,13,13]);
+  expect(score("设计去重协议并实现幂等校验","partial").slice(1,5)).toEqual([2,1,13,13]);
   expect(score("不存在的工作").slice(1,4)).toEqual([4,1,15]);
 });
 it.each(examples)("%s 同项目独立模块整项比较，验证不可串用",(_,point)=>{
@@ -365,7 +365,10 @@ it("纯项目批审复用已有请求，换序缓存重定位，混合批审保�
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     const req = JSON.parse(String(init.body));
     const x = JSON.parse(req.messages[1].content);
-    if (x.batchReview) modes.push(req.thinking.type);
+    if (x.batchReview) {
+      if (!modes.length) expect(req.messages[0].content).not.toContain("workEvidence");
+      modes.push(req.thinking.type==="disabled" ? "off" : req.reasoning_effort);
+    }
     const reviews = (x.entries ?? []).map(
       (e: { points: string[] }, entry: number) => {
         const r = {
@@ -408,12 +411,12 @@ it("纯项目批审复用已有请求，换序缓存重定位，混合批审保�
       swapped.rows.find((row) => row.entry === 0 && row.project)?.project
         ?.method.quote,
     ).toContain("开票");
-    expect(modes).toEqual(["disabled"]);
+    expect(modes).toEqual(["off"]);
     const mixed = await check([
       entries[0],
       { ...entries[1], group: "实习经历" },
     ]);
-    expect(modes).toEqual(["disabled", "enabled"]);
+    expect(modes).toEqual(["off", "high"]);
     expect(mixed.rows.filter((row) => row.project)).toHaveLength(1);
   } finally {
     vi.unstubAllGlobals();
@@ -465,7 +468,14 @@ it("项目与精简协议均提供可解析且同层的完整示例",async()=>{
     const parsed=JSON.parse(prompt.split("仅输出 JSON ").at(-1)!);
     expect(parsed.project).toBeUndefined();
     const [review]=parsed.reviews;
-    expect(review.project.levels).toHaveLength(6);
+    expect(review.project.scores).toHaveLength(4);
+    const points=["实现事务去重逻辑","对重复提交做幂等校验","回放请求未产生重复记录"];
+    const parsedProject=projectReview(review.project,points)!;
+    expect(parsedProject.scores).toEqual([70,75,60,72,0,45]);
+    expect(parsedProject.impact?.point).toBe(1);
+    const withTest={...review.project,test:{point:2,score:80},impact:null};
+    expect(projectReview(withTest,points)?.test?.point).toBe(2);
+    expect(projectReview({...withTest,test:{point:3,score:80}},points)).toBeUndefined();
     expect(review.M4.writing).toHaveLength(5);
     expect(review.M6.responsibility).toBe(2);
     expect(!!review.M1.assessment).toBe(!compact);
@@ -481,4 +491,70 @@ it("已关联的项目引文允许跨小标题，按同一任务的独立验证�
   expect(projectReview({...raw,test:null},points)).toBeUndefined();
   expect(projectReview({...raw,sameTask:false},points)).toBeUndefined();
   expect(projectReview({...raw,impact:[1,points[2]]},points)).toBeUndefined();
+});
+
+it("项目错误只返回失败字段，不保留无效引文", async()=>{
+  const {projectReview}=await import("./projectReview");
+  const reasons:string[]=[];
+  const result=projectReview({levels:[2,2,2,2,0,0],method:[0,"不存在的引文"]},
+    ["实现任务重试与恢复"],reason=>reasons.push(reason));
+  expect(result).toBeUndefined();
+  expect(reasons).toEqual(["method"]);
+});
+
+it("七类项目在五个阶段沿用连续分，验证缺失不改变实现分",()=>{
+  for(const [,body] of examples) {
+    const e=job(body);
+    const method=body.split("。")[0];
+    const scores=[74,81,69,78,0,46];
+    const review=projectReview({scores,method,impact:method,sameTask:true},e.points)!;
+    expect(review.scores).toEqual(scores);
+    for(const stage of ["日常实习","暑期实习","应届校招","社招","转岗"]) {
+      const scale=projectWeights(stage);
+      expect(scale.reduce((a,b)=>a+b)).toBe(20);
+      const g=assessProject(e,0,[],entryEvidence(e),review,stage)!;
+      expect(g.value).toBe(Math.round(scores.reduce((a,b,i)=>a+b*scale[i],0)/20));
+      const direct=assessProject(e,0,[],entryEvidence(e),{...review,overall:73},stage)!;
+      expect(direct.value).toBe(73);
+      expect(direct.checkValue).toBe(g.value);
+      const portfolio=projectPortfolio([direct,{...direct,entry:1,overall:72,value:72}],[[0,1]]);
+      expect(portfolio.score).toBe(73);
+      expect(portfolio.projectAfter(0,"validation")).toBe(73);
+      expect(g.parts[1].earned).toBeCloseTo(0.81*scale[1]);
+      expect(projectPortfolio([g],[]).projectAfter(0,"validation")).toBeGreaterThan(g.value);
+    }
+  }
+});
+it("多模块引用逐条归属，拒绝越界分数、缺失验证和已移除证据",()=>{
+  const points=["实现按请求指纹去重","为避免重复提交采用事务写入","断连后回放未发生重复写入"];
+  const input={scores:[75,80,74,70,82,0],sameTask:true,method:points[0],support:[points[1]],test:points[2]};
+  const r=projectReview(input,points)!;
+  expect(r.support?.[0].point).toBe(1);
+  const indexed={...input,method:0,support:[1],test:2};
+  expect(projectReview(indexed,points)).toEqual(r);
+  expect(projectReview({...indexed,method:3},points)).toBeUndefined();
+  expect(projectReview({...indexed,test:-1},points)).toBeUndefined();
+  expect(retainedReview(r,[true,false,true])).toBeUndefined();
+  for (const patch of [{scores:[75,101,74,70,82,0]},{test:null},{support:["另一段的实现"]},{sameTask:false}])
+    expect(projectReview({...input,...patch},points)).toBeUndefined();
+});
+
+it("整体判断直接展示，旧报告保留加权结果",()=>{
+  const e=job("我实现并发请求的事务去重，避免重复提交");
+  const base={sameTask:true,method:0,scores:[70,80,60,70,0,50],impact:0};
+  for (const overall of [0,57,100,101,undefined]) {
+    const parsed=projectReview({...base,overall},e.points)!;
+    const kept=retainedReview(parsed,[true])!;
+    const grade=assessProject(e,0,[],entryEvidence(e),kept,"暑期实习")!;
+    expect(grade.overall).toBe(overall===101 ? undefined : overall);
+    expect(grade.checkValue).toBe(60);
+    expect(grade.value).toBe(grade.overall ?? 60);
+  }
+});
+it("七方向五阶段只注入当前专业视角和阶段参照",()=>{
+  const contexts=examples.flatMap(([role])=>["日常实习","暑期实习","应届校招","社招","转岗"]
+    .map(stage=>projectLens(role,stage)));
+  expect(new Set(contexts.map(c=>c.discipline)).size).toBe(7);
+  expect(new Set(contexts.map(c=>c.expectation)).size).toBe(5);
+  expect(new Set(contexts.map(c=>JSON.stringify(c))).size).toBe(35);
 });

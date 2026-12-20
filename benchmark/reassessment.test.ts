@@ -24,7 +24,7 @@ type ReplyInput = {
   entries:{points:string[];entry:number}[];
   pages?:{lines:{text:string}[]}[];
   roleCriteria?:{role:string;core:string[]}[];
-  jd?:string;batchReview?:boolean;technicalReading?:boolean;
+  jd?:string;pointReview?:boolean;batchReview?:boolean;technicalReading?:boolean;
   portfolio?:boolean;strategy?:boolean;pointReviews?:unknown;
 };
 function reply(x:ReplyInput) {
@@ -32,12 +32,18 @@ function reply(x:ReplyInput) {
   if(x.technicalReading)return {slots:[],readings:[]};
   if(x.pages)return {reviews:x.pages.map((p,index)=>({index,state:"pass",quote:p.lines[0].text,note:"标题层次清楚，建议保留。"}))};
   const ref={entry:x.entries[0].entry,point:0,quote:x.entries[0].points[0].slice(0,10)};
-  if(x.portfolio===true)return {lead:ref};
+  if(x.pointReview){
+    const quote=x.entries[0].points[0];
+    const findings=quote.includes("上传重试")?[{title:"说明重试边界",dimension:"语言表达",
+      body:"说明上传重试时如何处理重复请求。",refs:[{entry:0,point:0,quote:"上传重试"}]}]:[];
+    return {checked:[0],findings};
+  }
+  if(x.portfolio===true)return {lead:{...ref,quote:x.entries[0].points[0].split(" | ").slice(1).join(" | ").slice(0,10)}};
   if(x.strategy)return {ref,action:"准备讲清这段实现里的个人分工。",defer:"暂缓扩充工具清单，把时间留给故障复盘。",question:"如何验证改动后的结果？"};
   if(x.pointReviews) {
     const i=x.entries.findIndex(e=>e.points[0].includes("上传重试"));
     const j=x.entries.findIndex(e=>!e.points[0].includes("上传重试"));
-    return {strength:"你在「晨风」中"+x.entries[j].points[0]+"。",strengthRefs:[j+".0"],
+    return {strength:"你在「晨风」中"+x.entries[j].points[0].split(" | ").slice(1).join(" | ")+"。",strengthRefs:[j+".0"],
       improvement:"「晚霞」里的上传重试还没交代怎样处理重复请求。",improvementRefs:[i+".0"]};
   }
   const absent=x.roleCriteria?.flatMap(({role,core})=>core.map(name=>({role,name})));
@@ -45,9 +51,7 @@ function reply(x:ReplyInput) {
     const quote=points[0];
     const r={point:0,quote,state:"pass",note:"依据可回查"};
     if(!x.batchReview)return {...r,index:entry};
-    const findings=quote.includes("上传重试")?[{title:"说明重试边界",dimension:"语言表达",
-      body:"说明上传重试时如何处理重复请求。",refs:[{point:0,quote:"上传重试"}]}]:[];
-    return {entry,M1:r,M2:r,M4:r,M6:{...r,responsibility:2,designDepth:9,workEvidence:{point:0,quote,fit:18,scope:6,delivery:7,measured:false,live:false}},checked:[0],findings};
+    return {entry,project:null,M1:r,M2:r,M4:r,M6:{...r,responsibility:2,designDepth:9,workEvidence:{point:0,quote,fit:18,scope:6,delivery:7,measured:false,live:false}}};
   })};
 }
 
@@ -111,6 +115,7 @@ it("七方向 × 五阶段 × 编辑器和 PDF，固定回复复评与冷启动�
       const base=await run(role,stage,pdf,"");
       expect(base.built.report.score?.total,JSON.stringify(base.tasks)).toBeTypeOf("number");
       expect(base.tasks.filter(t=>t[1]!=="完成")).toEqual([]);
+      expect(base.requested.some(id=>id.startsWith("P:"))).toBe(true);
       expect(base.built.notes.length).toBeGreaterThan(0);
       for(const change of ["same","layout","edit","swap","move","add","delete","education","tone","role","stage","jd","model"]){
         const name=[role,stage,pdf,change].join("/");

@@ -19,7 +19,8 @@ const lines = {
 } as const;
 
 export function reviewCopy(tone: Tone, tasks: Pick<Task,"id"|"state">[], kinds: string[], again: boolean, slow: boolean, done: boolean) {
-  const active = tasks.find(t=>t.state==="执行中")?.id;
+  const running = tasks.filter(t=>t.state==="执行中");
+  const active = running[0]?.id;
   const section = active?.startsWith("P:") ? Number(active.slice(2)) : -1;
   const key = done ? "done" : active?.startsWith("B:") ? "M1" : section >= 0 ? "detail" :
     active && Object.hasOwn(lines, active) ? active as keyof typeof lines : "start";
@@ -27,7 +28,14 @@ export function reviewCopy(tone: Tone, tasks: Pick<Task,"id"|"state">[], kinds: 
     key==="start" || key==="JD" ? "read" : "inspect";
   const title = lines[key][tone==="幼师"?0:tone==="mean"?2:1];
   const kind = kinds[section];
+  const parallel = [...new Set(running.map(t=>t.id.startsWith("B:") ? "经历审阅" :
+    t.id.startsWith("P:") ? "原稿批注" : ({
+      M3:"排版检查", M5:"岗位匹配", JD:"岗位要求", facts:"事实核对",
+      portfolio:"跨经历分析", strategy:"求职建议", synthesis:"综合解读", conflict:"核对矛盾",
+    } as Record<string,string>)[t.id]).filter(Boolean))];
   const detail = slow ? (phase==="summary" ? "等得有点久了，跳过综合解读也能看批注" : "还在审阅，可以先切到后台，别关闭这个页面") :
+    parallel.length>1 ? "并行处理 · "+parallel.join("、") :
+    running.length>1 && parallel.length===1 ? parallel[0]+" · "+running.length+" 组并行" :
     kind==="开源贡献" ? "看看你给社区带来了哪些改动" :
     kind==="工作实践" ? "正在看第 " + kinds.slice(0,section+1).filter(k=>k===kind).length + " 段工作或实习经历" :
     kind==="项目" ? "看看项目里有哪些具体的技术取舍" :

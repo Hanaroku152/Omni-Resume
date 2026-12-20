@@ -10,10 +10,11 @@ export type Task = {
   requestMs?: number;
   notesOnly?: boolean;
   factCounts?: {points:number; readings:number; grounded:number; metrics:number};
-  findingsCount?: { proposed: number; rejected: number; limited: number };
+  findingsCount?: { proposed: number; rejected: number; limited: number; retained?: number };
   tokens?: number;
   usage?: (TokenUsage & { attempt: number })[];
   checks?: string[];
+  effort?: "off" | "low" | "high";
   attempts?: number;
   elapsedMs?: number;
   requested?: boolean;
@@ -53,7 +54,7 @@ export function fallbackReviews(tasks: Task[]) {
         (t.state === "失败" ||
           t.state === "部分完成" ||
           t.state === "本地补充") &&
-        ["M5", "JD", "facts"].includes(t.id),
+        (["M5", "JD", "facts", "portfolio"].includes(t.id) || t.id.startsWith("B:") || t.id.startsWith("P:")),
     )
     .map((t) => t.id)
     .sort();
@@ -61,6 +62,8 @@ export function fallbackReviews(tasks: Task[]) {
 
 export function fallbackNotice(ids: string[]) {
   return [
+    ids.includes("portfolio") && "跨经历分析未完成，独立交付与项目互补性可能未充分计入",
+    ids.some(id=>id.startsWith("B:") || id.startsWith("P:")) && "部分经历审阅未完成，仅保留已核验的判断和批注",
     ids.includes("JD") && "岗位描述未能完整解析，已按设置中的要求核对",
     ids.includes("M5") && "岗位审阅未完成，方向匹配按本地识别的证据计算",
     ids.includes("facts") && "经历信息由本地规则核对",

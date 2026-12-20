@@ -130,7 +130,7 @@ function compute(
 ) {
   const { denominator, available } = basis;
   const pool = groups[0].weight + groups[1].weight;
-  const placement = basis.placementStage && basis.portfolio &&
+  const placement = groups[1].weight > 0 && basis.placementStage && basis.portfolio &&
     (scores[0] ?? 0) > (groups[0].score ?? 0) && scores[1] != null;
   const workWeight = placement
     ? Math.max(basis.portfolio!.stageWeight, Math.round(pool * workShare(basis.placementStage!, basis.portfolio!.deliveries + 1)))
@@ -144,7 +144,7 @@ function compute(
   );
   const weighted = round(earned[0] + earned[1]);
   let practice = weighted;
-  if (basis.portfolio) {
+  if (basis.portfolio && groups[1].weight > 0) {
     const portfolio = { ...basis.portfolio };
     // The work plan raises its score only for a completed delivery. A
     // projected delivery must not grant credit to the current resume.

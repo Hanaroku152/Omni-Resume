@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import { prepare, ProviderError } from "./judge";
+import { fallbackReviews, fallbackNotice } from "./pipeline/task";
 import { blocksScore, runReview } from "./scheduler";
 
 function setup() {
@@ -338,7 +339,8 @@ it("分批和原路径逐维证据相同，七段文字审阅从十二次降至�
     expect(r.quote).toBe(opts.data.text.entries[r.entry].points[r.point]);
   opts.data.text.roles = ["前端开发"];
   await runReview(opts);
-  expect(sizes).toHaveLength(1);
+  // 岗位变化需要重评三个项目批次和岗位匹配。
+  expect(sizes).toHaveLength(4);
 });
 it("一条假引文使判定待补，重试只发受影响的经历", async () => {
   const { opts, corrupt, sizes } = fixture();
@@ -476,6 +478,7 @@ it("岗位补审重新映射原经历和引用，失败的批注不阻断评分"
     return raw;
   }});
   expect(result.tasks.some(t => t.notesOnly)).toBe(true);
+  expect(fallbackNotice(fallbackReviews(result.tasks))).toContain("部分经历审阅未完成");
   expect(result.tasks.some(blocksScore)).toBe(false);
   expect(result.rows.find(r => r.id==="M5" && r.entry===4)?.comments?.[0].refs[0])
     .toMatchObject({source:4,exact:opts.data.text.entries[4].points[0]});
@@ -669,4 +672,71 @@ it("整组方向漏评补一次，明确无证据可复用，漏评不能伪装�
   expect(gaps.every(g=>g.absent)).toBe(true);
   await runReview({...opts,retryTransient:true,request});
   expect(calls).toBe(2);
+});
+
+it("补审返回空列表时保留原来已核验的批注", async () => {
+  const { opts } = fixture();
+  const seen = new Set<string>();
+  const result = await runReview({...opts,retryTransient:true,request:async (...args)=>{
+    const raw = await opts.request(...args);
+    if (JSON.parse(String(args[2])).batchReview) {
+      for (const item of raw.reviews) {
+        const quote = item.M1.quote;
+        if (seen.has(quote)) item.findings = [];
+        else item.checked = [];
+        seen.add(quote);
+      }
+    }
+    return raw;
+  }});
+  expect(result.findings).toHaveLength(7);
+  expect(result.tasks.reduce((n,t)=>n+(t.findingsCount?.retained??0),0)).toBe(7);
+});
+
+it("独立审稿在评分返回前启动，评分与原稿引用分开校验",async()=>{
+  const {opts}=fixture();
+  let started=false;
+  let release!:()=>void;
+  const proof=new Promise<void>(resolve=>{release=resolve});
+  const result=await runReview({...opts,independentProof:true,request:async(...args)=>{
+    const packet=JSON.parse(String(args[2]));
+    if(packet.pointReview){
+      started=true;
+      release();
+      return {checked:[0],findings:[]};
+    }
+    if(packet.batchReview) {
+      await proof;
+      const raw=await opts.request(...args);
+      return {...raw,reviews:raw.reviews.map((item:object)=>({...item,project:null}))};
+    }
+    return opts.request(...args);
+  }});
+  expect(started).toBe(true);
+  expect(result.findings).toEqual([]);
+  expect(result.tasks.filter(t=>t.id.startsWith("P:"))).toHaveLength(7);
+  expect(result.tasks.every(t=>t.state==="完成")).toBe(true);
+});
+
+it.each([true,false])("项目单独修复，不能用缺字段覆盖已核验维度或冒充无依据 %s",async success=>{
+  const {opts}=fixture();
+  let calls=0;
+  const result=await runReview({...opts,independentProof:true,retryTransient:true,request:async(...args)=>{
+    const x=JSON.parse(String(args[2]));
+    if(x.pointReview) return {checked:[0],findings:[]};
+    const raw=await opts.request(...args);
+    if(!x.batchReview) return raw;
+    if(!x.entries[0].points[0].includes("分组0"))
+      return {...raw,reviews:raw.reviews.map((r:object)=>({...r,project:null}))};
+    calls++;
+    if(calls===1) return {...raw,reviews:raw.reviews.map((r:object,i:number)=>({...r,project:i?null:{sameTask:true,scores:[65,65,30,65,0,0],method:0}}))};
+    expect(x.entries).toHaveLength(1);
+    expect(args[1]).toContain('"need":["project"]');
+    return {reviews:[{entry:0,...(calls===3 && success && {project:{overall:65,sameTask:true,scores:[65,65,30,65,0,0],method:{point:0,quote:"负责实现订单查询接口"}}})}]};
+  }});
+  expect(calls).toBe(3);
+  const batch=result.tasks.find(t=>t.id==="B:0")!;
+  expect(blocksScore(batch)).toBe(!success);
+  expect(result.rows.filter(r=>r.entry===0 && r.project)).toHaveLength(success?1:0);
+  expect(result.rows.filter(r=>r.entry===0 && r.state==="unknown")).toHaveLength(0);
 });

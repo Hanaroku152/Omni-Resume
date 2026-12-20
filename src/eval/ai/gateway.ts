@@ -21,7 +21,7 @@ export function requestJudge(
   signal: AbortSignal,
   usage?: (tokens: number, detail?: TokenUsage) => void,
 ) {
-  return requestModel(config, instruction, input, signal, usage, false);
+  return requestModel(config, instruction, input, signal, usage, "high");
 }
 export function requestSummary(
   config: AgentConfig,
@@ -30,15 +30,18 @@ export function requestSummary(
   signal: AbortSignal,
   usage?: (tokens: number, detail?: TokenUsage) => void,
 ) {
-  return requestModel(config, instruction, input, signal, usage, true);
+  return requestModel(config, instruction, input, signal, usage, "off");
 }
+export const requestLight: typeof requestJudge = (config,instruction,input,signal,usage) =>
+  requestModel(config,instruction,input,signal,usage,"low");
+
 async function requestModel(
   config: AgentConfig,
   instruction: string,
   input: unknown,
   signal: AbortSignal,
-  usage?: (tokens: number, detail?: TokenUsage) => void,
-  summarize = false,
+  usage: ((tokens: number, detail?: TokenUsage) => void) | undefined,
+  effort: "high" | "low" | "off",
 ) {
   const base = new URL(config.baseUrl);
   if (
@@ -76,11 +79,11 @@ async function requestModel(
           model: config.model,
           ...(usesThinking(config)
             ? {
-                ...(summarize
+                ...(effort==="off"
                   ? { thinking: { type: "disabled" }, temperature: 0 }
                   : {
                       thinking: { type: "enabled" },
-                      reasoning_effort: "high",
+                      reasoning_effort: effort,
                     }),
                 max_tokens: 16384,
                 response_format: { type: "json_object" },

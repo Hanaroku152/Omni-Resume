@@ -291,7 +291,10 @@ export function workScore(records: WorkRecord[], stage: string) {
   const allInterns = records.every((w) => w.type !== "工作");
   // Later hiring stages call for more independent delivery. The same proof
   // should reduce the gap, even when the applicant has only one placement.
-  const proven = records.filter(provenWork).length;
+  // Model delivery already contributes up to 20 points to merit. Stage
+  // experience counts independent assignments, not a second delivery grade.
+  const proven = records.filter(w => w.modelDepth == null ? provenWork(w) :
+    w.relevant && w.owned && w.hasWorkEvidence !== false).length;
   const penalty = stage === "社招" && allInterns ? 20 :
     Math.max(0, (stage === "暑期实习" ? 5 : stage === "应届校招" ? 10 : 0) - 3 * proven);
   const covered = new Set(best.skills);
@@ -308,14 +311,18 @@ export function workScore(records: WorkRecord[], stage: string) {
       (w.owned ? 1 : .65);
     return sum + Math.round((i ? 15 : 21) * (earned(w) / 100) * factor);
   }, 0);
-  const peak =
+  const legacyPeak =
     (excellent(best) ? 10 : strong(best) && best.depth >= 10
       ? best.delivered ? 5 : 1 : 0) +
     (excellent(best) && best.merit === 100 && /暑期|转正导向/.test(best.type)
       ? 2
       : 0);
-  const sustained = records.length === 3 && records.every(excellent) ? 5 :
-    Math.max(0, records.filter(w => provenWork(w) && w.depth >= 9).length - 1) * 2;
+  // Model grades already include depth and verification. Avoid paying
+  // the same evidence again at the 8/10 delivery thresholds.
+  const peak = best.modelDepth == null ? legacyPeak : 0;
+  const legacy = records.filter(w=>w.modelDepth==null);
+  const sustained = legacy.length === 3 && legacy.every(excellent) ? 5 :
+    Math.max(0, legacy.filter(w => provenWork(w) && w.depth >= 9).length - 1) * 2;
   return Math.max(
     0,
     Math.min(150, earned(best) + peak + additional + sustained - penalty),

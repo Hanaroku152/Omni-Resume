@@ -233,7 +233,7 @@ export function ReviewPanel({
   const packet = prepare(facts.entries, target);
   const outbound = sheets && privateMode ? redacted : sheets;
   const bundle = evidence(packet, outbound ?? [], facts);
-  const plan = taskPlan(jd, bundle, true,true);
+  const plan = taskPlan(jd, bundle, true,true,true);
   const plannedRequests = plan.length + 2 * Number(packet.entries.length > 0) + Number(packet.entries.length > 1) + Number(!!packet.entries.length && !!packet.roles.length);
   const baseLimit = plannedRequests + Number(packet.entries.length > 1);
   const requestLimit = retryTransient
@@ -390,7 +390,7 @@ export function ReviewPanel({
       if(result && runLog.current) {
         const entry=runLog.current;
         if(report.run) report.run.diagnosticTime=entry.time;
-        recordDiagnostic({...entry,trace:{scoring:entry.trace?.scoring ?? [], projects:entry.trace?.projects ?? [], work:entry.trace?.work ?? [], funnel:trace.funnel ?? [], dimensions:trace.dimensions ?? []}});
+        recordDiagnostic({...entry,trace:{scoring:entry.trace?.scoring ?? [], projects:entry.trace?.projects ?? [], projectScores:entry.trace?.projectScores ?? [], work:entry.trace?.work ?? [], funnel:trace.funnel ?? [], dimensions:trace.dimensions ?? []}});
         runLog.current=undefined;
       }
       const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode], !preview && (input.rememberPDF ?? true));

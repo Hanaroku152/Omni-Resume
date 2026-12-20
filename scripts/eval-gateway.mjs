@@ -130,7 +130,7 @@ export function gateway(env, send = fetch) {
             max_tokens: flash ? 16384 : m4 ? 8192 : 4096,
             ...(flash
               ? {
-                  ...(summary ? {thinking:{type:"disabled"},temperature:0} : {thinking:{type:"enabled"},reasoning_effort:"high"}),
+                  ...(summary ? {thinking:{type:"disabled"},temperature:0} : {thinking:{type:"enabled"},reasoning_effort:body.reasoning_effort==="low" ? "low" : "high"}),
                   response_format: { type: "json_object" },
                 }
               : {}),

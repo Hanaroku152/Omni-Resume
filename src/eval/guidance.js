@@ -192,6 +192,7 @@ function renderCover(intro, meta, ev) {
   const tag = add(meta, "details", "", "quality");
   const label = report.score.incomplete
     ? "部分完成"
+    : ev.reviewNotice ? "部分审阅未完成"
     : ev.blockers.length
       ? "投递前需核对"
       : report.run?.example

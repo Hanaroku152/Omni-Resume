@@ -167,3 +167,26 @@ it("layout 仅用已遮盖的页面行核验视觉引用，不接受跨页错引
     ],
   });
 });
+
+it("首页只补缺少的字段，保留首轮已通过的优势", async()=>{
+  const task:Task={id:"synthesis",title:"综合解读",ms:0,reuse:0,state:"执行中"};
+  const strength="你负责购票退款，按交易号去重，并在事务中校验订单状态。";
+  const improvement="购票退款的回调乱序场景还缺少验证结果，读者难以判断重复退款的风险。";
+  const bodies:any[]=[];
+  vi.stubGlobal("fetch",async (_url:string,init:RequestInit)=>{
+    bodies.push(JSON.parse(JSON.parse(String(init.body)).messages[1].content));
+    const answer=bodies.length===1 ? {strength,strengthRefs:["0.0"]} :
+      {strength:"不应覆盖",improvement,improvementRefs:["0.0"]};
+    return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]});
+  });
+  try {
+    const result=await synthesize({baseUrl:"https://example.invalid",apiKey:"",model:"deepseek-flash"},
+      prepare(facts.entries,target),pipeline.evaluate(facts,target),[],new AbortController().signal,task,
+      undefined,undefined,[],undefined,undefined,undefined,undefined,undefined,[],undefined,true);
+    expect(bodies[0].entries[0].points[0]).toMatch(/^0\.0 \| /);
+    expect(bodies[1].issues).toEqual({improvement:"format"});
+    expect(bodies[1]?.missing).toEqual(["improvement"]);
+    expect(result?.value).toMatchObject({strength,improvement});
+    expect(task.attempts).toBe(2);
+  } finally {vi.unstubAllGlobals();}
+});

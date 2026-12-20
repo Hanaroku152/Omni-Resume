@@ -17,7 +17,22 @@ const axes = [
 ];
 const weights = [2, 6, 3, 3, 4, 2];
 const credit = [0, 0.3, 0.65, 0.85, 1, 1];
+// Each row totals 20, matching the existing report scale. No inference from resume text.
+const stageWeights = new Map<string,number[]>([
+  ["首次实习",[2,6,3,5,3,1]], ["日常实习",[2,6,3,5,3,1]],
+  ["暑期实习",[2,6,4,4,3,1]], ["应届校招",[2,6,3,3,4,2]],
+  ["社招",[2,5,4,3,3,3]], ["转岗",[2,5,3,5,3,2]],
+]);
+export function projectWeights(stage:string) {
+  return stageWeights.get(stage) ?? weights;
+}
+function weightedValue(scores:number[], scale:number[]) {
+  return Math.round(scores.reduce((sum,n,i)=>sum+n*scale[i],0)/20);
+}
 type Grade = {
+  scores?: number[];
+  overall?: number;
+  support?: number[];
   need?: number;
   levels: number[];
   method: number;
@@ -38,9 +53,9 @@ function grounded(
   )
     return;
   if (review.sameTask) {
-    if ([method,test,impact].some(s=>s && !originalQuote(e.points[s.point]??"",s.quote))) return;
+    if ([method,test,impact,...(review.support??[])].some(s=>s && !originalQuote(e.points[s.point]??"",s.quote))) return;
     if (!levels[3] || (levels[4] && !test) || (levels[5] && !impact)) return;
-    return {levels,method:method.point,test:test?.point,impact:impact?.point};
+    return {levels,overall:review.overall,scores:review.scores,support:review.support?.map(s=>s.point),method:method.point,test:test?.point,impact:impact?.point};
   }
   // Compatibility with saved judgments without task attribution.
   function usable(span: typeof method) {
@@ -226,16 +241,19 @@ export function assessProject(
   checks: Decision[],
   fact: EntryEvidence,
   review?: ProjectReview,
+  stage = '',
 ) {
   const primary = review && grounded(e, review, fact);
-  const second = review?.alternative && grounded(e,review.alternative,fact);
+  const second = !primary?.scores && review?.alternative && grounded(e,review.alternative,fact);
   // Compare complete grounded tasks. Never sum modules or mix levels between them.
   const otherWins = second && (!primary || projectValue(second.levels)>projectValue(primary.levels));
   const model = otherWins ? second : primary;
   const grade = model ?? localGrade(e, fact, entry, checks);
   if (!grade) return;
   const { levels, method, test, impact } = grade;
-  const sources = [grade.need ?? method, method, method, method, test, impact];
+  const scale = grade.scores ? projectWeights(stage) : weights;
+  const checkValue = grade.scores ? weightedValue(grade.scores,scale) : projectValue(levels);
+  const sources = [grade.need ?? method, method, grade.support?.[0] ?? method, method, test, impact];
   const reasons = [
     "具体需求或约束",
     "实现机制与难点",
@@ -246,8 +264,8 @@ export function assessProject(
   ];
   const parts = axes.map((name, i) => ({
     name: i === 5 && fact.contribution ? "工程价值" : name,
-    max: weights[i],
-    earned: Number((weights[i] * credit[levels[i]]).toFixed(2)),
+    max: scale[i],
+    earned: Number((scale[i] * (grade.scores ? grade.scores[i]/100 : credit[levels[i]])).toFixed(2)),
     reason:
       i === 5 && fact.contribution
         ? levels[i]
@@ -262,7 +280,9 @@ export function assessProject(
     entry,
     levels,
     parts,
-    value: projectValue(levels),
+    value: grade.overall ?? checkValue,
+    checkValue,
+    ...(grade.scores && {overall:grade.overall, scores:grade.scores, scale, support:grade.support}),
     method,
     evaluated: !!model,
     ...(model ? {modelLevels:otherWins ? review?.alternative?.levels : review?.levels} : {}),
@@ -275,12 +295,14 @@ export type ProjectPair = [number, number];
 // A second independent, complementary delivery gives a small, bounded gain.
 // Use the best pair or the best single project, including in simulations.
 export function projectPortfolio(grades: ProjectGrade[], pairs: ProjectPair[]) {
-  const ranked = grades
+  // Never add a local pair bonus to a model's project rating.
+  const rated = grades.filter(g=>g.overall!=null);
+  const ranked = (rated.length ? rated : grades)
     .slice()
     .sort((a, b) => b.value - a.value || a.entry - b.entry);
   let score = ranked[0]?.value ?? 0;
   let best = ranked.slice(0, 2);
-  for (const pair of pairs) {
+  for (const pair of rated.length ? [] : pairs) {
     const eligible = ranked.filter(
       (g) =>
         pair.includes(g.entry) &&
@@ -310,7 +332,9 @@ export function projectPortfolio(grades: ProjectGrade[], pairs: ProjectPair[]) {
       grades.map((g) => {
         if (
           g.entry !== entry ||
-          (g.evaluated && point != null && point !== g.method) ||
+          // A future six-axis estimate cannot replace a direct model rating.
+          g.overall != null ||
+          (g.evaluated && point != null && point !== g.method && !g.support?.includes(point)) ||
           g.levels[1] < 1 ||
           g.levels[3] < 1
         )
@@ -318,7 +342,9 @@ export function projectPortfolio(grades: ProjectGrade[], pairs: ProjectPair[]) {
         const levels = g.levels.slice();
         const i = channel === "design" ? 2 : 4;
         levels[i] = Math.max(levels[i], 3);
-        const revised = { ...g, levels, value: projectValue(levels) };
+        const scores = g.scores?.slice();
+        if (scores) scores[i] = Math.max(scores[i], 85);
+        const revised = { ...g, levels, scores, value: scores && g.scale ? weightedValue(scores,g.scale) : projectValue(levels) };
         onRevision?.(revised);
         return revised;
       }),

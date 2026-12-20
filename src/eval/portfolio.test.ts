@@ -39,6 +39,22 @@ it.each(roleCases)("%s 共享交付证据，复印同一经历不提高匹配度
  expect(plus.groups[0].earned+plus.groups[1].earned+plus.scenarios[0].protection).toBeGreaterThanOrEqual(result.groups[0].earned);
  expect(plus.scenarios[0].earned).toEqual(plus.groups.map(g=>g.earned));
  expect(plus.groups[1].earned).toBe(0);
+ expect(plus.groups[1].weight).toBe(0);
+ const alone={...defaults,entries:[weak.entries[1]]};
+ const assessed=(facts:Facts)=>{
+   const review=evaluate(facts,target);
+   const entry=facts.entries.length-1;
+   const project={overall:36,sameTask:true,levels:[1,1,0,1,0,0],scores:[30,30,0,30,0,0],
+     method:{point:0,quote:weak.entries[1].points[0]}};
+   review.checks.push({id:"M1",entry,project,area:"项目",title:"实现",note:"仅描述工具",state:"partial"});
+   return scoreReport(review,facts);
+ };
+ const standalone=assessed(alone), combined=assessed(weak);
+ expect(standalone.groups[1].score).toBe(36);
+ expect(combined.groups[1].weight).toBe(0);
+ expect(combined.groups[1].score).toBe(standalone.groups[1].score);
+ expect(combined.scenarios[0].scores[1]).toBe(standalone.groups[1].score);
+ expect(combined.scenarios[0].protection).toBe(0);
  const plan={...job,points:["计划实现"+body+"，尚未通过验收。"]};
  expect(entryEvidence(plan,role).depth).toBe(0);
 });

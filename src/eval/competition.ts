@@ -155,7 +155,9 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const baseScore = max
       ? Math.round((sum(lines, "earned") * 100) / (sum(lines, "max") || 1))
       : 0;
-    const score = !max || (id === "education" && !lines.length)
+    // A strong placement may take the entire pool without erasing an assessed project.
+    const showProject = id === "project" && lines.length > 0 && !skip;
+    const score = (!max && !showProject) || (id === "education" && !lines.length)
       ? null
       : id === "experience"
         ? workScore(
@@ -254,7 +256,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       // from a removed task to its neighbour.
       const sourceReview = r.checks.find(c=>c.entry===i && c.id==="M1" && c.project)?.project;
       const review = retained && sourceReview ? retainedReview(sourceReview,retained) : sourceReview;
-      const grade = assessProject(e, i, checks, fact, review);
+      const grade = assessProject(e, i, checks, fact, review, r.target.stage);
       if (!grade) return;
       grades.push(grade);
       projects.push({...row(title,20,Math.min(20,grade.value / 5),
@@ -282,7 +284,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       const keep = kept.get(ref.entry);
       if (keep && !keep[ref.point]) return false;
       const point = keep ? keep.slice(0,ref.point).filter(Boolean).length : ref.point;
-      return grade && grade.method===point && f.entries[ref.entry].points[point]?.includes(ref.quote);
+      return grade && (grade.method===point || grade.support?.includes(point)) && f.entries[ref.entry].points[point]?.includes(ref.quote);
     })) pairs.push([left.entry,right.entry]);
   }
   const {score:projectPeak,best:leaders,projectAfter} = projectPortfolio(grades,pairs);
@@ -356,7 +358,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const established = direct.some(w => w.delivered || w.depth > 0 || w.measured || evidence[w.entry].tasks.some(t=>t.mechanism));
   const workOnly = established && !grades.some(g=>g.evaluated && g.levels[1]>=2 && g.levels[3]>=2) && !projects.some(p=>evidence[p.entry!].tasks.some(t=>t.mechanism) || evidence[p.entry!].upstream || /实现|设计|开发|构建|搭建|测试|验证/.test(evidence[p.entry!].body));
   const deliveries = direct.reduce((sum,w)=>sum +
-      (w.delivered || w.measured ? Math.min(1, (w.ownership ?? 0)/15) * Math.min(1,w.quality/35) : 0),0);
+      (w.modelDepth!=null ? Math.min(1,(w.output ?? 0)/10) * Math.min(1,(w.ownership ?? 0)/15) :
+        w.delivered || w.measured ? Math.min(1, (w.ownership ?? 0)/15) * Math.min(1,w.quality/35) : 0),0);
   if (workOnly) weights[0] = pool;
   else if (direct.length && best.length) {
     weights[0] = Math.max(stageWeight, Math.round(pool * workShare(r.target.stage, deliveries)));
@@ -611,12 +614,18 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
         [2, Math.round((core ?? 0)*10), Math.round((total ?? 0)*10)],
         ...work.flatMap(l=>l.work ? [[10,l.entry ?? 0,Number(placements.has(l.entry!)),Number(jobs.includes(l)),
           l.work.merit,l.work.reviewed?.merit ?? l.work.merit,l.work.depth,Number(l.work.measured),Number(!!l.work.delivered),Number(l.work.modelDepth!=null)]] : []),
+        // Independent model estimate and deterministic weighted score; no resume content.
+        ...grades.flatMap(g=>g.overall==null ? [] : [[40,g.entry,g.overall,g.checkValue]]),
         ...directions.map((d,i)=>[30,i,d.coverage ?? 0,...d.abilities.filter(a=>a.scoped).map(a=>Math.round(a.level*100))]),
         ...scenarios.map((s,i)=>[20+i,Math.round((s.total ?? 0)*10),...s.scores.map(v=>v??0)]),
       ],
+      projectScores: grades.flatMap(g=>g.scores ? [[g.entry,...g.scores,...(g.scale??[]),g.checkValue,g.method,...(g.support??[])]] : []),
       // entry, model levels, grounded levels, points
       projects: grades.map(g=>[g.entry,...(g.modelLevels ?? r.checks.find(c=>c.entry===g.entry && c.project)?.project?.levels ?? Array(6).fill(0)),...g.levels,g.value]),
-      work: records.map(w=>[w.entry ?? 0, w.responsibility ?? 4,Number(w.owned),w.ownership ?? 0,w.reviewed?.ownership ?? w.ownership ?? 0]),
+      // Keep the original five columns, then fit, quality, delivery, depth and evidence flags.
+      work: records.map(w=>[w.entry ?? 0, w.responsibility ?? 4,Number(w.owned),w.ownership ?? 0,w.reviewed?.ownership ?? w.ownership ?? 0,
+        w.match,w.quality,w.output ?? 0,w.depth,Number(w.relevant),Number(w.live),Number(w.measured),
+        Number(w.integrated),Number(w.modelDepth!=null),w.merit,w.reviewed?.merit ?? w.merit]),
     },
     specialtySummary,
     visualReview: { highlight:layout.highlight, limit:layout.limit,lines: layout.lines, pages:layout.pages, reviewed:layout.reviewed, reasons:layout.reasons },

@@ -93,12 +93,13 @@ it("DeepSeek Flash uses high thinking, forwards only the answer, and forwards in
   app.listen(0, "127.0.0.1");
   await once(app, "listening");
   try {
-    const ask = (content,summary=false) =>
+    const ask = (content,summary=false,reasoning_effort) =>
       fetch("http://127.0.0.1:" + app.address().port + "/v1/chat/completions", {
         method: "POST",
         headers: { Origin: origin, Authorization: "Bearer " + token },
         body: JSON.stringify({
           model: "deepseek-flash",
+          reasoning_effort,
           ...(summary?{thinking:{type:"disabled"}}:{}),
           messages: [
             { role: "system", content: "JSON" },
@@ -113,6 +114,8 @@ it("DeepSeek Flash uses high thinking, forwards only the answer, and forwards in
       reasoning_effort: "high",
       max_tokens: 16384,
     });
+    await ask("project",false,"low");
+    expect(body.reasoning_effort).toBe("low");
     await ask("summary",true);
     expect(body.thinking.type).toBe("disabled");
     expect(body).not.toHaveProperty("reasoning_effort");

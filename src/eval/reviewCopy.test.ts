@@ -20,3 +20,8 @@ it("reports comparable differences without implying improvement",()=>{
   expect(scoreChange(86,86)).toBe("与上次同分");
   expect(scoreChange(86.1,85.9)).toBe("比上次低 0.2 分");
 });
+
+it("只展示正在并行执行的评测任务",()=>{
+  const copy=reviewCopy("经典",[running("B:0"),running("M5"),running("portfolio")],[],false,false,false);
+  expect(copy.detail).toBe("并行处理 · 经历审阅、岗位匹配、跨经历分析");
+});

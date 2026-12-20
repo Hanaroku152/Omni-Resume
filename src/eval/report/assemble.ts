@@ -1,5 +1,4 @@
 import {conflictsWithText} from "../proofContext";
-import type { Finding } from "../proofIssues";
 import { distribute } from "../editorial";
 import { issueCode } from "../proofAdvice";
 import { curate } from "../curate";
@@ -15,21 +14,8 @@ import type { ResumeDocument as Input, ReviewData } from "../document";
 import type { Assessment } from "../scoring/evaluate";
 import type { Synthesis } from "../synthesis";
 import type { Task, Models } from "../scheduler";
-// Combine the specific review with the cross-entry pass without suppressing
-// a second metric, a second location, or a genuine multi-source conflict.
-export function mergeFindings(items: Finding[]) {
-  const seen = new Set<string>();
-  return items.filter((item) => {
-    const key = JSON.stringify([
-      !!item.highlight,
-      issueCode(item) || item.title.trim(),
-      item.refs.map((r) => JSON.stringify([r.entry, r.point, r.quote])).sort(),
-    ]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
+import { mergeFindings } from "../mergeFindings";
+export { mergeFindings };
 function coverage(tasks: Task[]) {
   const check = tasks.find((t) => t.id === "M3")?.visualCheck;
   if (check?.missing.length)

@@ -66,6 +66,7 @@ export async function reviewDocument(
       notify();
     },
     combined: true,
+    independentProof: true,
     entryIds: context.facts.entries.map((e) => e.id),
   });
   signal.throwIfAborted();

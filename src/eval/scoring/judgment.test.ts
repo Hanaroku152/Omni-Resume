@@ -124,6 +124,7 @@ describe("模型举证，代码计分", () => {
                   reviews: [
                     {
                       entry: 0,
+                      project: {overall:72,sameTask:true, scores:[65,85,65,65,85,65], method:[0,method], test:[0,result], impact:[0,result]},
                       M1: r,
                       M2: r,
                       M4: r,
