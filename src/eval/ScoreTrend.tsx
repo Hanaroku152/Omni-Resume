@@ -2,8 +2,8 @@ import { useLayoutEffect, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, TrendingUp, X } from "lucide-react";
 import { historicalReport } from "./reportStore";
-import { observeIndex, removeEvaluation } from "./evaluationStore";
-import { chronological, geometry, readScores, type Point } from "./scoreHistory";
+import { observeIndex, removeEvaluation, restoreTrend } from "./evaluationStore";
+import { comparable, geometry, readScores, type Point } from "./scoreHistory";
 import "./scoreHistory.css";
 
 const date = new Intl.DateTimeFormat("zh-CN",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -55,7 +55,7 @@ function Curve({points,select,index,grow,view}:{points:Point[];grow?:boolean; se
       <rect className="sh-reveal" x={prior.x} width={w-prior.x} height={h}/>
     </clipPath>}
     <g clipPath={grow?"url(#"+grad+"-cut)":undefined}>
-    <path d={path+"V"+h+"H5Z"} fill={"url(#"+grad+")"}/>
+    {points.every(p=>comparable(p,points[0])) && <path d={path+"V"+h+"H5Z"} fill={"url(#"+grad+")"}/>}
     <path d={path} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/>
     {view && coords.map(({x,y},j)=>points[j].reportId && <circle key={j} cx={x} cy={y} r="2.7" fill="currentColor"/>)}
     </g>
@@ -70,7 +70,9 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
   const [arrival,setArrival]=useState<number>();
   const [pendingHint,setPendingHint]=useState(false);
   const [hint,setHint]=useState(false);
-  const [points,setPoints]=useState(()=>chronological(readScores(id)));
+  const [stored,setPoints]=useState(()=>readScores(id));
+  const [resolved,setResolved]=useState<{source:Point[];points:Point[]}>();
+  const points=resolved?.source===stored ? resolved.points : stored;
   const [mode,setMode]=useState<"closed"|"hover"|"pinned">("closed");
   const [confirm,setConfirm]=useState(false);
   const [error,setError]=useState("");
@@ -96,11 +98,18 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const open=mode!=="closed";
+  useEffect(()=>{
+    if(!open || resolved?.source===stored || !stored.some((p,i)=>i>0 && !comparable(p,stored[i-1]))) return;
+    const controller=new AbortController();
+    void restoreTrend(id,stored,controller.signal).then(points=>{
+      if(!controller.signal.aborted) setResolved({source:stored,points});
+    });
+    return ()=>controller.abort();
+  },[id,open,stored,resolved]);
   function close(){
     setMode("closed"); setConfirm(false); setError(""); select(undefined);
   }
-  useEffect(() => observeIndex(id, (index, arrival) => {
-    const scores=chronological(index.scores);
+  useEffect(() => observeIndex(id, ({scores}, arrival) => {
     setPoints(scores);
     if (arrival) {
       setPendingHint(!!scores.at(-1)?.reportId);
@@ -180,7 +189,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
     setMode(next);
   }
   const n=points.length, last=points[n-1], point=points[index??n-1]??last;
-  const grow=n>1 && !covered && arrival===last.time;
+  const grow=comparable(last,points[n-2]) && !covered && arrival===last.time;
   const cluster=trigger.current?.closest(".review-cluster");
   const menu=cluster?.querySelector<HTMLButtonElement>(".review-menu-toggle");
   const anchor=menu ?? trigger.current;
@@ -194,7 +203,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
         <TrendingUp size={18} aria-hidden="true" className={n<2?"sh-icon":undefined}/>
         {n>1 && <Curve grow={grow} points={points.slice(-12)}/>}
         {last && <ScoreNumber to={last.score} from={grow?points[n-2].score:undefined}/>}
-        {n>1 && <Delta value={last.score-points[n-2].score}/>}
+        {comparable(last,points[n-2]) && <Delta value={last.score-points[n-2].score}/>}
       </button>
       {box && cluster && !open && !covered && createPortal(
         <div role="status" className="review-invite sh-invite" style={{left:box.left+box.width/2,top:box.bottom+11}}>
@@ -212,20 +221,20 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
           <div className="sh-focus"><time>{date.format(point.time)}</time><b>{point.score.toFixed(1)} 分</b></div>
           <Curve points={points} select={select} index={index} view={view}/>
         </>}
-        {n>0 && <>{points.some(p=>p.reportId) && <p className="sh-hint">分差与上次评测相比。点击分数查看报告。</p>}<ol>{points.map((_,j)=>{
+        {n>0 && <>{points.some(p=>p.reportId) && <p className="sh-hint">{points.some((p,i)=>i>0 && !comparable(p,points[i-1]))?"仅在评测条件一致时显示分差。":"点击分数，查看当时的报告。"}</p>}<ol>{points.map((_,j)=>{
           const i=n-1-j,p=points[i];
           return <li key={i} onPointerEnter={()=>select(i)} onPointerLeave={()=>select(undefined)}>
             <button className="sh-entry" disabled={!p.reportId} onClick={()=>view(p)} onFocus={()=>select(i)}
               aria-label={date.format(p.time)+" "+p.score.toFixed(1)+" 分，"+(p.reportId?"查看报告":"仅分数")}>
             <time>{date.format(p.time)}</time><b>{p.score.toFixed(1)}</b>
-            {i>0?<Delta value={p.score-points[i-1].score}/>:<span>—</span>}
+            {comparable(p,points[i-1])?<Delta value={p.score-points[i-1].score}/>:<span>—</span>}
             {p.reportId?<ArrowUpRight size={15}/>:<small>仅分数</small>}
             </button>
           </li>
         })}</ol>
         {error && <p role="alert">{error}</p>}
         {confirm && <p className="sh-hint">清空评分和历史报告？只保留最近一份报告。</p>}
-        <footer>{!confirm && n>1?<>较首次 <Delta value={last.score-points[0].score}/></>:null}
+        <footer>{!confirm && n>1 && points.every(p=>comparable(p,last))?<>较首次 <Delta value={last.score-points[0].score}/></>:null}
           {confirm && <button onClick={()=>setConfirm(false)}>取消</button>}
           <button disabled={clearing || busy} onClick={async()=>{
             if(!confirm){setConfirm(true);return}

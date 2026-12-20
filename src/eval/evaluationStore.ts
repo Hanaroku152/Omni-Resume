@@ -138,6 +138,22 @@ export async function trendScope(data: Saved) {
     privacy,jd.trim(),jd.trim()?undefined:needs,version,fallbacks]);
 }
 
+// Resolve old records only when the history is opened. Never rewrite archives.
+export async function restoreTrend(id:string, points:Point[], signal:AbortSignal) {
+  const result=points.slice();
+  for(const [i,p] of points.entries()){
+    if(signal.aborted) return points;
+    if(!p.reportId) continue;
+    const reportId=p.reportId;
+    const scope=await access<Saved|undefined>("readonly",(store,done)=>{
+      const req=store.get([id,reportId]);
+      req.onsuccess=()=>done(req.result);
+    }).then(data=>data && data.score===p.score ? trendScope(data) : undefined).catch(()=>undefined);
+    if(scope && scope!==p.scope) result[i]={...p,scope};
+  }
+  return result;
+}
+
 export function saveEvaluation(
   id: string,
   session: Live,
