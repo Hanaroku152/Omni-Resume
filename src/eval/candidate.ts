@@ -22,7 +22,9 @@ function explicitMonth(source: string) {
 // checkpoint for year-only cohorts, not a claimed graduation month.
 function cohortMonth(source: string) {
   const text = source.normalize("NFKC").replace(/\s/g, "")
-    .replace(/(?<!\d)([12]\d|3\d)级(?=本科|学士|硕士|博士)/g,"20$1级");
+    .replace(/(?<!\d)([12]\d|3\d)级(?=本科|学士|硕士|博士)/g,"20$1级")
+    // A masked month preserves the cohort, never an exact graduation date.
+    .replace(/(20\d{2})[./年](?:0X|XX)月?(?![\da-z])/gi, "$1");
   const end = text.match(/(?:预计毕业(?:时间|日期)?|毕业时间|毕业日期)[:：]?(20\d{2})(?![\d./-]|年\d)|(?<!\d)(20\d{2})(?:届|年(?:预计)?毕业)|20\d{2}(?:[年./-]\d{1,2}月?)?(?:至|到|[-—–~～]+)(20\d{2})(?![\d./-]|年\d)/);
   if (end) return (end[1] || end[2] || end[3]) + "-06";
   if (/毕业|结业|休学|延期|延毕|肄业|专升本|第二学士|本硕|本博|联合培养|交换生|退学/.test(text)) return "";

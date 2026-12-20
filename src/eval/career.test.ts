@@ -43,6 +43,10 @@ function plan(
 it("毕业日期只采信明确区间或毕业标记", () => {
   expect(graduationMonth("本科 2024.09 - 2028.06")).toBe("2028-06");
   expect(graduationMonth("本科 预计毕业：2028年6月")).toBe("2028-06");
+  for (const range of ["2024.0X-2028.0X", "2024.09 — 2028.XX"]) {
+    const profile = candidateProfile({stage:"暑期实习",roles:[],needs:[]}, "本科 "+range, {}, new Date(2026,11,15));
+    expect(profile).toMatchObject({estimated:true,graduation:"2028-06",summerSpring:2027});
+  }
   for (const s of [
     "2024.09 - 至今",
     "202x.09-202x.06",

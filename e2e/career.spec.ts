@@ -11,7 +11,7 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   await page.getByRole("tab", { name: "Markdown", exact: true }).click();
   const editor = page.locator(".markdown-editor");
   const sample = await editor.inputValue();
-  await editor.fill(sample.replace("2027.06", "2028.06"));
+  expect(sample).toContain("2024.0X-2028.0X");
   await page.getByRole("button", { name: "简历评测", exact: true }).click();
   const setup = page.locator(".oe-setup");
   await expect(setup.locator(".oe-tone button")).toHaveText([
@@ -32,7 +32,8 @@ test("求职规划随毕业日期、阶段和可用时间生成并保留到离�
   const report = await popup;
   await expect(report.locator(".coverMeta")).toContainText("mean");
   const plan = report.locator(".careerPlan");
-  await expect(plan).toContainText("2026-12-15");
+  await expect(plan.locator(".careerMeta")).not.toContainText("2026-12-15");
+  await expect(plan.locator(".careerMeta")).toContainText("2027 年 3 月前后集中投递");
   await expect(plan).toContainText("2028 届");
   await expect(plan).toContainText("现有经历足以支撑投递");
   await expect(plan).toContainText("Agent 开发");
