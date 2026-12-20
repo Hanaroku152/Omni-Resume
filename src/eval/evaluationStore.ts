@@ -118,6 +118,42 @@ export function observeIndex(
   };
 }
 
+// The review cache includes generated JD requirements. Trend comparisons use
+// the supplied JD, keeping the model, rubric and fallback boundaries intact.
+export async function trendScope(data: Saved) {
+  const key=data.last?.key;
+  if (!key || key.startsWith("scope:")) return;
+  const e=data.report?.evaluation;
+  if (!e?.target || !e.version || !e.weights) return fingerprint(key);
+  const prefix=JSON.stringify([e.version,{...e.target,tone:undefined},e.weights]);
+  if (!key.startsWith(prefix) || key===prefix) return fingerprint(key);
+  let settings;
+  try { settings=JSON.parse(key.slice(prefix.length)); }
+  catch { return fingerprint(key); }
+  if (!Array.isArray(settings) || settings[7]!=="deep-evidence-v2" || typeof settings[5]!=="string")
+    return fingerprint(key);
+  const [text,url,vision,visionUrl,privacy,jd,,version,...fallbacks]=settings;
+  const {stage,roles,school,needs}=e.target;
+  return fingerprint([e.version,e.weights,stage,roles,school,data.mode,text,url,vision,visionUrl,
+    privacy,jd.trim(),jd.trim()?undefined:needs,version,fallbacks]);
+}
+
+// Resolve old records only when the history is opened. Never rewrite archives.
+export async function restoreTrend(id:string, points:Point[], signal:AbortSignal) {
+  const result=points.slice();
+  for(const [i,p] of points.entries()){
+    if(signal.aborted) return points;
+    if(!p.reportId) continue;
+    const reportId=p.reportId;
+    const scope=await access<Saved|undefined>("readonly",(store,done)=>{
+      const req=store.get([id,reportId]);
+      req.onsuccess=()=>done(req.result);
+    }).then(data=>data && data.score===p.score ? trendScope(data) : undefined).catch(()=>undefined);
+    if(scope && scope!==p.scope) result[i]={...p,scope};
+  }
+  return result;
+}
+
 export function saveEvaluation(
   id: string,
   session: Live,
@@ -152,7 +188,7 @@ export function saveEvaluation(
   };
   const time = Date.now();
   return enqueue(id, async () => {
-    const scope = await fingerprint(last.key).catch(() => undefined);
+    const scope = await trendScope(data).catch(() => undefined);
     const reportId = Array.from(
       crypto.getRandomValues(new Uint32Array(4)),
     ).join("-");

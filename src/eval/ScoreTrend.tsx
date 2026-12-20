@@ -2,7 +2,7 @@ import { useLayoutEffect, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, TrendingUp, X } from "lucide-react";
 import { historicalReport } from "./reportStore";
-import { observeIndex, removeEvaluation } from "./evaluationStore";
+import { observeIndex, removeEvaluation, restoreTrend } from "./evaluationStore";
 import { comparable, geometry, readScores, type Point } from "./scoreHistory";
 import "./scoreHistory.css";
 
@@ -70,7 +70,9 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
   const [arrival,setArrival]=useState<number>();
   const [pendingHint,setPendingHint]=useState(false);
   const [hint,setHint]=useState(false);
-  const [points,setPoints]=useState(()=>readScores(id));
+  const [stored,setPoints]=useState(()=>readScores(id));
+  const [resolved,setResolved]=useState<{source:Point[];points:Point[]}>();
+  const points=resolved?.source===stored ? resolved.points : stored;
   const [mode,setMode]=useState<"closed"|"hover"|"pinned">("closed");
   const [confirm,setConfirm]=useState(false);
   const [error,setError]=useState("");
@@ -96,6 +98,14 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const open=mode!=="closed";
+  useEffect(()=>{
+    if(!open || resolved?.source===stored || !stored.some((p,i)=>i>0 && !comparable(p,stored[i-1]))) return;
+    const controller=new AbortController();
+    void restoreTrend(id,stored,controller.signal).then(points=>{
+      if(!controller.signal.aborted) setResolved({source:stored,points});
+    });
+    return ()=>controller.abort();
+  },[id,open,stored,resolved]);
   function close(){
     setMode("closed"); setConfirm(false); setError(""); select(undefined);
   }
@@ -211,7 +221,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
           <div className="sh-focus"><time>{date.format(point.time)}</time><b>{point.score.toFixed(1)} 分</b></div>
           <Curve points={points} select={select} index={index} view={view}/>
         </>}
-        {n>0 && <>{points.some(p=>p.reportId) && <p className="sh-hint">点击分数，查看当时的报告。</p>}<ol>{points.map((_,j)=>{
+        {n>0 && <>{points.some(p=>p.reportId) && <p className="sh-hint">{points.some((p,i)=>i>0 && !comparable(p,points[i-1]))?"仅连接可确认评测条件一致的记录。":"点击分数，查看当时的报告。"}</p>}<ol>{points.map((_,j)=>{
           const i=n-1-j,p=points[i];
           return <li key={i} onPointerEnter={()=>select(i)} onPointerLeave={()=>select(undefined)}>
             <button className="sh-entry" disabled={!p.reportId} onClick={()=>view(p)} onFocus={()=>select(i)}

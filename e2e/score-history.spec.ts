@@ -124,6 +124,8 @@ test("两次评测独立存档，列表与曲线打开对应原稿，清空后�
   const trigger=page.locator(".sh-trigger"), pop=page.locator(".sh-pop");
   await trigger.click();
   await expect(pop.locator(".sh-entry:enabled")).toHaveCount(2);
+  await expect(pop.locator(".sh-entry").first().locator("span")).toHaveText(/^[+-]?\d+\.\d$/);
+  await expect(pop.locator('path[stroke="currentColor"]')).toHaveAttribute("d",/L/);
   const [old]=await Promise.all([page.waitForEvent("popup"),pop.locator(".sh-entry").last().click()]);
   await expect(old.locator(".reportTitle time")).toHaveAttribute("datetime", /T.*Z$/);
   await expect(old.locator(".coverMeta")).toContainText("经典");
