@@ -34,7 +34,7 @@ function Curve({points,select,index,grow,view}:{points:Point[];grow?:boolean; se
   const grad=useId();
   const w=select?280:100, h=select?82:28;
   const coords=geometry(points,w,h);
-  const path=coords.map(({x,y},i)=>(comparable(points[i],points[i-1])?"L":"M")+x+","+y).join(" ");
+  const path=coords.map(({x,y},i)=>(i?"L":"M")+x+","+y).join(" ");
   const last=coords.length-1;
   const prior=coords[last-1],end=coords[last];
   const i=index!=null && coords[index]?index:last;
@@ -221,7 +221,7 @@ export function ScoreHistory({id,busy,covered=false}:{id:string;busy:boolean;cov
           <div className="sh-focus"><time>{date.format(point.time)}</time><b>{point.score.toFixed(1)} 分</b></div>
           <Curve points={points} select={select} index={index} view={view}/>
         </>}
-        {n>0 && <>{points.some(p=>p.reportId) && <p className="sh-hint">{points.some((p,i)=>i>0 && !comparable(p,points[i-1]))?"仅连接可确认评测条件一致的记录。":"点击分数，查看当时的报告。"}</p>}<ol>{points.map((_,j)=>{
+        {n>0 && <>{points.some(p=>p.reportId) && <p className="sh-hint">{points.some((p,i)=>i>0 && !comparable(p,points[i-1]))?"仅在评测条件一致时显示分差。":"点击分数，查看当时的报告。"}</p>}<ol>{points.map((_,j)=>{
           const i=n-1-j,p=points[i];
           return <li key={i} onPointerEnter={()=>select(i)} onPointerLeave={()=>select(undefined)}>
             <button className="sh-entry" disabled={!p.reportId} onClick={()=>view(p)} onFocus={()=>select(i)}
