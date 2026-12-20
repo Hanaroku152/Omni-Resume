@@ -265,6 +265,36 @@ function PdfReview() {
       }
     }
   }
+  useEffect(() => {
+    function handle(e: DragEvent) {
+      const dt = e.dataTransfer;
+      if (e.type === "dragleave") {
+        if (!e.relatedTarget) setDrag(false);
+        return;
+      }
+      if (!dt || !(dt.types.includes("Files") || dt.types.includes("text/uri-list") ||
+          dt.files.length || Array.from(dt.items).some(item=>item.kind==="file"))) return;
+      e.preventDefault();
+      const allowed = !busy && !locked;
+      setDrag(allowed && e.type !== "drop");
+      if (e.type !== "drop") {
+        dt.dropEffect = allowed ? "copy" : "none";
+        return;
+      }
+      if (!allowed) return;
+      const files = dt.files.length ? Array.from(dt.files) :
+        Array.from(dt.items).flatMap(item=>item.getAsFile() ?? []);
+      window.scrollTo(0,0);
+      if (!files.length) setError("没有收到文件，请从文件夹拖入 PDF，或点击「上传简历」。");
+      else if (files.length > 1) setError("请一次拖入一份 PDF 简历。");
+      else void read(files[0], complete || !!previous);
+    }
+    const events = ["dragenter","dragover","dragleave","drop"] as const;
+    for (const type of events) window.addEventListener(type,handle,true);
+    return () => {
+      for (const type of events) window.removeEventListener(type,handle,true);
+    };
+  });
   const pick = (compare = false) => {
     version.current = compare;
     picker.current?.click();
@@ -273,25 +303,6 @@ function PdfReview() {
     <main
       className="studio pdf-review-page"
       data-drag={drag}
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!locked) setDrag(true);
-      }}
-      onDragLeave={(e) => {
-        if (
-          !(
-            e.relatedTarget instanceof Node &&
-            e.currentTarget.contains(e.relatedTarget)
-          )
-        )
-          setDrag(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDrag(false);
-        const file = e.dataTransfer.files[0];
-        if (file) void read(file, complete || !!previous);
-      }}
     >
       <header>
         <nav>
@@ -695,6 +706,7 @@ function PdfReview() {
               </div>
             </>
           )}
+          {error && <p role="alert">{error}</p>}
           {!!records.length && !reading && !locked && (
             <details className="pdf-records">
               <summary>本机评测记录 · {records.length} 次</summary>
@@ -773,7 +785,7 @@ function PdfReview() {
                 })}
             </details>
           )}
-          {error && <p role="alert">{error}</p>}
+
           {!input && (
             <>
               <small>

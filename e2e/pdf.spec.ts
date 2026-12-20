@@ -219,3 +219,31 @@ test("文字页眉下的图片正文由本机补齐，页眉只保留一次",asy
   );
   expect(lines.filter(text => text.includes("Northwind"))).toEqual(["Northwind Demo Contact"]);
 });
+
+test("测评首页在插画、按钮和空白处接收 PDF，链接给出提示",async({page},info)=>{
+  const path=info.outputPath("drop.pdf");
+  await page.setContent("<h1>Sample Resume</h1><p>Software Engineering | Backend development | Implemented automated tests for a task queue.</p>");
+  await page.pdf({path});
+  const session=await page.context().newCDPSession(page);
+  for(const selector of [".eval-art",".pdf-drop","body"]){
+    await page.goto("/eval/");
+    await page.locator(".pdf-drop").waitFor();
+    const box=(await page.locator(selector).first().boundingBox())!;
+    const x=selector==="body"?5:box.x+box.width/2;
+    const y=selector==="body"?100:box.y+box.height/2;
+    const data={items:[],files:[path],dragOperationsMask:1};
+    for(const type of ["dragEnter","dragOver","drop"] as const){
+      await session.send("Input.dispatchDragEvent",{type,x,y,data});
+      if(type==="dragOver") await expect(page.locator(".eval-overlay")).toBeVisible();
+    }
+    await expect(page.locator(".pdf-summary")).toContainText("drop.pdf");
+    await expect(page.locator(".eval-overlay")).toHaveCount(0);
+  }
+  await page.goto("/eval/");
+  await page.locator(".pdf-drop").evaluate(()=>{
+    const dataTransfer=new DataTransfer();
+    dataTransfer.setData("text/uri-list","https://example.invalid/example.pdf");
+    document.dispatchEvent(new DragEvent("drop",{dataTransfer,bubbles:true,cancelable:true}));
+  });
+  await expect(page.getByRole("alert")).toContainText("没有收到文件");
+});
