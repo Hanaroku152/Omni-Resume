@@ -59,9 +59,18 @@ export function reviewSnapshot(
   return last;
 }
 
-export function finalizeProof(notes:Note[], facts:Facts, originals:Map<string,string>, target:Assessment["r"]["target"], pages?:number) {
+export function finalizeProof(notes:Note[], facts:Facts, originals:Map<string,string>, target:Assessment["r"]["target"], pages?:number, trace?:import("../diagnostics").Trace) {
   const prepared = prepareProof(notes, facts.entries, originals, target.tone);
-  const selected = curate(distribute(prepared, facts.entries).notes, target.roles, pages, originals);
+  const distributed = distribute(prepared, facts.entries).notes;
+  const funnel = [notes.length,prepared.length];
+  const selected = curate(distributed, target.roles, pages, originals, funnel);
+  if(trace) {
+    // candidates, prepared, distributed, admissible, duplicate skips, selected
+    trace.funnel=funnel;
+    const labels=["经历价值","方案取舍","成果说服力","岗位匹配","表达质量","视觉与排版","基础检查","语言表达","叙事逻辑","技术合理性","前后一致性","内容价值"];
+    trace.dimensions=[...labels,"其他"].map(d=>
+      [notes,distributed,selected].map(list=>list.filter(n=>d==="其他" ? !labels.includes(n.dimension??"") : n.dimension===d).length));
+  }
   sourceOrder(selected);
   for(const note of selected) delete note.impact;
   return selected;
@@ -200,7 +209,8 @@ export function assembleReport({
     delete note.reviewId;
     if(note.type==="AI")note.body=note.body.replace(/(^|[。！？])\s*最小改法[：:]\s*/g,"$1");
   }
-  notes = finalizeProof(notes, facts, input.originals, target, sheets?.length);
+  const trace:import("../diagnostics").Trace={};
+  notes = finalizeProof(notes, facts, input.originals, target, sheets?.length,trace);
   if (!deep) last.key += ai ? "comment" : "local";
   const diff = assessment.scorePending || score.total == null || previous?.score == null
     ? null : compare(previous.last, last);
@@ -235,7 +245,7 @@ export function assembleReport({
       deep: ai && deep,
     },
   };
-  return { report, notes, last };
+  return { report, notes, last, trace };
 }
 
 // Only retry missing pages. Keep verified pages, text results and the original scoring context.

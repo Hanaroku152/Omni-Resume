@@ -9,6 +9,33 @@ const note = (id: string, body: string, options: Partial<Note> = {}): Note => ({
   type: "AI",
   ...options,
 });
+import { contradictsBaseline } from "./structure";
+it("单点性能不强求基线，真实改善仍可追问",()=>{
+  const ask="未给出对照基线，无法判断变化。";
+  expect(contradictsBaseline(ask,"固定负载下 P99 延迟为 50ms")).toBe(true);
+  expect(contradictsBaseline(ask,"P99 延迟降低至 50ms")).toBe(false);
+});
+it("同一指标口径跨引文去重，另一项表达建议保留",()=>{
+  const a=note("x","准确率 91% 未说明评测集",{quote:"响应耗时降至两秒",rule:"M2"});
+  const b=note("x","91% 的样本来源需要说明",{quote:"准确率达91%",rule:"proof"});
+  const c=note("y","把关键结果前置，拆开两项改动",{quote:"采用多个机制",rule:"M4"});
+  const result=curate([a,b,c],["后端开发"]);
+  expect(result).toHaveLength(2);
+  expect(result).toContain(c);
+  expect(result).toContain(b);
+});
+it("同条经历的不同指标即便数值相同也保留，重复提问优先准确引文",()=>{
+  const rows=["准确率","召回率"].map(m=>note("x",m+" 91% 的样本口径需要说明",{title:"统计范围",quote:m+"为91%"}));
+  expect(curate(rows,[])).toHaveLength(2);
+  const wrong=note("x","准确率没有说明评测集",{quote:"P95 为 40ms"});
+  const correct=note("x","注明统计样本构成",{quote:"准确率为91%"});
+  expect(curate([wrong,correct],[])).toEqual([correct]);
+});
+it("一段中的改善主张不能转移到另一项单点性能",()=>{
+  const line="命中率提升 12%，固定负载下 P95 延迟为 69ms";
+  expect(contradictsBaseline("P95 延迟缺少对照基线",line)).toBe(true);
+  expect(contradictsBaseline("命中率缺少对照基线",line,"命中率提升 12%")).toBe(false);
+});
 const noise = Array.from({ length: 7 }, (_, i) =>
   note(String(i), "调整段落" + i),
 );

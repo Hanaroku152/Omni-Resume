@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { parseBatchReply, parseReply } from "./ai/gateway";
-import { atPosition, readItem } from "./batchReview";
+import { atPosition, readItem, batches } from "./batchReview";
 import { evidence } from "./deep";
 import type { Entry, Facts, Decision } from "./engine";
 import { prepare } from "./judge";
@@ -15,6 +15,7 @@ import {
 import { runReview } from "./scheduler";
 import { beginEvaluation } from "./scoring/evaluate";
 
+import { stages } from "./profiles";
 const examples = [
   [
     "后端开发",
@@ -71,6 +72,10 @@ const facts = (entries: Entry[]): Facts => ({
   stable: true,
   education: "大学 本科 计算机科学与技术",
 });
+it("将混合批次末尾的项目移入有余量的项目批，不增加调用",()=>{
+  const item=prepare([job("实现连接重试并验证超时")],{stage:"日常实习",roles:["后端开发"],needs:[]}).entries[0];
+  expect(batches([{...item,kind:"工作实践"},item,item,item])).toEqual([[0],[1,2,3]]);
+});
 const target = { stage: "日常实习", roles: ["后端开发"], needs: [] };
 function raw(body: string, levels = [3, 3, 3, 3, 3, 2]) {
   const [method, test] = body.split("。");
@@ -100,6 +105,54 @@ const report = (entries: Entry[], rows: Decision[] = [], role = "后端开发") 
     target: { ...target, roles: [role] },
     planning: {},
   }).assess(rows, [], true).score.groups[1];
+
+it("核验后的模块职责参与评分，无效引文回退到原有判断",()=>{
+  const point="负责开发订单服务，设计去重协议并实现幂等校验，重放请求验证无重复订单。";
+  const e={...job(point),group:"实习经历",title:"示例科技 | 后端开发实习生"};
+  const packet=prepare([e],target);
+  function score(quote:string,state="pass") {
+    const rows=readItem(evidence(packet,[],facts([e])),packet.entries[0],{
+      M6:{point:0,quote,state,responsibility:2,note:"负责订单模块中的幂等校验"}
+    }).rows;
+    return beginEvaluation({facts:facts([e]),target,planning:{}}).assess(rows,[],true).score.qualityTrace.work[0];
+  }
+  expect(score("设计去重协议并实现幂等校验").slice(1,4)).toEqual([2,1,13]);
+  expect(score("设计去重协议并实现幂等校验","partial").slice(1)).toEqual([2,1,13,13]);
+  expect(score("不存在的工作").slice(1,4)).toEqual([4,1,15]);
+});
+it.each(examples)("%s 同项目独立模块整项比较，验证不可串用",(_,point)=>{
+  const first="我实现账号筛选列表";
+  const e={...job(first),points:[first,point]};
+  const [method,test]=point.split("。");
+  const alternative={...raw(point),method:[1,method],test:[1,test],impact:[1,test]};
+  const input={levels:[2,1,1,2,0,0],method:[0,first],alternative};
+  const v=projectReview(input,e.points)!;
+  expect(v.alternative).toBeDefined();
+  const grade=assessProject(e,0,[],entryEvidence(e),v)!;
+  expect(grade.method).toBe(1);
+  expect(grade.value).toBe(projectValue(alternative.levels));
+  expect(retainedReview(v,[true,false])?.alternative).toBeUndefined();
+  expect(retainedReview(v,[false,true])?.method.point).toBe(0);
+  expect(projectReview({...input,test:[1,test]},e.points)?.test).toBeUndefined();
+  expect(projectReview({...input,alternative:{...alternative,method:[1,"不存在的实现方案"]}},e.points)?.alternative).toBeUndefined();
+});
+it.each(examples)("%s 各阶段本人模块需有对应动作，不能因缺少对照抹掉实现", (role, point)=>{
+  const p=job(point);
+  const project=batch(p,{levels:[3,4,3,3,0,0],method:[0,point.slice(0,12)]}).rows;
+  expect(project[0].project).toBeDefined();
+  const e={...p,group:"实习经历",title:"示例科技 | 研发实习生"};
+  for(const stage of Object.keys(stages)){
+    const t={...target,roles:[role],stage};
+    const packet=prepare([e],t);
+    const review=(quote:string)=>readItem(evidence(packet,[],facts([e])),packet.entries[0],{
+      M6:{point:0,quote,state:"pass",responsibility:2,note:"本人承担具体模块实现"}
+    }).rows.find(c=>c.id==="M6");
+    expect(review(point.slice(0,12))?.responsibility).toBe(2);
+    expect(review("虚构未出现的个人贡献")?.responsibility).toBeUndefined();
+    const score=beginEvaluation({facts:facts([p]),target:t,planning:{}}).assess(project,[],true).score;
+    expect(score.qualityTrace.projects[0][8]).toBe(4);
+  }
+});
 
 it.each(examples)(
   "%s 有引文的等级可升可降，不凭栏目、主方向、语气加分",

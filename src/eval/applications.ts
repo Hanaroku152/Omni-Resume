@@ -29,8 +29,12 @@ export type Pitch = Pick<
   field?: string;
 };
 export function applicationOptions(
-  r: Evaluation,
-  facts: Facts,
+  r: {
+    target: Pick<Evaluation["target"],"roles">;
+    abilities: Pick<Evaluation["abilities"][number],
+      "name" | "sources" | "language" | "entry" | "point" | "level" | "quote" | "rank">[];
+  },
+  facts: Pick<Facts,"entries">,
   evidence: EntryEvidence[],
 ) {
   const options: ApplicationOption[] = [];
@@ -76,6 +80,7 @@ export function applicationOptions(
           y.a.level - x.a.level ||
           (y.a.rank ?? 0) - (x.a.rank ?? 0),
       );
+    // The planner bounds candidates after comparing distinct entries.
     const used = new Set<string>();
     for (const { a, direct } of ranked) {
       const key = a.entry + "/" + a.point;
@@ -90,7 +95,6 @@ export function applicationOptions(
         adjacent: false,
         fields: Object.hasOwn(jobs, role) ? jobs[role] : [],
       });
-      if (used.size === 3) break;
     }
   }
   // An unselected track needs independent evidence of both implementation and

@@ -287,13 +287,13 @@ export async function runReview(options: {
     );
     task.state = "执行中";
     emit();
-    // Validation and upstream retries share one extra request and the original deadline.
-    async function retryInvalid(payload: Parameters<typeof requestJudge>[2]) {
-      if (!options.retryTransient || task.attempts !== 1 || controller.signal.aborted) return;
-      task.attempts = 2;
+    // Validation and upstream retries share the task budget and original deadline.
+    async function retryInvalid(payload: Parameters<typeof requestJudge>[2], repair = "") {
+      if (!options.retryTransient || !task.attempts || task.attempts >= (batch ? 3 : 2) || controller.signal.aborted) return;
+      task.attempts++;
       const sent = performance.now();
       try {
-        const response = await send(model, prompt, payload, controller.signal,
+        const response = await send(model, prompt + repair, payload, controller.signal,
           recordUsage(task));
         controller.signal.throwIfAborted();
         return response;
@@ -344,10 +344,12 @@ export async function runReview(options: {
             ...entries[index], ...ledger?.[index], entry,
           })),
         });
-        const read = (raw: any, index: number, local: number) => {
+        const read = (raw: any, index: number, local: number, requested?: string[]) => {
           const hits = Array.isArray(raw?.reviews)
             ? raw.reviews.filter((r: any) => r?.entry === local) : [];
           const item=readItem(data, entries[index], hits.length === 1 ? hits[0] : undefined);
+          if (requested) item.checks = item.checks.filter(c=>c==="entry:missing" || requested.includes(c.split(":")[0]));
+          if (raw && item.checks.length) (task.checks ??= []).push(...item.checks.map(c=>task.attempts+":"+index+":"+c));
           const counts=task.findingsCount??={proposed:0,rejected:0,limited:0};
           counts.proposed+=item.counts.proposed;
           counts.rejected+=item.counts.rejected;
@@ -364,22 +366,36 @@ export async function runReview(options: {
           }
         } finally {
           const parsed = missing.map(({index}, local) => read(raw, index, local));
-          const failed = missing.flatMap((entry, i) =>
-            !parsed[i].complete || !parsed[i].rows.every(valid) ? [{...entry, i}] : []);
-          const retry = raw && failed.length ? await retryInvalid(payloadFor(failed)) : undefined;
-          if (retry) failed.forEach(({index, i}, local) => {
-            const fix = read(retry, index, local);
-            const first = parsed[i];
-            const project = first.rows[0].project ?? fix.rows[0].project;
-            first.rows = first.rows.map((row, j) =>
-              !valid(row) || (row.id==="M4" && !row.writing && fix.rows[j].writing)
-                ? fix.rows[j] : row);
-            if (project) first.rows[0].project = project;
-            if (!first.complete && fix.complete) {
-              first.findings = fix.findings;
-              first.complete = true;
-            }
-          });
+          // Limit the whole batch to three calls, including any upstream retry.
+          while (raw && !controller.signal.aborted && options.retryTransient && (task.attempts ?? 3)<3) {
+            const last = task.attempts === 2;
+            const failed = missing.flatMap((entry, i) => {
+              const item = parsed[i];
+              const need = item.rows.filter(r=>!valid(r)).map(r=>r.id);
+              return need.length || (!last && !item.complete) ? [{...entry,i,need}] : [];
+            });
+            if (!failed.length) break;
+            const hints = failed.map(({i,need},entry)=>({
+              entry, need, errors:parsed[i].checks.filter(c=>!c.endsWith(":recovered")),
+            }));
+            const repair = "\n补审本次输入，entry 按本次从 0 编号。missing 补全缺项，state 用合法枚举，point 用当前段从 0 起的整数下标，quote 照抄该行唯一连续短句，note 写具体判断，checked 覆盖正文，findings 无问题填 []。"+
+              (last ? "仅返回 reviews 中的 entry 与 need 指定的完整维度，逐段独立处理，省略其余字段。" : "按原格式完整返回。")+
+              JSON.stringify(hints);
+            const retry = await retryInvalid(payloadFor(failed),repair);
+            if (!retry) break;
+            failed.forEach(({index,i,need},local)=>{
+              const first = parsed[i];
+              const fix = read(retry,index,local,last ? need : undefined);
+              const project = first.rows[0].project ?? fix.rows[0].project;
+              first.rows = first.rows.map((row,j)=> !valid(row) && valid(fix.rows[j]) ? fix.rows[j] : row);
+              if (project) first.rows[0].project = project;
+              if (!first.complete && fix.complete) {
+                first.findings = fix.findings;
+                first.complete = true;
+              }
+              first.checks = fix.checks;
+            });
+          }
           let incomplete = false;
           missing.forEach(({index, key}, local) => {
             const item = parsed[local];
@@ -679,7 +695,14 @@ export async function runReview(options: {
           ) ?? 0);
     queue.sort((a, b) => cost(b) - cost(a));
   }
-  if (job || alignment) queue.unshift((job ?? alignment)!);
+  if (job) queue.unshift(job);
+  else if (alignment) {
+    // With two background readers, reserve the first wave for vision and
+    // the longest batch. Matching needs neither when there is no JD.
+    const offset = options.combined && options.parallelFacts && options.parallelReading
+      ? Math.min(2, queue.length) : 0;
+    queue.splice(offset, 0, alignment);
+  }
   // Retire excess workers after a rate limit, without interrupting active calls.
   const worker = async (slot: number) => {
     while (slot < concurrency) {

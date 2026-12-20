@@ -111,7 +111,7 @@ export function verifiedFindings(raw: unknown, packet: Packet): Finding[] {
       asksForMoreProjects(message) ||
       (projects.length && unsupportedDivision(message, projects)) ||
       refs.some((r) =>
-        contradictsBaseline(message, packet.entries[r.entry].points[r.point]),
+        contradictsBaseline(message, packet.entries[r.entry].points[r.point],r.quote),
       )
     )
       continue;

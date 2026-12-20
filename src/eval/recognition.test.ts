@@ -372,3 +372,12 @@ it.each(Array.from({ length: 7 }, (_, i) => fixture(12 * i)))(
     expect(measured("本人" + method + "。团队负责另一模块。" + proof)).toBe(0);
   },
 );
+
+it("区分正常空结果与无效技术证据，空 slots 不掩盖错误",()=>{
+  const input=single("实现队列去重");
+  const clean={readings:[],slots:[],links:[]};
+  const codes:string[]=[];
+  expect(extractEvidence(clean,input,c=>codes.push(c))?.readingCount).toBe(0);
+  expect(extractEvidence({...clean,readings:[["错误"]]},input,c=>codes.push(c))).toBeUndefined();
+  expect(codes).toEqual(["empty","enum","readings"]);
+});

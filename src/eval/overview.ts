@@ -29,7 +29,7 @@ export function overview(
     if (related.length < work.length)
       return "有对口经历，其他经历与目标岗位的关联稍弱";
     if (owned.length < related.length)
-      return "工作内容对口，部分经历的个人职责还不够明确";
+      return `工作内容对口，建议在「${related.find(w=>!w.owned)?.title}」中写清你具体负责的部分`;
     return outcomes.length
       ? "多段经历都很对口，部分工作还看不出实际成效"
       : "工作内容对口，个人职责比实际成效更清楚";

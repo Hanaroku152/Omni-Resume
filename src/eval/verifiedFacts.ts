@@ -52,11 +52,19 @@ function metricIndex(
   return result.length || slots ? result : undefined;
 }
 
-export function extractEvidence(raw: unknown, input: Input) {
-  const readings = readTechnical(raw, input) ?? [];
+export function extractEvidence(raw: unknown, input: Input, issue?: (code:string)=>void) {
+  const reasons = new Set<string>();
+  const readings = readTechnical(raw, input, code=>reasons.add(code)) ?? [];
+  reasons.forEach(code=>issue?.(code));
   const proofs = checkedExamples(readings, input);
   const parsed = decodeSlots(raw, input);
   const links = (raw as { links?: unknown })?.links;
+  const fields = raw as {readings?:unknown;slots?:unknown};
+  const rows = fields?.readings;
+  if (!Array.isArray(rows)) issue?.("shape");
+  else if (rows.length !== readings.length) issue?.("readings");
+  if (!parsed) issue?.("slots");
+  if (links !== undefined && !Array.isArray(links)) issue?.("links");
   const role = input.roles[0];
   const verified = readings.flatMap(
     ([ref, owner, depth, stage, proof, impact, method, quote]) => {
@@ -148,7 +156,12 @@ export function extractEvidence(raw: unknown, input: Input) {
     input,
     verified,
   );
-  return slots || proofs.length || verified.length
+  const empty = Array.isArray(rows) && !rows.length &&
+    Array.isArray(fields.slots) && !fields.slots.length && (links === undefined || (Array.isArray(links) && !links.length));
+  if (empty) issue?.("empty");
+  if (readings.length && !verified.length && !proofs.length) issue?.("grounding");
+  // An empty optional slots array cannot validate a malformed technical response.
+  return slots?.length || proofs.length || verified.length || empty || readings.length
     ? { slots, proofs, verified, readingCount: readings.length }
     : undefined;
 }

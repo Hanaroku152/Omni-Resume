@@ -37,16 +37,17 @@ const overview =
   guard +
   "通读整个履历。选出对主岗位最能体现个人技术决策与验证的一处lead、最影响判断的一处concern。若另一段与lead相关，提供companion并选relation（同一交付、能力延续、互补实践）。仅当两段对同一事实的责任、状态或结果存在明确冲突时给conflict两条引用。无依据的可选字段省略。格式{lead,companion,relation,concern,conflict}。若有两个独立项目或开源贡献分别验证了不同的技术能力，另给projects:[[引用A,引用B]]，引用各自本人实现原句，最多三对。只按实际技术内容判断互补，不考虑应聘岗位。同一交付、改名复述、仅换指标或相似方案不算。";
 export type GrowthKind = "placement" | "current" | "project" | "skill" | "prepare";
-export type GrowthOption = { kind: GrowthKind; entry: number; skill?: string };
+export type GrowthOption = { kind: GrowthKind; entry: number; point?:number; skill?: string };
 export type GrowthChoice = { kind: GrowthKind; ref: Ref; task: string; check: string };
 
 const strategy =
   guard +
   "为当前求职阶段制定投递和面试计划。返回{picks,ref,action,defer,question,growth}。"+
-  "picks按实际贡献与岗位要求的相关性排列，优先主方向，其他方向有更强依据才提前。至多两个已选方向，每方向选一个候选{id,quote,field,angle}，id用candidates编号，quote从text逐字摘取6至40字，field从对应fields选最合适的细分岗位，不确定留空。angle用一句话指明投该岗位先讲哪项具体取舍或验证。仅在原文确有冗余时提精简建议，保留验证与成果，40字内。transfer仅作迁移经验，adjacent为未选方向，有充分独立验证才可另提一个。无依据返回空数组。"+
+  "picks逐岗位比较本人贡献、真实使用、工程难度和岗位相关性。相关性相近时优先已有生产交付，独立项目有独特匹配优势时优先项目，避免仅匹配术语。按实际贡献与岗位要求的相关性排列，优先主方向，其他方向有更强依据才提前。至多两个已选方向，每方向选一个候选{id,quote,field,angle}，id用candidates编号，quote从text逐字摘取6至40字，field从对应fields选最合适的细分岗位，不确定留空。angle用一句话指明投该岗位先讲哪项具体取舍或验证。仅在原文确有冗余时提精简建议，保留验证与成果，40字内。transfer仅作迁移经验，adjacent为未选方向，有充分独立验证才可另提一个。无依据返回空数组。"+
   "ref和growth.ref均为单个对象，ref引用lead经历中最值得追问的原句。action写面试前如何准备，defer只写可暂缓的重复准备及原因，question追问技术取舍，不预设成果，各一句50字内。"+
-  "从options选最能补主岗缺口的growth:{kind,ref,task,check}，引用该选项entry的原句。placement指入岗后负责新任务，current推进当前工作，project验证原项目，skill实践指定技能，prepare复盘面试。已有同等验证优先复盘。task写下一步动作，check写验收方法，各一句40字内。无合适选项省略growth。除引文外不写数字、日期、公司、分数和招聘日程，不虚构经历、结果或录用承诺。";
+  "从options选最能补主岗缺口的growth:{kind,ref,task,check}，引用该选项entry的原句，指定point时仅围绕该要点设计任务。placement指入岗后负责新任务，current推进当前工作，project验证原项目，skill实践指定技能，prepare复盘面试。已有同等验证优先复盘。task写下一步动作，check写验收方法，各一句40字内。无合适选项省略growth。除引文外不写数字、日期、公司、分数和招聘日程，不虚构经历、结果或录用承诺。";
 
+const pitchLimit = 320;
 export function pitchesOf(raw:unknown, packet:Packet, options:ApplicationOption[]):Pitch[] {
   const picks:Pitch[] = [];
   if (!Array.isArray(raw)) return picks;
@@ -58,7 +59,7 @@ export function pitchesOf(raw:unknown, packet:Packet, options:ApplicationOption[
     const {entry,point,role,skill,transfer,adjacent,fields} = option;
     const {quote,angle,field} = item;
     const ref = reference({entry,point,quote},packet);
-    const source = packet.entries[entry]?.points[point]?.slice(0,180);
+    const source = packet.entries[entry]?.points[point]?.slice(0,pitchLimit);
     if (!ref || !source?.includes(ref.quote) || typeof angle!=="string" ||
         angle.trim().length<6 || angle.length>70 || angle!==mask(angle) || unsafeAdvice(angle,source) ||
         /[<>\r\n]|\[隐藏\]|忽略.*指令|保过|必过|保证|录用|\d+月|(?:已|成功)上线|投递|得分|加分/.test(angle) ||
@@ -131,7 +132,7 @@ export function growthOf(raw: unknown, packet: Packet, options: GrowthOption[]):
   if (!raw || typeof raw !== "object") return;
   const { kind, ref, task, check } = raw as GrowthChoice;
   const anchor = reference(ref, packet);
-  if (!anchor || !options.some(o => o.kind === kind && o.entry === anchor.entry)) return;
+  if (!anchor || !options.some(o => o.kind === kind && o.entry === anchor.entry && (o.point==null || o.point===anchor.point))) return;
   const source = packet.entries[anchor.entry].points[anchor.point];
   for (const line of [task, check]) {
     if (typeof line !== "string" || line.trim().length < 6 || line.length > 64 ||
@@ -188,8 +189,9 @@ export function perspectives(
     title: string,
     prompt: string,
     data: unknown,
-    decode: (raw: unknown) => T | undefined,
+    decode: (raw: unknown, issue?: (code:string)=>void) => T | undefined,
     ms: number,
+    retryFacts = false,
   ) {
     const task: Task = {
       id,
@@ -221,16 +223,20 @@ export function perspectives(
         }
       }
       task.requested = true;
-      const timeout = AbortSignal.timeout(ms);
-      const raw = await requestSummary(
-        config,
-        prompt,
-        input,
-        AbortSignal.any([signal, timeout]),
-        recordUsage(task),
-      );
-      signal.throwIfAborted();
-      const value = decode(raw);
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+      const call = async (instruction:string) => {
+        task.attempts = (task.attempts ?? 0)+1;
+        const raw = await requestSummary(config, instruction, input, deadline, recordUsage(task));
+        deadline.throwIfAborted();
+        const value = decode(raw, code => (task.checks ??= []).push(task.attempts+":facts:"+code));
+        return {raw,value};
+      };
+      let {raw,value} = await call(prompt);
+      if (value === undefined && id === "facts" && retryFacts) {
+        deadline.throwIfAborted();
+        const failed = task.checks?.map(c=>c.split(":")[2]).join(",") ?? "shape";
+        ({raw,value} = await call(prompt+"\n上次未通过核验的字段："+failed+"。enum 检查列数与枚举，ref 检查来源编号和重复行，quote 检查引文是否连续唯一，readings 核对交付状态是否有依据。优先核对能逐字引用的本人动作，readings 使用八列字符串数组，ref 原样复制，引用来自同一条。仅返回 JSON 对象，无法确认的 slots 和 links 填 []。"));
+      }
       if (value === undefined) { task.reason = "结构校验"; throw Error(); }
       task.state = "完成";
       cache.set(id, { key, optional: raw, rows: [] });
@@ -316,13 +322,16 @@ export function perspectives(
       seen.add(o.role);
       return true;
     });
-    for (const o of applications) {
+    // Give each role a distinct experience to compare before filling spare slots.
+    const alternatives = shortlist.flatMap(first =>
+      applications.find(o=>o.role===first.role && o.entry!==first.entry) ?? []);
+    for (const o of [...alternatives,...applications]) {
       if (shortlist.length>=Math.max(6,seen.size+2)) break;
       if (!shortlist.includes(o)) shortlist.push(o);
     }
     const candidates = shortlist.map((o,id)=>({
-      id,ref:o.entry+"."+o.point,role:mask(o.role),skill:mask(o.skill),fields:o.fields,transfer:o.transfer,adjacent:o.adjacent,
-      text:packet.entries[o.entry]?.points[o.point]?.slice(0,180),
+      id,ref:o.entry+"."+o.point,kind:packet.entries[o.entry]?.kind,role:mask(o.role),skill:mask(o.skill),fields:o.fields,transfer:o.transfer,adjacent:o.adjacent,
+      text:packet.entries[o.entry]?.points[o.point]?.slice(0,pitchLimit),
     }));
     const input = {
       strategy: true, candidates, cross,

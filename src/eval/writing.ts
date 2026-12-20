@@ -197,16 +197,20 @@ export function writing(r: Evaluation, f: Facts) {
         advice: "合并重复的描述，保留与任务最相关的一处。",
         repairable: true,
       };
-    return [{ entry, values, opinion }];
+    // Limit the influence of long entries. Repeated text never earns extra weight.
+    const length = [...new Set(points.map(normalized))].join("").length;
+    const weight = 1 + Math.min(2, length / 180);
+    return [{ entry, values, opinion, weight }];
   });
   if (!entries.length) return [];
+  const totalWeight = entries.reduce((sum,e)=>sum+e.weight,0);
   const lines = axes.map(([name, max, good, advice], i) => {
-    const items = entries.map(({ entry, values }) => ({ entry, ...values[i] }));
+    const items = entries.map(({ entry, values, weight }) => ({ entry, weight, ...values[i] }));
 
-    const avg = items.reduce((s, v) => s + credit[v.level], 0) / items.length;
+    const avg = items.reduce((s, v) => s + credit[v.level]*v.weight, 0) / totalWeight;
     const issue = items
       .filter((v) => v.reason)
-      .sort((a, b) => a.level - b.level)[0];
+      .sort((a, b) => a.level - b.level || b.weight - a.weight)[0];
     return {
       name,
       max,
@@ -218,7 +222,7 @@ export function writing(r: Evaluation, f: Facts) {
       // A supported edit may bring this one item up to clear, never
       // promise perfection or project missing facts into the document.
       repairPoints: issue?.repairable
-        ? (max * Math.max(0, credit[4] - credit[issue.level])) / items.length
+        ? max * Math.max(0, credit[4] - credit[issue.level]) * issue.weight / totalWeight
         : 0,
       concern: items.some((v) => v.level < 4),
       summary: undefined as string | undefined,

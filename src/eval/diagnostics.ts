@@ -1,6 +1,12 @@
 import { taskUsage } from "./pipeline/usage";
 import type { Task } from "./pipeline/task";
 const key = "omni-eval:diagnostics:v1";
+// Allow only bounded coordinates and fixed codes, never provider text.
+function checks(value: unknown) {
+  if (!Array.isArray(value)) return;
+  return value.filter((v): v is string => typeof v === "string" &&
+    /^[1-3]:(?:facts:(?:enum|ref|quote|shape|empty|slots|readings|grounding|links)|[0-9]{1,4}:(?:M[1246]|entry):(?:missing|state|point|quote|note|checked|findings|recovered))$/.test(v)).slice(0,80);
+}
 const issues = {
   shape: "返回格式异常",
   missing: "未返回页面",
@@ -33,12 +39,21 @@ function cause(t: Task) {
   return s ? "未通过检查" : "";
 }
 // No free-form strings from requests, responses, settings or errors.
+export type Trace = { projects?:number[][]; work?:number[][]; funnel?:number[]; dimensions?:number[][] };
+function cleanTrace(t?:Trace) {
+  if (!t) return;
+  const vector = (v:unknown) => Array.isArray(v) ? v.slice(0,20).map(x =>
+    Number.isSafeInteger(x) && x>=0 && x<=10000 ? x : 0) : [];
+  const table = (v:unknown) => Array.isArray(v) ? v.slice(0,80).map(vector) : [];
+  return {projects:table(t.projects), work:table(t.work), funnel:vector(t.funnel), dimensions:table(t.dimensions)};
+}
 export function diagnostic(
   tasks: Task[],
   source: "PDF" | "编辑器",
   outcome: "结束" | "停止" | "异常",
   elapsed: number,
   onlyVision = false,
+  trace?:Trace,
 ) {
   return {
     time: new Date().toISOString(),
@@ -46,6 +61,7 @@ export function diagnostic(
     outcome,
     ms: Math.round(elapsed),
     onlyVision,
+    trace:cleanTrace(trace),
     tasks: tasks.map((t) => {
       const c = t.visualCheck;
       return {
@@ -56,10 +72,13 @@ export function diagnostic(
           : "其他",
         state: states.includes(t.state) ? t.state : "未知",
         ms: Math.round(t.ms),
+        queueMs:t.queueMs,
+        requestMs:t.requestMs,
         factPoints:t.factCounts?.points,
         factReadings:t.factCounts?.readings,
         factGrounded:t.factCounts?.grounded,
         factMetrics:t.factCounts?.metrics,
+        checks: checks(t.checks),
         proposed: t.findingsCount?.proposed,
         rejected: t.findingsCount?.rejected,
         limited: t.findingsCount?.limited,
@@ -116,10 +135,13 @@ export function safeLog(value: unknown): Log | undefined {
         : "其他",
     state: states.includes(t.state) ? t.state : "未知",
     ms: Number(t.ms) || 0,
+    queueMs:count(t.queueMs),
+    requestMs:count(t.requestMs),
     factPoints:count(t.factPoints),
     factReadings:count(t.factReadings),
     factGrounded:count(t.factGrounded),
     factMetrics:count(t.factMetrics),
+    checks: checks(t.checks),
     proposed: count(t.proposed),
     rejected: count(t.rejected),
     limited: count(t.limited),
@@ -146,6 +168,7 @@ export function safeLog(value: unknown): Log | undefined {
     outcome: r.outcome,
     ms: Number(r.ms) || 0,
     onlyVision: r.onlyVision === true,
+    trace:cleanTrace(r.trace),
     tasks,
   };
 }
@@ -162,6 +185,11 @@ export function updatedLog(entry: Log, previous: string) {
       (r): r is Log =>
         !!r && Math.abs(Date.now() - Date.parse(r.time)) < 7 * 86400000,
     );
+  // Final selection happens when the report opens, after scoring has finished.
+  if (all[0]?.trace?.funnel.length && all[0].time===entry.time) {
+    const prior=all.findIndex((x,i)=>i>0 && x.time===entry.time && x.source===entry.source);
+    if(prior>0) all.splice(prior,1);
+  }
   return JSON.stringify(all.slice(0, 20), null, 2);
 }
 let pending = Promise.resolve();

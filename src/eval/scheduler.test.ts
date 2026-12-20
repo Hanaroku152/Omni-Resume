@@ -122,6 +122,30 @@ it("无 JD 直接评估方向，限流后剩余队列收敛到两路", async () 
   expect(review.tasks.slice(-7).every((t) => t.state === "完成")).toBe(true);
 });
 
+it("同一服务的首轮并行启动视觉和长批审，读档释放后继续匹配", async () => {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => {release=resolve});
+  let first:string[]=[];
+  const base=setup();
+  const sheets=[{image:"page",width:100,height:100,regions:[]}];
+  const pages=[{index:0,pageNumber:1,width:100,height:100,fill:10,lines:[]}];
+  const result=await runReview({
+    ...base, combined:true, jd:"", visual:true, sheets,
+    data:{...base.data,visual:{...base.data.visual,pages}},
+    parallelFacts: held, parallelReading: held,
+    progress(tasks){
+      const active=tasks.filter(t=>t.state==="执行中");
+      if(!first.length && active.length===2) {
+        first=active.map(t=>t.id);
+        release();
+      }
+    },
+    async request(){ await held; return { reviews:[] }; },
+  });
+  expect(first).toEqual(["M3","B:0"]);
+  expect(result.tasks.some(t=>t.id==="M5" && t.state!=="排队")).toBe(true);
+});
+
 it("独立视觉服务不占文本并发，使用同一服务时共享限额", async () => {
   for (const separate of [true, false]) {
     const options = setup();
@@ -413,11 +437,12 @@ it("自动补审只发送有误经历，保留其他维度已经通过的判定"
   expect(result.findings).toHaveLength(7);
 });
 
-it("自动补审仍失败时保留未知状态，阻止总分且只重试一次", async () => {
+it("自动补审仍失败时保留未知状态，阻止总分且最多重试两次", async () => {
   const { opts, corrupt, sizes } = fixture();
   corrupt(1);
   const result = await runReview({...opts, retryTransient:true});
-  expect(sizes).toHaveLength(5);
+  expect(sizes).toHaveLength(6);
+  expect(result.tasks.find(t=>t.id==="B:0")?.checks).toContain("3:1:M6:quote");
   expect(result.rows.filter(r => r.state === "unknown")).toHaveLength(1);
   expect(result.tasks.filter(blocksScore).map(t => t.id)).toEqual(["B:0"]);
 });
@@ -505,4 +530,36 @@ it("只补审失败页并回填完整视觉缓存，接下来的复评可以直�
  expect(result.rows[1].comments?.[0].refs[0].source).toBe(1);
  expect((await runReview(options)).tasks[0].state).toBe("复用");
  expect(calls).toBe(2);
+});
+
+it("末次补审仅返回缺项即可恢复，日志不留模型内容", async()=>{
+  const {opts,corrupt}=fixture();
+  corrupt(1);
+  const result=await runReview({...opts,retryTransient:true,request:async (...args)=>{
+    if (!args[1].includes("仅返回 reviews")) return opts.request(...args);
+    expect(args[1]).toContain("M6:quote");
+    corrupt(-1);
+    const raw=await opts.request(...args);
+    const {entry,M6}=raw.reviews[0];
+    return {reviews:[{entry,M6}]};
+  }});
+  const batch=result.tasks.find(t=>t.id==="B:0")!;
+  expect(batch).toMatchObject({state:"完成",attempts:3,checks:["1:1:M6:quote","2:1:M6:quote"]});
+  const {diagnostic,safeLog}=await import("./diagnostics");
+  const log=diagnostic([batch],"PDF","结束",10);
+  log.tasks[0].checks!.push("1:1:M6:quote 私人信息");
+  expect(safeLog(log)?.tasks[0].checks).toEqual(batch.checks);
+});
+it("缺失下标只从段内唯一原文恢复，错误下标仍拒绝",async()=>{
+  const {opts}=fixture();
+  const result=await runReview({...opts,request:async(...args)=>{
+    const raw=await opts.request(...args);
+    if(JSON.parse(String(args[2])).batchReview) {
+      const r=raw.reviews[0];
+      r.M1={...r.M1,point:undefined};
+      r.M2={...r.M2,point:9};
+    }
+    return raw;
+  }});
+  expect(result.tasks.find(t=>t.id==="B:0")?.checks).toEqual(["1:0:M1:recovered","1:0:M2:point"]);
 });

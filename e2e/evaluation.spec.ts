@@ -1177,6 +1177,50 @@ test("视觉故障只补审图片，日志静默保存至本机",async({page})=>
   expect(records[1].tasks).toContainEqual(expect.objectContaining({id:"M3",cause:"限流"}));
 });
 
+test("直接粘贴整串替换待验证和已保存的 Key，重开只使用新值",async({page})=>{
+  const calls=await mockChecks(page);
+  const panel=page.locator(".oe-setup");
+  const key=panel.getByLabel("图文 API Key");
+  const open=async()=>{
+    await page.goto("/");
+    await page.locator(".review-trigger").first().click();
+  };
+  const paste=async(value:string)=>{
+    await key.focus();
+    await key.evaluate((el,text)=>{
+      const data=new DataTransfer();
+      data.setData("text/plain", text);
+      el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+    },value);
+  };
+  await open();
+  await panel.getByRole("checkbox",{name:/记住我的 Key/}).check();
+  await key.fill("old-test");
+  await key.press("End");
+  await paste("denied");
+  await expect(panel.getByText("Key 验证失败，请检查或更换")).toBeVisible();
+  await expect(key).toHaveAttribute("placeholder",/更换|\*{8}/);
+  expect(calls.at(-1)).toBe("Bearer denied");
+  // Reload with the new credential's verification still pending.
+  let release!:()=>void;
+  const blocked = new Promise<void>(resolve=>{release=resolve;});
+  await page.route("**/chat/completions",async route=>{
+    await blocked;
+    await route.abort().catch(()=>{});
+  },{times:1});
+  const pending=page.waitForRequest("**/chat/completions");
+  await paste(" Authorization: Bearer replacement-test ");
+  expect((await pending).headers().authorization).toBe("Bearer replacement-test");
+  try {
+    await expect(key).toHaveAttribute("placeholder","********",{timeout:3000});
+    await expect(key).toHaveValue("");
+    calls.length=0;
+    await open();
+  } finally { release(); }
+  await expect(panel.locator(".oe-main")).toBeEnabled();
+  expect(calls).toEqual(["Bearer replacement-test"]);
+});
+
 test("记住新 Key 后即使试连失败或立即关闭，也不恢复旧 Key", async ({page})=>{
   const calls=await mockChecks(page);
   const panel=page.locator(".oe-setup");

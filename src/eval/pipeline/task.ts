@@ -12,6 +12,7 @@ export type Task = {
   findingsCount?: { proposed: number; rejected: number; limited: number };
   tokens?: number;
   usage?: (TokenUsage & { attempt: number })[];
+  checks?: string[];
   attempts?: number;
   elapsedMs?: number;
   requested?: boolean;

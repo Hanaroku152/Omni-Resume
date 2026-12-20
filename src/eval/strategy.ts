@@ -52,13 +52,7 @@ export function strategy(
     practice.length * 2 < skills.length
   )
     return;
-  const direction =
-    primary === "Agent 开发" &&
-    /编程|代码生成|代码修复|IDE|Coding Agent/i.test(
-      practice.map((a) => a.quote).join(" "),
-    )
-      ? "可同时关注编程助手和企业级 Agent 平台，分别准备代码修改的回归验证与工具调用的失败恢复。"
-      : "优先筛选能独立负责" +
+  const direction = "优先筛选能独立负责" +
         focus +
         "的" +
         primary +

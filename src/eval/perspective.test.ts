@@ -1,3 +1,4 @@
+import { applicationOptions } from "./applications";
 import { it, expect, vi, afterEach } from "vitest";
 import { prepare } from "./judge";
 import { perspectives, pitchesOf, portfolioOf, adviceOf, growthOf } from "./perspective";
@@ -14,6 +15,11 @@ const packet = prepare(
   })),
   { stage: "日常实习", roles: ["后端开发"], needs: [] },
 );
+it("同一项目不同要点不可替换成长任务",()=>{
+  const input={kind:"project",ref:{entry:0,point:0,quote:"按订单号去重"},task:"模拟重复提交订单",check:"检查重复请求的退款记录"};
+  expect(growthOf(input,packet,[{kind:"project",entry:0,point:0}])).toBeDefined();
+  expect(growthOf(input,packet,[{kind:"project",entry:0,point:1}])).toBeUndefined();
+});
 const lead = { entry: 0, point: 0, quote: "按订单号去重" },
   companion = { entry: 1, point: 0, quote: "尚未上线" };
 const config = {
@@ -201,4 +207,45 @@ it("规划复用同一个请求，按原句核对岗位，追问与成长分别�
   for (const bad of [{id:1},{quote:companion.quote},{angle:"上线后准确率提高到95%。"},{angle:"保证录用，直接投递。"},{angle:"先写已上线的退款流程。"}])
     expect(pitchesOf([{...pitch,...bad}],packet,[option])).toEqual([]);
   expect(pitchesOf([{...pitch,field:"算法研究"}],packet,[option])[0].field).toBeUndefined();
+});
+
+it("长段落末尾有验证依据时接受模型首讲判断",()=>{
+  const option={role:"后端开发",entry:0,point:0,skill:"可靠性",fields:[],transfer:false,adjacent:false};
+  const long=prepare([{group:"实习经历",title:"测试公司",id:"x",points:["实现幂等校验。".repeat(28)+"异常重试后账目一致。"]}],{stage:"暑期实习",roles:["后端开发"],needs:[]});
+  const pitch={id:0,quote:"异常重试后账目一致",angle:"说明如何回放故障并核对账目。"};
+  expect(pitchesOf([pitch],long,[option])).toHaveLength(1);
+  expect(pitchesOf([{...pitch,quote:"未记录的全量收益"}],long,[option])).toHaveLength(0);
+});
+
+it("同一项目的多个技能不能挤掉另一段经历，只发有限候选",async()=>{
+  const target={stage:"暑期实习",roles:["后端开发"],needs:[]};
+  const points=Array.from({length:8},(_,i)=>"实现任务队列的故障回放"+i);
+  const entries=[{group:"项目经历",title:"演示",id:"a",points},
+    {group:"实习经历",title:"研发实习",id:"b",points:["部署多区域服务并验证回滚流程"]}];
+  const p=prepare(entries,target);
+  const abilities=entries.flatMap((e,entry)=>e.points.map((quote,point)=>({
+    name:"服务开发",sources:target.roles,entry,point,quote,level:1,language:false,rank:0
+  })));
+  const options=applicationOptions({target,abilities},{entries},[]);
+  const send=vi.fn(async(_url:string,_init:RequestInit)=>answer({picks:[{id:1,quote:"部署多区域服务",angle:"说明多区域部署与回滚验证过程。"}]}));
+  vi.stubGlobal("fetch",send);
+  const run=perspectives(p,config,new Map(),new AbortController().signal,()=>{});
+  const career={asOf:"2026-02",label:"求职准备",room:false,limited:true,depth:false,summerPlacement:false,graduation:""};
+  expect((await run.plan(career,undefined,[],options))?.picks[0]?.entry).toBe(1);
+  const body=JSON.parse(String(send.mock.calls[0][1].body));
+  expect(JSON.parse(body.messages.at(-1).content).candidates).toHaveLength(6);
+});
+
+it("事实结构失败仅补审一次，修复后可以复用", async()=>{
+  const send=vi.fn().mockResolvedValueOnce(answer({})).mockResolvedValueOnce(answer({slots:[]}));
+  vi.stubGlobal("fetch",send);
+  const run=perspectives(packet,config,new Map(),new AbortController().signal,()=>{});
+  const check=()=>run.run("facts","核验","JSON",{},(x:any,issue)=>{
+    if(!x.slots) issue?.("slots");
+    return x.slots;
+  },8500,true);
+  expect(await check()).toEqual([]);
+  expect(await check()).toEqual([]);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(run.tasks[0]).toMatchObject({attempts:2,checks:["1:facts:slots"],state:"完成"});
 });

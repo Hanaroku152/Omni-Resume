@@ -1,5 +1,13 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { updatedLog, recordDiagnostic, diagnostic } from "./diagnostics";
+it("最终批注回填同次评分，日志不接收自由文本",()=>{
+  const log=diagnostic([],"PDF","结束",25,false,{work:[[1,2,1]]});
+  const next={...log,trace:{...log.trace!,funnel:[9,8,7,6,1,5],projects:[["private" as any]]}};
+  const result=updatedLog(next,updatedLog(log,"[]"));
+  expect(result).not.toContain("private");
+  expect(JSON.parse(result)).toHaveLength(1);
+  expect(JSON.parse(result)[0].trace.funnel.at(-1)).toBe(5);
+});
 afterEach(() => vi.unstubAllGlobals());
 it("仅保留七天内二十次，丢弃自由字段和旧记录中的敏感内容", () => {
   const entry = diagnostic(

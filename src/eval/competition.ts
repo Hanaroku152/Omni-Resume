@@ -224,7 +224,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       if (kind === "科研论文") return;
     }
     if (kind === "工作实践") {
-      const record = { ...assessWork(e,r,fact,scopedLimits,i), entry: i };
+      const record = { ...assessWork(e,retained ? {...r,checks} : r,fact,scopedLimits,i), entry: i };
       const proof = fact.tasks.find(t=>t.index===record.proofIndex);
       const credited = record.reviewed ?? record;
       work.push({
@@ -513,13 +513,18 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     else if (allowPlacement && workPlan && workPlan.target > (groups[0].score ?? 0))
       growthOptions.push({kind:"placement",entry:anchor});
     if (!career.limited && projectPlan?.entry != null && projectPlan.target > (groups[1].score ?? 0))
-      growthOptions.push({kind:"project",entry:projectPlan.entry});
+    {
+      const entry=projectPlan.entry;
+      const method=grades.find(g=>g.entry===entry)?.method;
+      const point=method==null ? undefined : source.entries[entry].points.indexOf(f.entries[entry].points[method]);
+      if(point==null || point>=0) growthOptions.push({kind:"project",entry,point});
+    }
     const skill = skillPlan?.skills[0] ?? skillPlan?.verifiedSkill;
     if (!career.limited && skill && skillPlan && skillPlan.target > (groups[4].score ?? 0) && primary.abilities.some(a=>a.level>=.5))
       growthOptions.push({kind:"skill",entry:primary.abilities.find(a=>a.name===skill)?.entry ?? anchor,skill});
     growthOptions.push({kind:"prepare",entry:anchor});
   }
-  const chosen = growth && growthOptions.find(o=>o.kind===growth.kind && o.entry===growth.ref.entry &&
+  const chosen = growth && growthOptions.find(o=>o.kind===growth.kind && o.entry===growth.ref.entry && (o.point==null || o.point===growth.ref.point) &&
     source.entries[o.entry]?.points[growth.ref.point]?.includes(growth.ref.quote) &&
     (kept.get(o.entry)?.[growth.ref.point] ?? true));
   const preferred = growthOptions.find(o=>o.kind==="skill" && primary.abilities.some(a=>
@@ -535,6 +540,11 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       choice.kind==="skill" ? skillPlan : undefined)?.stages.filter(s=>s.steps.length).at(-1);
     const custom = chosen && growth ? [growth.task,growth.check] : undefined;
     if (action && custom) {
+      if(chosen?.kind==="project" && growth) {
+        const item=source.entries[chosen.entry];
+        const topic=item.points[growth.ref.point].replace(/\*\*/g,"").match(/^([^，。；：:]{2,24})[：:]/)?.[1];
+        action.title=[item.title,topic].filter(Boolean).join(" · ");
+      }
       action.steps = placement ? ["入岗后独立完成任务并通过验收，再按实际成果复评。",...custom] : custom;
     }
     if (!placement && (career.room || career.summerPlacement) && career.campus) {
@@ -588,6 +598,11 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const portraits = total == null ? [] : portraitOptions(r,f,{jobs:records,projects:best,awards},evidence);
   return {
     career,
+    qualityTrace: {
+      // entry, model levels, grounded levels, points
+      projects: grades.map(g=>[g.entry,...(g.modelLevels ?? r.checks.find(c=>c.entry===g.entry && c.project)?.project?.levels ?? Array(6).fill(0)),...g.levels,g.value]),
+      work: records.map(w=>[w.entry ?? 0, w.responsibility ?? 4,Number(w.owned),w.ownership ?? 0,w.reviewed?.ownership ?? w.ownership ?? 0]),
+    },
     specialtySummary,
     visualReview: { highlight:layout.highlight, limit:layout.limit,lines: layout.lines, pages:layout.pages, reviewed:layout.reviewed, reasons:layout.reasons },
     educationHint: knownEducation ? undefined : f.pdfSource ?

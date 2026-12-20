@@ -102,7 +102,7 @@ function grounded(
   ) {
     levels[4] = Math.min(levels[4], 3);
   }
-  if (levels[4] < 2) levels[1] = Math.min(levels[1], 2);
+  // Validation already has its own axis. Keep independently grounded design credit.
   return {
     levels,
     method: method.point,
@@ -221,7 +221,11 @@ export function assessProject(
   fact: EntryEvidence,
   review?: ProjectReview,
 ) {
-  const model = review && grounded(e, review, fact);
+  const primary = review && grounded(e, review, fact);
+  const second = review?.alternative && grounded(e,review.alternative,fact);
+  // Compare complete grounded tasks. Never sum modules or mix levels between them.
+  const otherWins = second && (!primary || projectValue(second.levels)>projectValue(primary.levels));
+  const model = otherWins ? second : primary;
   const grade = model ?? localGrade(e, fact, entry, checks);
   if (!grade) return;
   const { levels, method, test, impact } = grade;
@@ -241,8 +245,8 @@ export function assessProject(
     reason:
       i === 5 && fact.contribution
         ? levels[i]
-          ? "修改范围有依据，可进一步说明下游的使用反馈"
-          : "可以说明修改解决了哪个实际问题"
+          ? "修改范围和验证结果有原文依据"
+          : "现有材料还不能判断这项修改的实际使用效果"
         : levels[i]
           ? reasons[i]
           : "暂未说明" + reasons[i],
@@ -255,6 +259,7 @@ export function assessProject(
     value: projectValue(levels),
     method,
     evaluated: !!model,
+    ...(model ? {modelLevels:otherWins ? review?.alternative?.levels : review?.levels} : {}),
   };
 }
 

@@ -98,6 +98,7 @@ export function ReviewPanel({
   close: () => void;
 }) {
   const [previous, setPrevious] = useState(initialSession);
+  const runLog = useRef<ReturnType<typeof diagnostic> | undefined>(undefined);
   const prepared = useRef<Session | null>(null);
   const [refreshing,setRefreshing] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -234,7 +235,7 @@ export function ReviewPanel({
   const bundle = evidence(packet, outbound ?? [], facts);
   const plan = taskPlan(jd, bundle, true,true);
   const plannedRequests = plan.length + 2 * Number(packet.entries.length > 0) + Number(packet.entries.length > 1) + Number(!!packet.entries.length && !!packet.roles.length);
-  const requestLimit=plannedRequests+Number(packet.entries.length>1)+(retryTransient?plan.length:0);
+  const requestLimit=plannedRequests+Number(packet.entries.length>1)+(retryTransient ? plan.length + plan.filter(t=>t.id.startsWith("B:")).length + Number(packet.entries.length>0) : 0);
   const send = JSON.stringify(
     {
           ...bundle,
@@ -268,6 +269,16 @@ export function ReviewPanel({
       if ((key === "apiKey") !== secret) return null;
       const masked = secret && savedKey(slot);
       const check = visual ? visionCheck : textCheck;
+      function replaceValue(value: string) {
+        changeSettings({
+          ...settingsValue,
+          [slot]: {
+            ...settingsValue[slot],
+            [key]: secret ? value.trim() : value,
+            ...(key === "baseUrl" ? { apiKey: "" } : {}),
+          },
+        });
+      }
       const name = shared ? "图文" : visual ? "视觉" : "文字";
       return (
         <div className={secret ? "oe-secret" : undefined} key={key}>
@@ -289,16 +300,20 @@ export function ReviewPanel({
             onBlur={secret ? () => setEditingKey(undefined) : undefined}
             aria-label={compact ? (shared ? "图文 API Key" : visual ? "视觉 API Key" : "文本 API Key") : undefined}
             placeholder={masked ? editingKey === slot ? "粘贴新 Key 以更换" : "********" : secret ? shared && compact ? "粘贴 API Key，评测内容与排版" : "粘贴 API Key" : undefined}
-            onChange={(e) =>
-              changeSettings({
-                ...settingsValue,
-                [slot]: {
-                  ...settingsValue[slot],
-                  [key]: secret ? e.target.value.trim() : e.target.value,
-                  ...(key === "baseUrl" ? { apiKey: "" } : {}),
-                },
-              })
-            }
+            onPaste={secret ? e => {
+              e.preventDefault();
+              const next = e.clipboardData.getData("text/plain").trim()
+                .replace(/^(?:authorization:\s*)?bearer\s+/i, "").trim();
+              if (next) {
+                // A paste replaces the whole credential. Persist it before the probe settles.
+                setEditingKey(undefined);
+                replaceValue(next);
+              }
+            } : undefined}
+            onChange={e => {
+              if (secret) setEditingKey(slot);
+              replaceValue(e.target.value);
+            }}
           />
         </label>
         {secret && <span className="oe-check-state" role="status">
@@ -368,7 +383,12 @@ export function ReviewPanel({
     if (saveOnly && (stale || scorePending || score.total==null)) return;
     const preview = !saveOnly && !prepared.current;
     const current = prepared.current ?? (() => {
-      const {report,notes,last}=assembleReport({assessment,input,models:{text:config,vision},mode,jd,goals,comments,previous,synthesis,privateMode,tasks,sheets,packet});
+      const {report,notes,last,trace}=assembleReport({assessment,input,models:{text:config,vision},mode,jd,goals,comments,previous,synthesis,privateMode,tasks,sheets,packet});
+      if(result && runLog.current) {
+        const entry=runLog.current;
+        recordDiagnostic({...entry,trace:{projects:entry.trace?.projects ?? [], work:entry.trace?.work ?? [], funnel:trace.funnel ?? [], dimensions:trace.dimensions ?? []}});
+        runLog.current=undefined;
+      }
       const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode], !preview && (input.rememberPDF ?? true));
       return { planning, progress, report, originals:input.originals, mode, synthesis,
         target, jd, last, notes, score: score.total, scorePending, cache: new Map(cache.current) };
@@ -433,6 +453,7 @@ export function ReviewPanel({
     }
     const before = tasks;
     let recent:Task[]=[];
+    let trace: import("./diagnostics").Trace | undefined;
     let outcome:"结束"|"停止"|"异常"="异常";
     const controller = new AbortController();
     abort.current = controller;
@@ -467,6 +488,7 @@ export function ReviewPanel({
         outcome="结束";
         cache.current=options.cache;
         recent=response.currentTasks;
+        trace=response.assessment.score.qualityTrace;
         prepared.current = null;
         setResult(response);
         setTasks(response.tasks);
@@ -481,7 +503,9 @@ export function ReviewPanel({
       );
     } finally {
       setBusy(false);
-      recordDiagnostic(diagnostic(recent,embedded?"PDF":"编辑器",outcome,performance.now()-started,onlyVision));
+      const entry=diagnostic(recent,embedded?"PDF":"编辑器",outcome,performance.now()-started,onlyVision,trace);
+      if(outcome==="结束") runLog.current=entry;
+      recordDiagnostic(entry);
       elapsedMs.current = (elapsedMs.current ?? 0) + Math.round(performance.now() - started);
     }
   }
@@ -498,8 +522,7 @@ export function ReviewPanel({
   useEffect(() => {
     if (!shouldSave || saving) return;
     if (editingKey && (editingKey === "text" ? textCheck : visionCheck).pending) return;
-    const timer = window.setTimeout(() => void updateProfile(false), 0);
-    return () => window.clearTimeout(timer);
+    void updateProfile(false);
   }, [shouldSave, saving, editingKey, textCheck.pending, visionCheck.pending, settingsValue]);
   const rememberControl = <label className="oe-remember" title="只建议在私人设备上勾选。取消勾选会清除保存的 Key，本页仍可继续使用。">
     <input type="checkbox" checked={keepKeys} disabled={saving} onChange={e=>{
@@ -586,7 +609,7 @@ export function ReviewPanel({
                       </>}
                       <label className="oe-retry-setting">
                         <input type="checkbox" checked={retryTransient} onChange={e=>setRetryTransient(e.target.checked)}/>
-                        服务异常或校验失败时自动重试一次（可能额外计费）
+                        服务异常或校验失败时自动重试，经历审阅最多重试两次（可能额外计费）
                       </label>
                       {rememberControl}
                       <details className="oe-privacy">

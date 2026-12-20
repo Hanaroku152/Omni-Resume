@@ -72,6 +72,7 @@ export type ReviewComment = {
   }[];
 };
 export type Decision = {
+  responsibility?:number;
   writing?: number[];
   project?: import("./projectReview").ProjectReview;
   visualPasses?: import("./visualRules").RuleId[];

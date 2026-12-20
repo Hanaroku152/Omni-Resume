@@ -56,7 +56,18 @@ export function taskGroups(points: string[]) {
   return groups;
 }
 
-export function contradictsBaseline(comment: string, source: string) {
+export function contradictsBaseline(comment: string, source: string, quote?: string) {
+  const clauses = source.split(/[，。；;]|,(?!\d)/);
+  const focused = clauses.filter(c=>quote && c.includes(quote));
+  const metric = /(?:P\d{2,3}|延迟|吞吐|QPS|帧率|耗时|峰值|准确率|召回率)/ig;
+  const measurements = clauses.filter(c=>/\d/.test(c));
+  const named = measurements.filter(c=>c.match(metric)?.some(m=>comment.toLowerCase().includes(m.toLowerCase())));
+  const claim = measurements.length>1 && named.length===1 ? named[0] :
+    measurements.length>1 && focused.length===1 ? focused[0] : source;
+  // A measured operating point makes no before/after claim.
+  if (/(?:缺少|未给出|未提供|补充|补上)(?:改造前|优化前|对照)?基线/.test(comment) &&
+      /(?:P\d{2,3}|延迟|吞吐|QPS|帧率|耗时|峰值|准确率|召回率)[^。；]{0,14}\d/i.test(claim) &&
+      !/提升|提高|降[低至到]|下降|减少|缩短|加快|加速|相比|对比|基线|增[加长]|优于|→|改进|改善|翻倍|由.+到/.test(claim)) return true;
   const reference = source.match(/(?:相比|相较于|对比基线为|对照组为|相对于|对照版本为)([^，。；]{2,42})/);
   if (reference && !/未对比|尚未|计划|拟对比|待验证|不确定/.test(source)) {
     const norm = (s:string) => s.replace(/\s/g,"").toLowerCase();

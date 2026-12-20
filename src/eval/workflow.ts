@@ -49,8 +49,9 @@ export async function reviewDocument(
         "核对简历信息",
         reviewPrompt,
         input,
-        (x) => extractEvidence(x,input),
-        8500,
+        (x,issue) => extractEvidence(x,input,issue),
+        options.retryTransient ? 17000 : 8500,
+        options.retryTransient,
       )
     : Promise.resolve(undefined);
   const reading = extra.analyze();

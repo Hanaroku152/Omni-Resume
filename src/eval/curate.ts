@@ -40,7 +40,7 @@ function protectedNote(n: Note) {
 }
 
 // Select existing objects only. Keep the original anchors, edit and review state together.
-export function curate(notes: Note[], roles: string[], pages = 1, originals?:ReadonlyMap<string,string>) {
+export function curate(notes: Note[], roles: string[], pages = 1, originals?:ReadonlyMap<string,string>, funnel?:number[]) {
   const focus = roles.map(
     (r) => priorities.find(([pattern]) => pattern.test(r))?.[1],
   );
@@ -51,20 +51,37 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
   const entries = new Set<number>();
   const budget = 5 + Math.min(4, Math.max(0, pages - 1) * 2);
   const line = (n: Note) => n.lineId || n.targets?.[0]?.id;
+  // Legacy reports can lack a summary verdict. Prefer an exact named measurement
+  // over an unrelated highlight on the same line. Never merge by number alone.
+  const anchors = (n:Note):string[] => n.quote?.match(/(?:[\u4e00-\u9fff]{1,5}(?:率|准确性|耗时|延迟)|P\d{2,3}|[A-Z]{2,})/g) ?? [];
+  function displaced(n:Note, peer:Note) {
+    if (!n.quote || !peer.quote || n.impact || protectedNote(n) || protectedNote(peer) ||
+      !line(n) || line(n)!==line(peer) || n.dimension!==peer.dimension ||
+      n.type!=="AI" || peer.type!=="AI") return false;
+    const scope = /样本|评测集|统计口径|统计方式/;
+    if(!scope.test(n.body) || !scope.test(peer.body)) return false;
+    const target = anchors(peer);
+    if(!target.length || anchors(n).some(x=>n.body.includes(x))) return false;
+    if(target.some(x=>n.body.includes(x))) return true;
+    // A numeric reference is usable only when it occurs in a single anchor.
+    const value = peer.quote.match(/\d+(?:\.\d+)?%/)?.[0];
+    return !!value && n.body.includes(value) && !n.quote.includes(value) &&
+      peer.body.includes(value) && !anchors(n).some(x=>target.includes(x));
+  }
   const rows = notes.filter(n=>{
     if (n.type==="亮点" || n.type==="核对" || n.severity==="优先") return true;
     const source = originals?.get(line(n) ?? "") || n.quote;
-    return !source || !contradictsBaseline(n.body,source);
+    return !source || !contradictsBaseline(n.body,source,n.quote);
   }).map(n => {
     const text = n.title + n.body;
     const topic = issueCode(n);
     const id = line(n);
     const rank =
       (n.impact ? (n.impact==="core" ? 15 : n.impact==="minor" ? -4 : 20)
-        : (focus[0]?.test(text) ? 5 : focus.some((f) => f?.test(text)) ? 3 : 0)) +
+        : (focus[0]?.test(text) ? 2 : focus.some((f) => f?.test(text)) ? 1 : 0)) +
       (n.edit?.draft ? 4 : n.edit ? 1 : 0) +
       (n.rule === "L2" && n.targets?.some(t=>t.boxes.length) ? 5 : 0) +
-      (topic?.startsWith("metric.") || topic?.startsWith("evidence.") ? 3 : 0) -
+      (n.rule==="M4" && n.quote && /拆|前置|先写|合并|删/.test(n.body) ? 3 : 0) -
       (n.edit && !n.edit.draft && /^(?:将|把)[“「"][^”」"]{1,5}[”」"]改为/.test(n.body) ? 4 : 0) +
       (n.quote ? 2 : 0) +
       (id ? 1 : 0) +
@@ -74,9 +91,11 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
   });
   // Compare the original span, even when one producer has no entry index.
   const compact = (s:string) => s.replace(/[\s，,。；;：:]/g,"");
+  let duplicates=0;
   function redundant(a:Note,b:Note) {
     if (!line(a) || line(a)!==line(b) || !a.quote || !b.quote ||
         a.type==="核对" || b.type==="核对" || a.type==="亮点" || b.type==="亮点") return false;
+    if(displaced(a,b)) return true;
     const x=compact(a.quote), y=compact(b.quote);
     if (Math.min(x.length,y.length)<6 || !(x.includes(y)||y.includes(x))) return false;
     // A batch finding may expand a shorter note with a second quotation.
@@ -95,6 +114,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
       /成功判定|成功标准|判定标准/,
     ].some(re=>re.test(one)&&re.test(two));
   }
+  for(const row of rows) if(rows.some(peer=>displaced(row.n,peer.n))) row.rank-=20;
   rows.sort((a,b)=>Number(b.n.severity==="优先")-Number(a.n.severity==="优先") || b.rank-a.rank);
   function take({ n, topic, id }: (typeof rows)[number]) {
     const key = JSON.stringify([
@@ -127,13 +147,13 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
         (n.edit || !generic.test(n.body.replace(/\s/g, ""))),
     );
     const weight = ({ n, rank }: (typeof rows)[number]) =>
-      rank - (!positive && n.entry != null && entries.has(n.entry) ? 3 : 0);
+      rank - (!positive && n.dimension && n.impact!=="core" ? 4*[...chosen].filter(o=>o.dimension===n.dimension).length : 0) - (!positive && n.entry != null && entries.has(n.entry) ? 3 : 0);
     let left = positive ? 2 : room;
     while (pending.length && left) {
       pending.sort((a, b) => weight(b) - weight(a));
       const row = pending.shift()!;
       const { n, id, topic } = row;
-      if ([...chosen].some(o=>redundant(n,o))) continue;
+      if ([...chosen].some(o=>redundant(n,o))) { duplicates++; continue; }
       if (id && occupied.has(id)) {
         const peers = [...chosen].filter((o) => line(o) === id);
         if (
@@ -147,8 +167,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
           peers.some(
             (o) =>
               !o.quote ||
-              o.title === n.title ||
-              (topic && issueCode(o) === topic),
+              (o.quote===n.quote && (o.title === n.title || (topic && issueCode(o) === topic))),
           )
         )
           continue;
@@ -166,7 +185,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
         continue;
       }
       if(same && !n.targets?.length && !same.targets?.length)continue;
-      if (!positive && topic && themes.has(topic) && n.impact!=="core" && !n.edit?.draft) continue;
+      if (!positive && !(id && occupied.has(id)) && topic && themes.has(topic) && n.impact!=="core" && !n.edit?.draft) continue;
       // Reserve attention for other experiences. Critical findings are already
       // in chosen, and independent high-impact or actionable edits may still pass.
       if(!positive && n.entry!=null){
@@ -181,6 +200,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
   }
   // OCR and offline replay can only anchor a whole paragraph. Keep one card
   // when the line gives a useful workload but a separate change lacks a baseline.
+  funnel?.push(notes.length,rows.length,duplicates,chosen.size);
   return [...chosen].map(n=>{
     if (n.rule !== "C2" || !n.quote || !n.lineId || n.type==="核对" || n.severity==="优先") return n;
     const mark=notes.find(p=>p.rule==="C1" && p.type==="亮点" && p.lineId===n.lineId &&

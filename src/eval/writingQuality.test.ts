@@ -246,3 +246,21 @@ it("长段保留含验证条件的结果原句，不展示隐藏信息",()=>{
   expect(read(content)?.quote).toBe(result);
   expect(read("[隐藏]"+content)).toBeUndefined();
 });
+
+it("相同的表达问题覆盖更多正文时，评分和预测使用相同的影响范围",()=>{
+  const short=cases[0][1],long=cases.map(c=>c[1]).join("。");
+  const measure=(weak:number)=>{
+    const f=sample(short);
+    f.entries.push({...f.entries[0],id:"other",points:[long]});
+    const r=evaluate(f,target("后端开发"));
+    [short,long].forEach((text,i)=>{
+      const row=review(text,i===weak?[4,4,4,4,2]:[4,4,4,4,4],i===weak?"将结果前置，拆分长句。":"贡献明确。");
+      r.checks.push(atPosition({rows:[row]},i).rows[0]);
+    });
+    return writing(r,f)[4];
+  };
+  const a=measure(0), b=measure(1);
+  expect(a.earned).toBeGreaterThan(b.earned);
+  expect(a.repairPoints).toBeLessThan(b.repairPoints);
+  expect(a.earned+a.repairPoints).toBeCloseTo(b.earned+b.repairPoints,0);
+});

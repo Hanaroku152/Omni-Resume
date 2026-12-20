@@ -92,17 +92,25 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
   const tasks = bullets.length ? evidence.tasks.filter(t=>inScope(t.text)) : [];
   const verifiedTasks = tasks.filter(t=>t.verified);
   const taskDepth = verifiedDepth(verifiedTasks);
-  // Attribution is local to the action, never inferred from an employer or a result alone.
-  const explicit = relevantBullets.some(t => t.split(/[。；]/).some(clause =>
+  // Attribution is local to the retained action. Ignore stale or foreign quotations.
+  const responsibility = entry==null ? undefined : r.checks.find(c=>{
+    if (c.entry!==entry || c.id!=="M6" || ![0,1,2,3].includes(c.responsibility ?? -1) ||
+        (c.state!=="pass" && c.state!=="partial")) return false;
+    const ref=c.comments?.[0]?.refs[0];
+    return ref?.exact && ref.exact===c.quote && (ref.source==null || ref.source===entry) &&
+      relevantBullets.some(t=>compact(t).includes(compact(ref.exact!)));
+  })?.responsibility;
+  // Legacy and offline reviews have no anchored responsibility level.
+  const explicit = responsibility==null && relevantBullets.some(t => t.split(/[。；]/).some(clause =>
     !/(?:导师|团队|同事|他人|负责人)(?:独立)?(?:主导|负责|完成|实现|设计)|仅协助|旁听|计划负责|未负责|未主导|不负责|未独立|非本人/.test(clause) &&
     /主导|独立(?:负责|实现|开发|完成|设计|承担)|负责(?!人)|牵头|自主设计/.test(clause)
   ));
   // Implementation can establish personal work without implying leadership.
-  const contributed = tasks.some(t => t.mechanism && t.text.split(/[。；]/).some(part =>
-    !/团队|导师|他人|同事|负责人|配合|协助|旁听|参与|跟随|学习|尚未|计划|未实现|未负责|未主导|不负责|拟开发|由.+完成/.test(part) &&
+  const contributed = responsibility==null && tasks.some(t => t.mechanism && t.text.split(/[。；]/).some(part =>
+    !/团队|导师|他人|同事|负责人|配合(?:他人|团队|同事|导师)|协助|旁听|参与|跟随|正在学习|尚未|计划(?:实现|开发|完成)|未实现|未负责|未主导|不负责|拟开发|由.+完成/.test(part) &&
     (part.match(/实现|设计|重构|改造|改用|改为|构建|开发|接入|编排|搭建|修复|增加|扩展|重写|完成|引入|编写|部署|优化|训练|评估|微调|回放/g)?.length ?? 0) >= 2
   ));
-  const owned = bullets.length > 0 && (explicit || contributed);
+  const owned = bullets.length > 0 && (responsibility!=null ? responsibility>=2 : explicit || contributed);
   const live = !!bullets.length && evidence.tasks.some(t=>t.live);
   const deployed = tasks.some(t=>t.live);
   const verified = verifiedTasks.length > 0 || relevantBullets.some(substantiated);
@@ -132,7 +140,7 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     jobScope.find(([re]) => re.test(header.split(/[|｜]/).slice(1).join(" ")));
   const core = scope?.[1] === "核心系统" || (!scope && /核心研发|核心团队/.test(header));
   const team = core ? 10 : scope ? scope[2] / 2 : 6;
-  const localOwnership = explicit ? 15 : contributed ? 13 : !relevantBullets.length ? 0 :
+  const localOwnership = responsibility!=null ? [0,8,13,15][responsibility] : explicit ? 15 : contributed ? 13 : !relevantBullets.length ? 0 :
     relevantBullets.every(t => /(?:^|[：:，。])\s*(?:我|本人)?(?:仅)?(?:协助|配合)(?:导师|团队|同事|他人|负责人|工程师|完成|开发|实现|测试|维护|排查|处理|设计|搭建|推进|优化|训练|编写|构建)/.test(t)) ? 6 : 10;
   // A bounded experiment, reproduced fix or accepted artifact can be a
   // delivery in its own right. Never infer a production launch from it.
@@ -148,7 +156,9 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     (verified ? 4 : 0) + (measured ? 4 : reproduced ? 3 : 0);
   const quality = localOwnership + taskDepth + localOutput;
   const limits = typeof review === "function" ? review(tasks[0]?.index) : review;
-  const ownership = Math.min(localOwnership, Math.round(15*(limits?.ownership ?? 1)));
+  // M6 partial can describe delivery quality. Its explicit scope already priced ownership.
+  const ownership = responsibility!=null ? localOwnership :
+    Math.min(localOwnership, Math.round(15*(limits?.ownership ?? 1)));
   const depth = Math.min(taskDepth, Math.round(15*(limits?.design ?? 1)));
   const output = Math.min(localOutput, Math.round(15*(limits?.validation ?? 1)));
   // Employer recognition is independent of technical proof. The full
@@ -200,6 +210,7 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     ...(reviewed ? { reviewed } : {}),
     output: localOutput,
     measured,
+    ...(responsibility!=null ? { responsibility } : {}),
     owned,
     ownership: localOwnership,
     skills: matches,
