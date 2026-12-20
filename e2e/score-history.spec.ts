@@ -31,7 +31,7 @@ test("评测趋势关联本机报告，刷新、悬停、固定、清空",async(
   const stored=await page.evaluate(async()=>{
     const key=Object.keys(localStorage).find(k=>k.startsWith("omni.score."))!;
     const data=JSON.parse(localStorage.getItem(key)!);
-    localStorage.setItem(key,JSON.stringify([73,78,76,81,83,82,86].map((score,i)=>({score,time:Date.now()-86400000*(7-i)}))));
+    localStorage.setItem(key,JSON.stringify([73,78,76,81,83,82,86].map((score,i)=>({score,time:Date.now()-86400000*(7-i),scope:i<2?undefined:i%2?"a":"b"}))));
     // Simulate a pre-index installation. Current readers deliberately ignore stale mirrors.
     await new Promise<void>((resolve,reject)=>{
       const req=indexedDB.open("omni.editor.reports");
@@ -51,6 +51,9 @@ test("评测趋势关联本机报告，刷新、悬停、固定、清空",async(
   await trigger.hover();
   await expect(pop.locator("li")).toHaveCount(7);
   await expect(pop.locator(":scope > svg")).toBeVisible();
+  await expect(pop.locator(':scope > svg path[stroke="currentColor"]')).toHaveAttribute("d",/^M(?:[^ML]+L){6}[^ML]+$/);
+  await expect(pop.locator(".sh-entry span")).toHaveText(["+4.0","-1.0","+2.0","+5.0","-2.0","+5.0","—"]);
+  await expect(pop.locator("footer")).toContainText("+13.0");
   await trigger.click();
   await page.mouse.move(10,400);
   await expect(pop).toBeVisible();
