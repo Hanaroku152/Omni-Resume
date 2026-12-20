@@ -68,9 +68,9 @@ describe("experience blocks and export checks", () => {
   });
   it("flags example contacts independently and checks empty text and off-page images", () => {
     const doc = initialResume();
-    // 示例简历的实习月份以 XX 脱敏，同样会被判为占位符；这里先还原为具体月份，只验证联系方式这一处
+    // 先填入教育和实习月份，单独验证示例联系方式。
     doc.lines.forEach((l) => {
-      l.text = l.text.replace(/2026\.XX - 2026\.XX/g, "2026.05 - 2026.08");
+      l.text = l.text.replace(/(20\d{2})\.0X/g, "$1.05");
     });
     const contact = doc.lines.find(l=>l.text.includes("123 4567 8910"))!;
     expect(checkContent(doc,1)[0]).toMatchObject({lineId:contact.id,placeholderLines:1});
