@@ -447,11 +447,11 @@ if (report.score) {
     function update(next) {
       phase = next;
       const forecast = scenarios[phase];
-      const flat = phase && forecast.total === total;
-      const reason = flat && (series[phase].some((n,i) => n > series[0][i])
+      const flat = phase && forecast.total === scenarios[phase-1].total;
+      const reason = flat && (series[phase].some((n,i) => n > series[phase-1][i])
           ? "单项有提升，加权后综合分暂时不变。"
-          : "这一阶段的建议还不足以改变评分。");
-      const plateau=phase===3 && !flat && forecast.total===scenarios[2].total &&
+          : "本阶段未估算额外增分，补充实际成果后可重新评测。");
+      const plateau=phase===3 && flat && forecast.total!==total &&
         series[3].every((n,i)=>n===series[2][i]);
       condition.textContent = forecast.condition || (plateau ? "沿用数周后的预估，新增成果经验证后再评。" : reason) || "";
       condition.hidden = !condition.textContent;

@@ -1,3 +1,4 @@
+import { originalQuote } from "./anchors";
 import type {ReviewLimits} from "./scoring/judgment";
 import { domainWork, skillInContext } from "./roleEvidence";
 import { entryEvidence, trackFor, verifiedDepth } from "./practice";
@@ -28,8 +29,17 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
   const header = e.heading || e.title;
   const title = header.split(/[|｜]/)[0].trim();
   const roleText = compact(header.split(/[|｜]/).slice(1).join(" ") || header);
+  const ownerReview = entry==null ? undefined : r.checks.find(c=>{
+    if(c.entry!==entry || c.id!=="M6" || ![0,1,2,3].includes(c.responsibility??-1) ||
+       (c.state!=="pass" && c.state!=="partial")) return false;
+    const ref=c.comments?.[0]?.refs[0];
+    return ref?.exact && ref.exact===c.quote && (ref.source==null || ref.source===entry) &&
+      ref.point!=null && originalQuote(e.points[ref.point]??"",ref.exact);
+  });
+  const w=ownerReview?.workEvidence;
+  const model=w && originalQuote(e.points[w.point]??"",w.quote) ? w : undefined;
   const pendingPlacement = /未入职|拟入职|待入职|尚未到岗|待到岗|仅获录用|仅获\s*offer|实习意向/i.test(header);
-  const bullets = (pendingPlacement ? [] : e.points)
+  const bullets = model ? (ownerReview?.responsibility ? e.points : []) : (pendingPlacement ? [] : e.points)
     .filter((t) => pointRole(t) === "正文")
     .flatMap(actorClaims)
     .map(asserted)
@@ -55,13 +65,13 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
         (role === "AI Infra" && titles[role].test(title))
       : roleText.toLowerCase().includes(compact(role).toLowerCase()));
   const skills = Object.hasOwn(profiles,role) ? [...profiles[role], ...(specialties[role] ?? [])] : [];
-  const matches = skills.filter((name) =>
+  const matches = model ? r.directions[0]?.abilities.filter(a=>a.entry===entry && a.scoped && a.level>0).map(a=>a.name) ?? [] : skills.filter((name) =>
     sentences.some(t => vocabulary[name].test(t) && skillInContext(name,t,role)),
   );
   const directTasks=(e.directTasks??[]).filter(t=>t.role===role && asserted(e.points[t.index]??"").includes(t.method.replace(/[。；]$/,"")));
   const linked=(s:string)=>directTasks.some(t=>s.includes(t.method.replace(/[。；]$/,"")));
-  const specific = bullets.some(linked) || sentences.some(t => domainWork(track?.name ?? role,t,exact));
-  const direct = track ? specific : !!role && (matches.some(
+  const specific = model ? model.fit>=13 : bullets.some(linked) || sentences.some(t => domainWork(track?.name ?? role,t,exact));
+  const direct = model || track ? specific : !!role && (matches.some(
     n => !["可靠性","工程质量","性能优化","效果评测"].includes(n),
   ) || bullets.some(t => t.includes(role)));
   const fit = direct
@@ -76,8 +86,8 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
         ? 8
         : 0;
   const general = !role && !needs.length;
-  const relevant = general || direct || (jdHits > 0 && !track);
-  const match = general
+  const relevant = model ? general || direct : general || direct || (jdHits > 0 && !track);
+  const match = model ? model.fit : general
     ? 18
     : needs.length
       ? Math.round(
@@ -87,19 +97,11 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
       : fit;
   // A strong result on an unrelated task must not substantiate another
   // role. Keep the full employment status separate from scored evidence.
-  const inScope = (text:string) => !direct || !track || linked(text) || domainWork(track.name,text,exact);
+  const inScope = (text:string) => !!model || !direct || !track || linked(text) || domainWork(track.name,text,exact);
   const relevantBullets = bullets.filter(inScope);
   const tasks = bullets.length ? evidence.tasks.filter(t=>inScope(t.text)) : [];
   const verifiedTasks = tasks.filter(t=>t.verified);
-  const taskDepth = verifiedDepth(verifiedTasks);
-  // Attribution is local to the retained action. Ignore stale or foreign quotations.
-  const responsibility = entry==null ? undefined : r.checks.find(c=>{
-    if (c.entry!==entry || c.id!=="M6" || ![0,1,2,3].includes(c.responsibility ?? -1) ||
-        (c.state!=="pass" && c.state!=="partial")) return false;
-    const ref=c.comments?.[0]?.refs[0];
-    return ref?.exact && ref.exact===c.quote && (ref.source==null || ref.source===entry) &&
-      relevantBullets.some(t=>compact(t).includes(compact(ref.exact!)));
-  })?.responsibility;
+  const responsibility=ownerReview?.responsibility;
   // Legacy and offline reviews have no anchored responsibility level.
   const explicit = responsibility==null && relevantBullets.some(t => t.split(/[。；]/).some(clause =>
     !/(?:导师|团队|同事|他人|负责人)(?:独立)?(?:主导|负责|完成|实现|设计)|仅协助|旁听|计划负责|未负责|未主导|不负责|未独立|非本人/.test(clause) &&
@@ -111,10 +113,12 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     (part.match(/实现|设计|重构|改造|改用|改为|构建|开发|接入|编排|搭建|修复|增加|扩展|重写|完成|引入|编写|部署|优化|训练|评估|微调|回放/g)?.length ?? 0) >= 2
   ));
   const owned = bullets.length > 0 && (responsibility!=null ? responsibility>=2 : explicit || contributed);
-  const live = !!bullets.length && evidence.tasks.some(t=>t.live);
+  const modelDepth = responsibility ? ownerReview?.designDepth : model ? 0 : undefined;
+  const taskDepth = modelDepth ?? verifiedDepth(verifiedTasks);
+  const live = model?.live ?? (!!bullets.length && evidence.tasks.some(t=>t.live));
   const deployed = tasks.some(t=>t.live);
   const verified = verifiedTasks.length > 0 || relevantBullets.some(substantiated);
-  const measured = verifiedTasks.some(task => task.measured) || relevantBullets.some(
+  const measured = model ? model.measured : verifiedTasks.some(task => task.measured) || relevantBullets.some(
     (t) =>
       substantiated(t) &&
       /\d/.test(t) &&
@@ -129,17 +133,17 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
       a.entry === entry && a.level >= .75 && a.excerpt &&
       verifiedTasks.some(t => t.measured && t.mechanism && t.text.includes(a.excerpt!)));
   if (crossRole && !matches.includes(crossRole.name)) matches.push(crossRole.name);
-  const transferable = !relevant && (crossRole || matches.some(n=>!["效果评测","工程质量"].includes(n))) &&
+  const transferable = model ? !relevant && model.fit>0 : !relevant && (crossRole || matches.some(n=>!["效果评测","工程质量"].includes(n))) &&
     owned && measured && evidence.engineering > 0;
   const comparison = bullets.some(t=>/(?:由|从)\s*\d[^。；]{0,28}(?:提高|提升|增长|缩短|降低|下降|减少|降|升)?(?:到|至)\s*\d/.test(t));
-  const transferCredit = transferable ? 3 + Number(evidence.constraints>0) +
+  const transferCredit = model ? (transferable ? Math.round(model.fit*7/12) : 0) : transferable ? 3 + Number(evidence.constraints>0) +
     (comparison && evidence.engineering>=.5 ? 3 : 0) : 0;
   // Keep the existing 15-point evidence channels for historical reports
   // and scoped model limits. Each contributes up to 20 to a new placement.
-  const scope = jobScope.find(([re]) => re.test(relevantBullets.join("。"))) ??
+  const scope = model ? undefined : jobScope.find(([re]) => re.test(relevantBullets.join("。"))) ??
     jobScope.find(([re]) => re.test(header.split(/[|｜]/).slice(1).join(" ")));
   const core = scope?.[1] === "核心系统" || (!scope && /核心研发|核心团队/.test(header));
-  const team = core ? 10 : scope ? scope[2] / 2 : 6;
+  const team = model ? model.scope : core ? 10 : scope ? scope[2] / 2 : 6;
   const localOwnership = responsibility!=null ? [0,8,13,15][responsibility] : explicit ? 15 : contributed ? 13 : !relevantBullets.length ? 0 :
     relevantBullets.every(t => /(?:^|[：:，。])\s*(?:我|本人)?(?:仅)?(?:协助|配合)(?:导师|团队|同事|他人|负责人|工程师|完成|开发|实现|测试|维护|排查|处理|设计|搭建|推进|优化|训练|编写|构建)/.test(t)) ? 6 : 10;
   // A bounded experiment, reproduced fix or accepted artifact can be a
@@ -149,18 +153,18 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
   const validated = verifiedTasks.some(comparable);
   const accepted = verifiedTasks.some(t => t.accepted);
   const reproduced = verifiedTasks.some(t => t.reproduced);
-  const delivered = deployed || validated || accepted || reproduced;
-  const integrated = verifiedTasks.some(t =>
+  const delivered = model ? model.delivery>=8 : deployed || validated || accepted || reproduced;
+  const integrated = model ? model.delivery>=10 : verifiedTasks.some(t =>
     (t.measured && (t.live || t.accepted)) || comparable(t) || (t.reproduced && t.trade));
-  const localOutput = (deployed || validated || reproduced ? 7 : accepted ? 6 : 0) +
+  const localOutput = model ? model.delivery : (deployed || validated || reproduced ? 7 : accepted ? 6 : 0) +
     (verified ? 4 : 0) + (measured ? 4 : reproduced ? 3 : 0);
   const quality = localOwnership + taskDepth + localOutput;
   const limits = typeof review === "function" ? review(tasks[0]?.index) : review;
   // M6 partial can describe delivery quality. Its explicit scope already priced ownership.
   const ownership = responsibility!=null ? localOwnership :
     Math.min(localOwnership, Math.round(15*(limits?.ownership ?? 1)));
-  const depth = Math.min(taskDepth, Math.round(15*(limits?.design ?? 1)));
-  const output = Math.min(localOutput, Math.round(15*(limits?.validation ?? 1)));
+  const depth = modelDepth ?? Math.min(taskDepth, Math.round(15*(limits?.design ?? 1)));
+  const output = model ? localOutput : Math.min(localOutput, Math.round(15*(limits?.validation ?? 1)));
   // Employer recognition is independent of technical proof. The full
   // differential requires a relevant task, not just a logo or an offer.
   const employer = bullets.length ? classifyEmployer(e.employer ? e.employer+" | "+header : header,
@@ -179,7 +183,9 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     merit: Math.max(0, merit - Math.round(reduction * 4/3)),
   } : undefined;
 
-  const summary = !text
+  const summary = model && !general
+    ? direct ? "本人任务与主方向直接相关。" : model.fit ? "这段经历体现了可迁移的实践能力。" : "尚未确认与主方向直接相关的本人实践。"
+    : !text
     ? "未识别到具体职责。"
     : general
       ? "这段经历体现了你在实际工作中的交付范围。"
@@ -197,9 +203,11 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
             : "这段实践与目标岗位的直接联系较弱。";
   return {
     title,
+    ...(modelDepth!=null && {designQuote:ownerReview?.quote}),
+    ...(model && {deliveryQuote:model.quote}),
     transferable,
     transferCredit,
-    delivered, integrated, proofIndex: tasks[0]?.index,
+    delivered, integrated, proofIndex: model?.point ?? tasks[0]?.index,
     employer: employer?.employer,
     ongoing: /至今|至现在|(?:^|[-—–~至\s|｜])(?:在职中?|在岗|现在|present|now|current)(?=$|[\s|｜)）])/i.test(header),
     type,
@@ -216,6 +224,7 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
     skills: matches,
     live,
     depth: taskDepth,
+    ...(modelDepth!=null ? {modelDepth} : {}),
     platform: employer?.platform,
     promotion: employer?.promotion,
     hasWorkEvidence: bullets.length > 0,
@@ -225,11 +234,11 @@ export function assessWork(e: Entry, r: Evaluation, evidence=entryEvidence(e,r.t
 }
 export type WorkRecord = Omit<
   ReturnType<typeof assessWork>,
-  "ownership" | "skills" | "output" | "ongoing" | "transferable" | "transferCredit" | "delivered" | "integrated" | "employer" | "proofIndex"
+  "designQuote" | "deliveryQuote" | "ownership" | "skills" | "output" | "ongoing" | "transferable" | "transferCredit" | "delivered" | "integrated" | "employer" | "proofIndex"
 > & { entry: number; ongoing?: boolean; transferable?: boolean; transferCredit?: number; delivered?: boolean; integrated?: boolean; proofIndex?: number; employer?: string; output?:number; ownership?: number; skills?: string[] };
 // Merge split assignments at the same employer before counting placements.
 // Gaps and transitions between internships and full-time jobs remain distinct.
-export function placementRepresentatives(records: WorkRecord[], entries: Entry[]) {
+export function placementRepresentatives(records: WorkRecord[], entries: Entry[], rotations?: import("./perspective").Portfolio["rotations"]) {
   const periods = records.map(w => {
     const e = entries[w.entry];
     const header = e.heading || e.title;
@@ -245,7 +254,11 @@ export function placementRepresentatives(records: WorkRecord[], entries: Entry[]
   let last: typeof periods[number] | undefined;
   const priority = new Map(records.map((w,i)=>[w,i]));
   for (const period of periods) {
-    if (!last || period.key !== last.key || (last.end != null && period.start != null && period.start > last.end+1)) {
+    const previous = last;
+    const distinct = previous && rotations?.some(pair=>pair[0].entry!==pair[1].entry &&
+        pair.every(ref => (ref.entry===previous.w.entry || ref.entry===period.w.entry) &&
+          entries[ref.entry].points[ref.point]?.includes(ref.quote)));
+    if (distinct || !last || period.key !== last.key || (last.end != null && period.start != null && period.start > last.end+1)) {
       last = period;
     } else {
       if (priority.get(period.w)! < priority.get(last.w)!) {

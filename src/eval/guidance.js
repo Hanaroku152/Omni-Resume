@@ -121,7 +121,7 @@ function renderCover(intro, meta, ev) {
     [...new Set(evidence.map(a=>a.name))].slice(0,3);
   if (traits.length || result?.position) {
     const list = add(intro, "div", "", "profileTraits");
-    if(result?.position) add(list,"span","预计"+result.position,"rankEstimate").title="按综合分在假设的正态分布中估算，未使用真实用户数据。";
+    if(result?.position) add(list,"span","预计"+result.position.replace(/\d+\.\d+(?=%)/,n=>String(Math.round(Number(n)))),"rankEstimate").title="按综合分在假设的正态分布中估算，未使用真实用户数据。各方向、阶段共用参考曲线，不能代表同岗位实际排名。";
     for (const tag of traits) add(list, "span", tag);
   }
 
@@ -404,7 +404,7 @@ function directionPanel(host, phase) {
       const comparable = distinct && measured.every(r=>!r.byJD);
       const matched = comparable ? best : main;
       const subject = matched.byJD ? "该职位" : matched.name;
-      const coverage = !matched.strengths.length ? "暂未看到直接相关的实践"
+      const coverage = matched.pending?.length ? "的部分核心能力还需核实" : !matched.strengths.length ? "暂未看到直接相关的实践"
         : !matched.missing.length ? "的核心能力都有实践支撑"
         : matched.strengths.length > matched.missing.length ? "的多数核心能力有实践支撑"
         : "有部分相关实践，覆盖还不全面";
@@ -441,7 +441,9 @@ function directionPanel(host, phase) {
     add(track,"i").style.width=score+"%";
     if(current || score===r.scores[0]){
       const evidence = [];
-      if(r.core?.length) evidence.push(r.core.slice(0,3).join("、")+"有深入实践");
+      if(r.pending?.length) evidence.push(r.pending.join("、")+"尚未核实");
+      if(r.specialized?.length) evidence.push(r.specialized.slice(0,3).join("、")+"有深入专项实践");
+      if(r.core?.length) evidence.push(r.core.slice(0,3).join("、")+"有核心实践");
       if(r.transferable?.length) evidence.push(r.transferable.slice(0,2).join("、")+"有可迁移的经验");
       if(r.verified.length) evidence.push(r.verified.join("、")+"有结果验证");
       if(r.applied.length) evidence.push(r.applied.join("、")+"有实际应用");

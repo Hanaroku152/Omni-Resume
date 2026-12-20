@@ -441,10 +441,29 @@ it("自动补审仍失败时保留未知状态，阻止总分且最多重试两�
   const { opts, corrupt, sizes } = fixture();
   corrupt(1);
   const result = await runReview({...opts, retryTransient:true});
-  expect(sizes).toHaveLength(6);
+  expect(sizes).toHaveLength(7);
+  expect(result.tasks.find(t=>t.id==="M5")?.attempts).toBe(2);
   expect(result.tasks.find(t=>t.id==="B:0")?.checks).toContain("3:1:M6:quote");
   expect(result.rows.filter(r => r.state === "unknown")).toHaveLength(1);
   expect(result.tasks.filter(blocksScore).map(t => t.id)).toEqual(["B:0"]);
+});
+
+it("岗位补审只收缺项，不覆盖已采信的等级和明确缺失项",async()=>{
+  const {opts}=fixture();
+  let calls=0;
+  const result=await runReview({...opts,retryTransient:true,request:async(...args)=>{
+    const packet=JSON.parse(String(args[2]));
+    const raw=await opts.request(...args);
+    if(packet.batchReview) return raw;
+    const role="后端开发";
+    const match={role,entry:0,point:0,quote:"负责实现订单查询接口"};
+    calls++;
+    return {...raw, absent:[{role,name:"可靠性"}],matches:[{...match,skills:calls===1?{"服务开发":4}:{"服务开发":1,"数据存储":3,"可靠性":5}}]};
+  }});
+  expect(calls).toBe(2);
+  const rows=result.rows.flatMap(r=>r.matches??[]);
+  expect(rows.map(r=>[r.name,r.grade])).toEqual([["服务开发",4],["数据存储",3]]);
+  expect(result.tasks.find(t=>t.id==="M5")?.checks).toContain("2:alignment:recovered:1");
 });
 
 it("岗位补审重新映射原经历和引用，失败的批注不阻断评分", async () => {
@@ -562,4 +581,92 @@ it("缺失下标只从段内唯一原文恢复，错误下标仍拒绝",async()=
     return raw;
   }});
   expect(result.tasks.find(t=>t.id==="B:0")?.checks).toEqual(["1:0:M1:recovered","1:0:M2:point"]);
+});
+
+it.each([false,true])("批审 JSON 损坏沿用请求上限，自动重试 %s",async enabled=>{
+  const {opts}=fixture();
+  let calls=0;
+  const result=await runReview({...opts,retryTransient:enabled,request:async(...args)=>{
+    const packet=JSON.parse(String(args[2]));
+    if(packet.batchReview && packet.entries[0].points[0].includes("分组0")){
+      calls++;
+      if(calls===2) expect(args[1]).not.toContain("精简补审");
+      if(calls<3) throw new SyntaxError("private");
+      expect(args[1]).toContain("精简补审");
+      expect(args[1]).toContain("上次 JSON");
+    }
+    return opts.request(...args);
+  }});
+  const task=result.tasks.find(t=>t.id==="B:0")!;
+  expect(calls).toBe(enabled?3:1);
+  expect(task.state).toBe(enabled?"完成":"失败");
+  expect(task.checks).toEqual(enabled?["1:json","2:json"]:["1:json"]);
+});
+it("补审 JSON 损坏不重复发送通过的经历",async()=>{
+  const {opts,corrupt}=fixture();
+  corrupt(1);
+  let calls=0;
+  const result=await runReview({...opts,retryTransient:true,request:async(...args)=>{
+    const p=JSON.parse(String(args[2]));
+    if(p.batchReview && p.entries.length===1 && p.entries[0].points[0].includes("分组1")){
+      if(++calls===1) throw new SyntaxError();
+      corrupt(-1);
+    }
+    return opts.request(...args);
+  }});
+  expect(result.tasks.find(t=>t.id==="B:0")).toMatchObject({state:"完成",attempts:3});
+  expect(calls).toBe(2);
+});
+
+it("只在唯一项目时接回错位 project，多段绝不猜测归属",async()=>{
+  const {opts}=fixture();
+  const result=await runReview({...opts,request:async(...args)=>{
+    const raw=await opts.request(...args);
+    const data=JSON.parse(String(args[2]));
+    if(!data.batchReview) return raw;
+    return {...raw,project:{levels:[2,2,1,2,0,0],method:[0,"负责实现订单查询接口"]}};
+  }});
+  const withProject=result.rows.filter(r=>r.project);
+  expect(withProject.map(r=>r.entry)).toEqual([6]);
+  expect(result.tasks.find(t=>t.id==="B:0")?.checks).toContain("1:0:entry:project");
+});
+it("JSON 诊断只记录类型和位置，补审不回传错误正文",async()=>{
+  const {parseBatchReply}=await import("./ai/gateway");
+  const {diagnostic,safeLog}=await import("./diagnostics");
+  const {opts}=fixture();
+  const invalid='{"reviews":[{"entry":0,"private":"测试隐私"}';
+  let repaired=false;
+  const result=await runReview({...opts,retryTransient:true,request:async(...args)=>{
+    const p=JSON.parse(String(args[2]));
+    if(p.batchReview && p.entries[0].points[0].includes("分组0")){
+      if(!repaired){ repaired=true; return parseBatchReply(invalid); }
+      expect(args[1]).toContain("完整闭合");
+      expect(args[1]).not.toContain("测试隐私");
+    }
+    return opts.request(...args);
+  }});
+  const batch=result.tasks.find(t=>t.id==="B:0")!;
+  expect(batch.state).toBe("完成");
+  const log=diagnostic([batch],"编辑器","结束",10);
+  log.tasks[0].checks!.push("1:json:syntax:测试隐私");
+  expect(safeLog(log)?.tasks[0].checks).toEqual(["1:json:truncated:"+invalid.length]);
+});
+
+it("整组方向漏评补一次，明确无证据可复用，漏评不能伪装成缺失",async()=>{
+  const {opts}=fixture();
+  let calls=0;
+  const request:typeof opts.request=async(...args)=>{
+    const packet=JSON.parse(String(args[2]));
+    const raw=await opts.request(...args);
+    if (!packet.roleCriteria || packet.batchReview) return raw;
+    calls++;
+    return calls===1 ? raw : {...raw,absent:packet.roleCriteria.flatMap(({role,core}:{role:string;core:string[]})=>core.map(name=>({role,name})))};
+  };
+  const result=await runReview({...opts,retryTransient:true,request});
+  expect(calls).toBe(2);
+  const gaps=result.rows.flatMap(row=>row.alignmentGaps??[]);
+  expect(gaps.length).toBeGreaterThan(0);
+  expect(gaps.every(g=>g.absent)).toBe(true);
+  await runReview({...opts,retryTransient:true,request});
+  expect(calls).toBe(2);
 });

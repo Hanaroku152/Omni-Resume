@@ -40,6 +40,7 @@ export async function reviewDocument(
     options.cache,
     optionalSignal,
     notify,
+    options.retryTransient,
   );
   const source = slotInput(context.facts, options.data.text);
   const input = reviewSources(source, options.data.text);
@@ -79,7 +80,7 @@ export async function reviewDocument(
   const { facts, evidence, study } = resolveEvidence(context.facts,extracted);
   // Only verified references influence relevance. Local rules own the weights.
   const { assess: baseAssess, profile } = beginEvaluation(
-    { ...context, facts, study, projectLinks:analysis?.profile.projects, target:{...context.target,needs:result.goals} },
+    { ...context, facts, study, rotations:analysis?.profile.rotations, projectLinks:analysis?.profile.projects, target:{...context.target,needs:result.goals} },
     new Date(wallTime),
   );
   // Keep note anchors intact, but never promote an unimplemented plan as a highlight.
@@ -95,9 +96,14 @@ export async function reviewDocument(
   const reviewed = performance.now();
   let growth: import("./perspective").GrowthChoice | undefined;
   let picks:Pitch[] = [];
+  let timeline:string[] | undefined;
   const decorate = (report:ReturnType<typeof baseAssess>)=>{
     if (report.score.career && picks.length)
       applyPitches(report.score.career,report.r.target.roles,report.score.applications,picks);
+    const career=report.score.career;
+    if (timeline && career && !career.limited && (!career.campus || career.graduation)) {
+      career.steps=[career.steps[0]+timeline[0],timeline[1],timeline[2]+career.steps[2]];
+    }
     return report;
   };
   const assess = (...args: Parameters<typeof baseAssess>) => decorate(baseAssess(args[0],args[1],args[2],growth));
@@ -138,6 +144,7 @@ export async function reviewDocument(
         extracted?.proofs.length ? extracted.proofs : undefined,
         facts.entries,
         cross,
+        options.retryTransient,
       );
     } catch (error) {
       if (!skipSummary?.aborted) throw error;
@@ -147,15 +154,19 @@ export async function reviewDocument(
     signal.throwIfAborted();
     const strategy = await advice;
     signal.throwIfAborted();
+    const plan=strategy?.advice;
+    const anchor=plan && facts.entries[plan.ref.entry];
+    const validPlan=anchor && plan && !anchor.excluded.includes(plan.ref.point) ? plan : undefined;
+    timeline=validPlan?.timeline;
     picks = strategy?.picks.filter(p=>!facts.entries[p.entry]?.excluded.includes(p.point)) ?? [];
     if (strategy?.growth && !facts.entries[strategy.growth.ref.entry]?.excluded.includes(strategy.growth.ref.point)) {
       growth = strategy.growth;
       assessment = assess(result.rows, scoringTasks, true);
     } else decorate(assessment);
-    if (strategy?.advice && !facts.entries[strategy.advice.ref.entry]?.excluded.includes(strategy.advice.ref.point))
+    if (validPlan)
       synthesis = {
         ...(synthesis ?? { key: "", dimensions: [] }),
-        advice: strategy.advice,
+        advice: validPlan,
       };
     result.tasks.push(task);
   }

@@ -247,3 +247,24 @@ test("测评首页在插画、按钮和空白处接收 PDF，链接给出提示"
   });
   await expect(page.getByRole("alert")).toContainText("没有收到文件");
 });
+
+test("拖入阶段不暴露文件类型也可接收，保留来源允许的操作",async({page})=>{
+  await page.goto("/eval/");
+  const intro=page.locator(".eval-intro");
+  const result=await intro.evaluate(el=>{
+    const dataTransfer=new DataTransfer();
+    Object.defineProperty(dataTransfer,"dropEffect",{value:"link",writable:true});
+    const event=new DragEvent("dragover",{dataTransfer,bubbles:true,cancelable:true});
+    el.dispatchEvent(event);
+    return [event.defaultPrevented,dataTransfer.dropEffect];
+  });
+  expect(result).toEqual([true,"link"]);
+  await expect(page.locator(".eval-overlay")).toBeVisible();
+  await intro.evaluate(el=>{
+    const dataTransfer=new DataTransfer();
+    dataTransfer.items.add(new File(["invalid"],"file.pdf"));
+    el.dispatchEvent(new DragEvent("drop",{dataTransfer,bubbles:true,cancelable:true}));
+  });
+  await expect(page.getByRole("alert")).toContainText("没有识别到 PDF 文件");
+  await expect(page.locator(".eval-overlay")).toHaveCount(0);
+});

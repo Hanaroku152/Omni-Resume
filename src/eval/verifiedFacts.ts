@@ -1,7 +1,7 @@
 import type { Facts } from "./engine";
 import { asserted } from "./claims";
 import { headingIdentity, sectionIdentity, type Identity } from "./identity";
-import { contributionAction, pointRole } from "./structure";
+import { pointRole } from "./structure";
 import { originalQuote } from "./anchors";
 import {
   readTechnical,
@@ -83,7 +83,6 @@ export function extractEvidence(raw: unknown, input: Input, issue?: (code:string
       const scope = taskScope(text, method, quote);
       if (
         !asserted(scope).includes(method.replace(/[。；]$/, "")) ||
-        !contributionAction(scope) ||
         /^(?:同事|导师|团队|他人|计划|后续计划|打算|仅旁听)/.test(scope.trim())
       )
         return [];
@@ -104,22 +103,13 @@ export function extractEvidence(raw: unknown, input: Input, issue?: (code:string
       const identity =
         types.includes(kind) &&
         link[3].length <= 80 &&
-        originalQuote(heading, link[3]) &&
-        (kind !== "工作实践" ||
-          /任职|实习生|工程师|就职|工作经历|engineering intern|engineer|employ/i.test(
-            heading + " " + entry.section,
-          )) &&
-        (kind !== "开源贡献" ||
-          /贡献|上游|pull request|\bPR\b/i.test(heading + text)) &&
-        (kind !== "科研论文" ||
-          /课题|科研|论文|学术|research|paper/i.test(heading + text))
+        link[3].trim().length>=2 && originalQuote(heading, link[3])
           ? kind
           : undefined;
       const direct =
         link?.[1] === "直接" &&
         role &&
-        method.length >= 6 &&
-        !/^(?:熟悉|了解|学习|掌握|使用了?$)/.test(method)
+        method.length >= 4
           ? role
           : undefined;
       return [
@@ -161,7 +151,10 @@ export function extractEvidence(raw: unknown, input: Input, issue?: (code:string
   if (empty) issue?.("empty");
   if (readings.length && !verified.length && !proofs.length) issue?.("grounding");
   // An empty optional slots array cannot validate a malformed technical response.
-  return slots?.length || proofs.length || verified.length || empty || readings.length
+  // A surviving neutral row must not suppress repair when the other rows
+  // failed validation and nothing usable remains. Keep grounded negatives.
+  const intact = Array.isArray(rows) && rows.length > 0 && rows.length === readings.length;
+  return slots?.length || proofs.length || verified.length || empty || intact
     ? { slots, proofs, verified, readingCount: readings.length }
     : undefined;
 }

@@ -1,3 +1,4 @@
+import { technicalExamples } from "./technicalReading";
 import { entryEvidence } from "./practice";
 import { fixture } from "./recognition.samples";
 import { it, expect, describe } from "vitest";
@@ -380,4 +381,27 @@ it("区分正常空结果与无效技术证据，空 slots 不掩盖错误",()=>
   expect(extractEvidence(clean,input,c=>codes.push(c))?.readingCount).toBe(0);
   expect(extractEvidence({...clean,readings:[["错误"]]},input,c=>codes.push(c))).toBeUndefined();
   expect(codes).toEqual(["empty","enum","readings"]);
+});
+
+it("PDF 文字层多余的空格不计入技术引文长度，重复和错引仍拒绝",()=>{
+  const method="负责实现订单处理流程的异步队列消费与重复请求去重校验";
+  const spaced=method.split("").join(" ");
+  const raw={readings:[["0.0","参与","常规","实现","无","工程",method,""]]};
+  expect(readTechnical(raw,single(spaced))?.[0][6]).toBe(spaced);
+  expect(readTechnical(raw,single(spaced+"。"+method))).toBeUndefined();
+  expect(readTechnical(raw,single("负责实现另一个服务"))).toBeUndefined();
+});
+
+it("中性判断不能掩盖其余事实错引，但完整中性结果无需补审",()=>{
+  const input=single("了解队列基础");
+  const neutral=["0.0","未知","无实现","未交付","无","未证实","",""];
+  expect(extractEvidence({readings:[neutral],slots:[]},input)?.readingCount).toBe(1);
+  expect(extractEvidence({readings:[neutral,["0.1","参与","常规","实现","无","工程","不存在的实现",""]],slots:[]},input)).toBeUndefined();
+});
+
+it("原文可核实的同条件比较不要求固定动词或数字箭头",()=>{
+  const method="按租户隔离待发送的队列",quote="两组并发量一致，实验组尾延迟仅为原方案的一半";
+  const source=single(method+"。"+quote+"。");
+  const raw={readings:[["0.0","参与","复杂","验证","对照","工程",method,quote]]};
+  expect(technicalExamples(raw,source)).toHaveLength(1);
 });

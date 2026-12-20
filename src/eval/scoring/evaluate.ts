@@ -9,6 +9,7 @@ import type { Sheet } from "../manuscript";
 import { blocksScore, fallbackReviews, type Task } from "../pipeline/task";
 export interface Context {
   study?: string;
+  rotations?: import("../perspective").Portfolio["rotations"];
   projectLinks?: import("../perspective").Portfolio["projects"];
   facts: Facts;
   target: Target;
@@ -40,8 +41,11 @@ export function beginEvaluation(context: Context, date = new Date()) {
           .filter((m) =>
             alignment.some((c) => c.entry === m.entry && (c.state === "pass" || (m.grade != null && c.state === "partial"))),
           );
+    const alignmentGaps = deep && !fallbacks.includes("M5") &&
+      alignment.some(c=>c.state==="partial" || c.state==="pass")
+      ? alignment.flatMap(c=>c.alignmentGaps ?? []) : undefined;
     const r = pipeline.evaluate(
-      { ...facts, pageFills, visualFacts },
+      { ...facts, pageFills, visualFacts, alignmentGaps },
       target,
       deep ? matches : undefined,
     );
@@ -61,7 +65,7 @@ export function beginEvaluation(context: Context, date = new Date()) {
       scorePending,
       planning,
       date,
-      profile, context.projectLinks, growth,
+      profile, context.projectLinks, growth, context.rotations,
     );
     return { r: { ...r, fallbacks }, pageFills, scorePending, score };
   }

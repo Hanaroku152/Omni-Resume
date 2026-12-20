@@ -1,3 +1,4 @@
+import { requestJson } from "./pipeline/task";
 import {pointGuide} from "./proofReview";
 import { roleCriteria } from "./alignment";
 import {
@@ -5,6 +6,7 @@ import {
   indexGuide,
   batches,
   batchPrompt,
+  batchInstructions,
   coreBatchPrompt,
   readItem,
   atPosition,
@@ -188,6 +190,11 @@ export async function runReview(options: {
       entries[i].kind === "项目" || entries[i].kind === "开源贡献").length;
     const projectBatch = projectCount > 0 && projectCount === batchEntries.length;
     const send = options.request ?? (projectBatch || task.id==="M5" || task.id==="JD" ? requestSummary : requestJudge);
+    // The initial request and a failed subset repair share the same budget.
+    const batchRetryPrompt = (original:string,hint:string) =>
+      batch && task.attempts===3
+        ? tonePrompt("经典") + batchInstructions(projectCount>0,true) + "\n" + (focus ?? "") + hint
+        : original + hint;
     const request: typeof requestJudge = async (
       config,
       prompt,
@@ -195,14 +202,16 @@ export async function runReview(options: {
       signal,
       usage,
     ) => {
-      task.attempts = 1;
+      const limit = !options.retryTransient ? 1 : batch ? 3 : 2;
+      const attempt = () => requestJson(task,signal,limit,
+        hint=>send(config,batchRetryPrompt(prompt,hint),payload,signal,usage));
       const sent = performance.now();
       try {
-        return await send(config, prompt, payload, signal, usage);
+        return await attempt();
       } catch (error) {
         // Only retry explicit upstream failures, within the same timeout and consent budget.
         if (
-          !options.retryTransient ||
+          !options.retryTransient || (task.attempts ?? 0)>=limit ||
           !(error instanceof ProviderError) ||
           ![502, 503].includes(error.code)
         )
@@ -221,8 +230,7 @@ export async function runReview(options: {
           signal.addEventListener("abort", cancel, { once: true });
         });
         signal.throwIfAborted();
-        task.attempts = 2;
-        return await send(config, prompt, payload, signal, usage);
+        return await attempt();
       } finally {
         task.requestMs = Math.round(performance.now() - sent);
       }
@@ -238,7 +246,7 @@ export async function runReview(options: {
     const pointIndex = id.startsWith("P:") ? Number(id.slice(2)) : -1;
     const batch = id.startsWith("B:");
     const prompt = batch
-      ? tonePrompt("经典") + (projectCount ? batchPrompt : coreBatchPrompt) + (focus ?? "")
+      ? tonePrompt("经典") + (projectCount ? batchPrompt : coreBatchPrompt) + "\n" + (focus ?? "")
       : pointIndex >= 0
         ? pointPrompt + pointGuide
         : blind
@@ -255,7 +263,7 @@ export async function runReview(options: {
                 "对于未提供预设能力的自定义方向，仅结合原文职责和给出的岗位要求解释关联，不虚构必备条件。"
               : "");
     const context = batch
-      ? { stage: data.text.stage, roles: [], requirements: [] }
+      ? { stage: data.text.stage, roles: projectBatch ? [] : data.text.roles.slice(0,1), requirements: projectBatch ? [] : goals }
       : target
         ? {
             ...data.text,
@@ -290,11 +298,10 @@ export async function runReview(options: {
     // Validation and upstream retries share the task budget and original deadline.
     async function retryInvalid(payload: Parameters<typeof requestJudge>[2], repair = "") {
       if (!options.retryTransient || !task.attempts || task.attempts >= (batch ? 3 : 2) || controller.signal.aborted) return;
-      task.attempts++;
       const sent = performance.now();
       try {
-        const response = await send(model, prompt + repair, payload, controller.signal,
-          recordUsage(task));
+        const response = await requestJson(task,controller.signal,batch ? 3 : 2,
+          hint=>send(model,batchRetryPrompt(prompt,hint)+repair,payload,controller.signal,recordUsage(task)));
         controller.signal.throwIfAborted();
         return response;
       } catch (error) {
@@ -344,10 +351,21 @@ export async function runReview(options: {
             ...entries[index], ...ledger?.[index], entry,
           })),
         });
-        const read = (raw: any, index: number, local: number, requested?: string[]) => {
+        const read = (raw: any, index: number, local: number, subsetSize:number, requested?: string[]) => {
           const hits = Array.isArray(raw?.reviews)
             ? raw.reviews.filter((r: any) => r?.entry === local) : [];
-          const item=readItem(data, entries[index], hits.length === 1 ? hits[0] : undefined);
+          const review = hits.length === 1 ? hits[0] : undefined;
+          const misplaced = review && review.project === undefined && raw.project != null &&
+            ["项目","开源贡献"].includes(entries[index].kind);
+          // Never assign a root-level project across multiple reviews.
+          const unique = misplaced && raw.reviews.length === 1 && subsetSize===1;
+          const item=readItem(data,entries[index],unique ? {...review,project:raw.project} : review);
+          if (unique && item.rows[0].project) item.checks.push("entry:recovered");
+          if ((misplaced || review?.project != null) && !item.rows[0].project &&
+              ["项目","开源贡献"].includes(entries[index].kind)) {
+            item.checks.push("entry:project");
+            item.complete=false;
+          }
           if (requested) item.checks = item.checks.filter(c=>c==="entry:missing" || requested.includes(c.split(":")[0]));
           if (raw && item.checks.length) (task.checks ??= []).push(...item.checks.map(c=>task.attempts+":"+index+":"+c));
           const counts=task.findingsCount??={proposed:0,rejected:0,limited:0};
@@ -365,7 +383,7 @@ export async function runReview(options: {
             controller.signal.throwIfAborted();
           }
         } finally {
-          const parsed = missing.map(({index}, local) => read(raw, index, local));
+          const parsed = missing.map(({index}, local) => read(raw, index, local,missing.length));
           // Limit the whole batch to three calls, including any upstream retry.
           while (raw && !controller.signal.aborted && options.retryTransient && (task.attempts ?? 3)<3) {
             const last = task.attempts === 2;
@@ -378,16 +396,21 @@ export async function runReview(options: {
             const hints = failed.map(({i,need},entry)=>({
               entry, need, errors:parsed[i].checks.filter(c=>!c.endsWith(":recovered")),
             }));
-            const repair = "\n补审本次输入，entry 按本次从 0 编号。missing 补全缺项，state 用合法枚举，point 用当前段从 0 起的整数下标，quote 照抄该行唯一连续短句，note 写具体判断，checked 覆盖正文，findings 无问题填 []。"+
+            const repair = "\n补审本次输入，entry 按本次从 0 编号。missing 补全缺项，state 用合法枚举，point 用当前段从 0 起的整数下标，quote 照抄该行唯一连续短句，note 写具体判断，checked 覆盖正文，findings 无问题填 []。project 错位或无效时放回各自的 review 内，引用该段正文。"+
               (last ? "仅返回 reviews 中的 entry 与 need 指定的完整维度，逐段独立处理，省略其余字段。" : "按原格式完整返回。")+
               JSON.stringify(hints);
             const retry = await retryInvalid(payloadFor(failed),repair);
             if (!retry) break;
             failed.forEach(({index,i,need},local)=>{
               const first = parsed[i];
-              const fix = read(retry,index,local,last ? need : undefined);
+              const fix = read(retry,index,local,failed.length,last ? need : undefined);
               const project = first.rows[0].project ?? fix.rows[0].project;
-              first.rows = first.rows.map((row,j)=> !valid(row) && valid(fix.rows[j]) ? fix.rows[j] : row);
+              first.rows = first.rows.map((row,j)=>{
+                const candidate=fix.rows[j];
+                if (!valid(candidate)) return row;
+                if (row.id==="M6" && !row.workEvidence && candidate.workEvidence) return candidate;
+                return valid(row) ? row : candidate;
+              });
               if (project) first.rows[0].project = project;
               if (!first.complete && fix.complete) {
                 first.findings = fix.findings;
@@ -524,6 +547,7 @@ export async function runReview(options: {
       }
       if (
         memo &&
+        !(target && options.retryTransient && memo.rows.some(row=>row.alignmentGaps?.some(g=>!g.absent))) &&
         (blind ||
           (visual || target
             ? memo.rows.every(valid)
@@ -623,6 +647,39 @@ export async function runReview(options: {
                   matches.push({ ...match, entry: missing[match.entry] });
               }
             }
+          }
+        }
+        if (target && rows.length && rows.every(valid)) {
+          const supplied=alignmentMatches(raw);
+          const count=(kind:string,n:number)=>{
+            if(n) (task.checks ??= []).push(task.attempts+":alignment:"+kind+":"+Math.min(999,n));
+          };
+          const gaps=roleCriteria(data.text).flatMap(({role,core})=>core.flatMap(name=>{
+            if(matches.some(m=>m.role===role && m.name===name)) return [];
+            const rejected=supplied.some((m:any)=>m?.role===role && Object.hasOwn(m.skills??{},name));
+            const absent=!rejected && Array.isArray(raw?.absent) &&
+              raw.absent.some((a:any)=>a?.role===role && a.name===name);
+            return [{role,name,kind:rejected?"rejected":absent?"absent":"missing"}];
+          }));
+          for(const kind of ["missing","rejected","absent"]) count(kind,gaps.filter(g=>g.kind===kind).length);
+          const pending=gaps.filter(g=>g.kind!=="absent");
+          if (pending.length && task.attempts===1) {
+            const repair=await retryInvalid(payload,"\n只复核以下核心能力，逐项输出 matches 或 absent，reviews 填 []，不得补造实践。"+JSON.stringify(pending));
+            const added=verifiedMatches({...data.text,requirements:goals},alignmentMatches(repair),true)
+              .filter(m=>pending.some(g=>g.role===m.role && g.name===m.name));
+            for (const gap of pending) {
+              if (Array.isArray(repair?.absent) && repair.absent.some((a:any)=>a?.role===gap.role && a.name===gap.name))
+                gap.kind="absent";
+            }
+            matches.push(...added);
+            count("recovered",added.length);
+          }
+          const unresolved=gaps.filter(g=>!matches.some(m=>m.role===g.role && m.name===g.name));
+          rows[0].alignmentGaps=unresolved.map(g=>({role:g.role,name:g.name,absent:g.kind==="absent"}));
+          count("unresolved",unresolved.filter(g=>g.kind!=="absent").length);
+          for (const match of matches) {
+            const absent=gaps.filter(g=>g.role===match.role && g.kind==="absent").map(g=>g.name);
+            if (absent.length) match.absent=absent;
           }
         }
         if (!visual) rows.forEach((row, i) => {

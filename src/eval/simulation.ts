@@ -187,6 +187,8 @@ export function forecast(
           "」的 PR 仍在评审中，可补充回归用例和复现步骤。合并结果未计入预测。"
         : undefined;
 
-    return compute(basis, planned, scores, bonusPoints, condition);
+    const assumption = index === 2 && scores[0]!=null && scores[0] > (planned[0].plan?.stages[1]?.target ?? planned[0].score ?? 0)
+      ? "预估以独立完成并验证新的岗位交付为前提，仅入职不加分。" : undefined;
+    return compute(basis, planned, scores, bonusPoints, [condition,assumption].filter(Boolean).join(" ") || undefined);
   });
 }

@@ -719,6 +719,7 @@ test("separate destinations, isolated JD, retry and reuse without secrets in exp
                 body: "测试岗位分析",
                 sources: [0],
               },
+              absent:json.roleCriteria?.flatMap(({role,core}:{role:string;core:string[]})=>core.map(name=>({role,name}))),
               reviews: (image ? json.pages : json.entries).map(
                 (p: any, index: number) => ({
                   index,

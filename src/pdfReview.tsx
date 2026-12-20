@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   ChevronDown,
   BookOpen,
-  ArrowRight,
   Upload,
   FileText,
   ShieldCheck,
@@ -50,8 +49,6 @@ function PdfReview() {
   const [previous, setPrevious] = useState<Session>();
   const [complete, setComplete] = useState(false);
   const [panel, setPanel] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const [status, setStatus] = useState("");
   const [reading, setReading] = useState("");
   const [error, setError] = useState("");
   const [drag, setDrag] = useState(false);
@@ -70,7 +67,6 @@ function PdfReview() {
   function configure() {
     setPanel(true);
     setAttempt("pdf-" + crypto.randomUUID());
-    setHidden(false);
   }
   function correct(source: PdfSource) {
     if (!input) return;
@@ -188,10 +184,7 @@ function PdfReview() {
     }
   }
   function begin() {
-    if (!busy && !reading) {
-      if (panel) setHidden(false);
-      else configure();
-    }
+    if (!busy && !reading && !panel) configure();
   }
   function cancel() {
     task.current?.abort();
@@ -272,13 +265,18 @@ function PdfReview() {
         if (!e.relatedTarget) setDrag(false);
         return;
       }
-      if (!dt || !(dt.types.includes("Files") || dt.types.includes("text/uri-list") ||
-          dt.files.length || Array.from(dt.items).some(item=>item.kind==="file"))) return;
+      if (!dt) return;
+      // Native clients can expose their files only on drop. Let the browser
+      // negotiate the operation with the source instead of forcing copy.
+      const fileDrag = dt.types.includes("Files") || dt.files.length ||
+        Array.from(dt.items).some(item=>item.kind==="file");
+      if (!fileDrag && e.target instanceof Element &&
+          e.target.closest("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
       const allowed = !busy && !locked;
       setDrag(allowed && e.type !== "drop");
       if (e.type !== "drop") {
-        dt.dropEffect = allowed ? "copy" : "none";
+        if (!allowed) dt.dropEffect = "none";
         return;
       }
       if (!allowed) return;
@@ -603,17 +601,12 @@ function PdfReview() {
                   }
                   previous={previous}
                   stale={false}
-                  hidden={hidden}
-                  minimize={() => setHidden(true)}
-                  onStatus={setStatus}
                   close={() => {
                     if (!complete) {
                       configure();
                       return;
                     }
                     setPanel(false);
-                    setHidden(false);
-                    setStatus("");
                   }}
                   done={(session, result) => {
                     const doc = {
@@ -642,12 +635,6 @@ function PdfReview() {
                   {!panel && (
                     <button disabled={busy} onClick={reset}>
                       {previous ? "测评另一份简历" : "取消上传"}
-                    </button>
-                  )}
-                  {hidden && (
-                    <button disabled={busy} className="pdf-go" onClick={begin}>
-                      {panel ? status || "查看进度" : "开始评测"}
-                      <ArrowRight size={16} />
                     </button>
                   )}
                   {complete && !panel && (
@@ -785,7 +772,6 @@ function PdfReview() {
                 })}
             </details>
           )}
-
           {!input && (
             <>
               <small>

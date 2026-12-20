@@ -104,7 +104,10 @@ async function requestModel(
     );
     if (call) call.status = String(response.status);
     if (!response.ok) throw new ProviderError(response.status);
-    const result = await response.json();
+    const result = await response.json().catch((error:unknown)=>{
+      if (error instanceof SyntaxError) throw new ReplySyntaxError("envelope");
+      throw error;
+    });
     const content = result.choices?.[0]?.message?.content;
     const detail = parseUsage(result.usage);
     if (call) {
@@ -115,7 +118,7 @@ async function requestModel(
     if (detail) usage?.(detail.total, detail);
     if (result.choices?.[0]?.finish_reason === "length")
       throw new OutputLimitError();
-    if (typeof content !== "string") throw Error("缺少回复");
+    if (typeof content !== "string" || !content.trim()) throw new ReplySyntaxError("empty");
     const parsed = (
       typeof input === "string" && input.includes('"batchReview":true')
         ? parseBatchReply
@@ -128,17 +131,36 @@ async function requestModel(
   }
 }
 
+// Never retain parser messages: engines may include excerpts from the resume.
+export class ReplySyntaxError extends SyntaxError {
+  constructor(readonly kind: "envelope"|"empty"|"escape"|"string"|"truncated"|"bracket"|"separator"|"syntax", readonly offset?:number) {
+    super(kind);
+  }
+}
+function syntaxIssue(error:unknown, raw:string, base=0) {
+  const message = error instanceof SyntaxError ? error.message : "";
+  const at = /at position (\d+)/.exec(message);
+  const offset = at ? Number(at[1]) : /unexpected end/i.test(message) ? raw.length : undefined;
+  const kind = !raw.trim() ? "empty" :
+    /escape|control character/i.test(message) ? "escape" :
+    /unterminated string/i.test(message) ? "string" :
+    offset===raw.length || /unexpected end/i.test(message) ? "truncated" :
+    offset!=null && (raw[offset]==="}" || raw[offset]==="]") ? "bracket" :
+    /expected (?:','|':')/i.test(message) ? "separator" : "syntax";
+  return new ReplySyntaxError(kind,offset==null ? undefined : base+offset);
+}
 export function parseReply(raw: string) {
   try {
     return JSON.parse(raw);
   } catch (error) {
     const start = raw.indexOf("{");
-    if (start <= 0 || /[\[\]}"]/.test(raw.slice(0, start))) throw error;
-    return JSON.parse(raw.slice(start));
+    if (start <= 0 || /[\[\]}"]/.test(raw.slice(0, start))) throw syntaxIssue(error,raw);
+    try { return JSON.parse(raw.slice(start)); }
+    catch (inner) { throw syntaxIssue(inner,raw.slice(start),start); }
   }
 }
 
-/** Accept one redundant closing brace between complete review objects.
+/** Accept one redundant closing brace after a complete review object.
  * Only discard structural punctuation, never edit a quoted string or a value. */
 export function parseBatchReply(raw: string) {
   try {
@@ -165,9 +187,11 @@ export function parseBatchReply(raw: string) {
         stack[0] === "{" &&
         stack[1] === "[" &&
         /}\s*$/.test(raw.slice(0, i)) &&
-        /^}\s*,\s*\{\s*"entry"\s*:/.test(raw.slice(i))
+        /^}\s*(?:,\s*\{\s*"entry"\s*:|\]\s*}\s*$)/.test(raw.slice(i))
       ) {
-        const parsed = JSON.parse(raw.slice(0, i) + raw.slice(i + 1));
+        let parsed;
+        try { parsed = JSON.parse(raw.slice(0,i)+raw.slice(i+1)); }
+        catch { throw error; }
         if (
           Array.isArray(parsed.reviews) &&
           parsed.reviews.every((r: { entry?: unknown }) =>

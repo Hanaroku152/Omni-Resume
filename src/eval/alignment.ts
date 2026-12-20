@@ -12,6 +12,7 @@ export type Match = {
   quote?: string;
   role?: string;
   grade?: number;
+  absent?: string[];
 };
 
 export function roleCriteria(packet: Packet) {
@@ -24,9 +25,9 @@ export function roleCriteria(packet: Packet) {
 }
 
 export const alignmentGuide =
-  "与 reviews 同级必须输出 matches 数组。通读同一任务的多句和上下文，按 roleCriteria 每个方向独立选证，主方向才核对 jobEvidence。" +
+  "与 reviews 同级输出 matches 和 absent 数组。按每个方向逐项核对 core，必须在 matches 给本人实践引文或在 absent 填 {\"role\":\"方向名\",\"name\":\"缺少原文支持的能力名\"}。不同业务术语也可能体现同种职责；不要只选最突出两项。通读同一任务的多句和上下文，按 roleCriteria 每个方向独立选证，主方向才核对 jobEvidence。" +
   "每项字段为 role 原样方向名、entry 经历编号、point 正文编号、quote 本人动作引文、skills 能力名到整数层级的映射。point 从0起，quote 逐字复制对应正文6至60字。一个动作可支持多项能力，按同一引文合并。每个方向每项只选最有力的一处。" +
-  "skills 的键只能逐字取自该方向 core、tracks、requirements。覆盖实际支持的各项，尤其明确要求；未体现就省略，全部不相关返回空数组。值为实践层级整数：1正文提及，2可迁移或仅接入，3完成常规对口任务，4写清核心问题与解决机制（如异常下如何防重、特征如何避免泄漏），5深入专项并处理复杂边界或取舍。按工作对象与职责判断，不靠术语重合，不因缺指标降低关联，不把一个方向的等级套给另一个。" +
+  "skills 的键只能逐字取自该方向 core、tracks、requirements。覆盖实际支持的各项，尤其明确要求；未体现的核心项逐一填入 absent，全部不相关也须覆盖所有核心项。值为实践层级整数：1正文提及，2可迁移或仅接入，3完成常规对口任务，4写清核心问题与解决机制（如异常下如何防重、特征如何避免泄漏），5深入专项并处理复杂边界或取舍。遇到多项均为4时逐项复核：只列工具或常规接入不升4；若明确约束、比较替代路径或处理非常规失败边界，按实际证据判断5。允许同分，不按岗位或阶段预设分布。按工作对象与职责判断，不靠术语重合，不因缺指标降低关联，不把一个方向的等级套给另一个。" +
   "解释性别名、同类框架和等价方案可以证明同一职责，明确点名的技术须本人用过，或选条件满足任一即可。多条专项路线可选其一，不要求全覆盖。浏览器缓存不是后端存储，业务审批不是智能体编排，调接口不等于实现接口、训练模型或优化推理，运行测试不等于设计测试，列表排序不等于推荐排序。";
 
 export function readMatches(packet: Packet, raw: unknown): Match[] {
@@ -150,13 +151,14 @@ type Item = {
   sources: string[];
   level: number;
   scoped?: boolean;
+  pending?: boolean;
   duty?: boolean;
   track?: boolean;
 };
 export function fitScore(items: Item[], values: number[]) {
   const rated = items
     .map((item, i) => ({ ...item, value: values[i] }))
-    .filter((a) => a.weight > 0);
+    .filter((a) => a.weight > 0 && !a.pending);
   const required = rated.filter((a) => a.sources.includes("JD 要求"));
   const core = rated.filter(
     (a) => a.sources.some((s) => !s.startsWith("JD ")) && !a.track,

@@ -9,6 +9,11 @@ test("主副方向按各自职责展示同一原文，离线保留可迁移与�
 }, info) => {
   await page.goto("/");
   await page.getByRole("button", { name: "简历评测", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  for (const role of ["后端","Agent 开发"]) {
+    const button=dialog.getByRole("button",{name:role,exact:true});
+    if (await button.getAttribute("aria-pressed")!=="true") await button.click();
+  }
   const quote = "任务中断后可从断点恢复";
   let count = 0;
   await requestStubReview(page, async (route) => {
@@ -26,6 +31,7 @@ test("主副方向按各自职责展示同一原文，离线保留可迁移与�
       s.includes(quote),
     );
     const answer = {
+      absent: data.roleCriteria.flatMap(({role,core}:{role:string;core:string[]})=>core.filter(name=>name!=="可靠性").map(name=>({role,name}))),
       matches: [
         { role: "后端开发", entry, point, quote, skills: { 可靠性: 4 } },
         { role: "Agent 开发", entry, point, quote, skills: { 可靠性: 2 } },
@@ -62,7 +68,7 @@ test("主副方向按各自职责展示同一原文，离线保留可迁移与�
     await p.locator(".scores button").filter({ hasText: "方向匹配度" }).click();
     await expect(
       p.locator(".fitLine").filter({ hasText: "后端开发" }),
-    ).toContainText("可靠性有深入实践");
+    ).toContainText("可靠性有核心实践");
     await expect(
       p.locator(".fitLine").filter({ hasText: "Agent 开发" }),
     ).toContainText("可靠性有可迁移的经验");

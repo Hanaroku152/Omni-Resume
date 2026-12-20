@@ -338,9 +338,8 @@ it("岗位职责经独立解析与原文核验后影响主方向，可复用缓�
   expect(scored.r.coverage!).toBeGreaterThan(
     assess(without, [], true).r.coverage!,
   );
-  expect(scored.r.directions[1].coverage).toBe(
-    evaluate(f, aim("前端开发")).coverage,
-  );
+  expect(scored.r.directions[1].coverage).toBeNull();
+  expect(scored.r.directions[1].abilities.some(a=>a.pending)).toBe(true);
   expect(assess([{ ...rows[0], state: "fail" }], [], true).r.coverage).toBe(
     assess().r.coverage,
   );

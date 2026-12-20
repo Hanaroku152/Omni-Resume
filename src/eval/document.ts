@@ -8,6 +8,7 @@ export type ReviewData = {
   decisions?: import("./reviewState").DecisionState[];
   sourceKind?: "pdf";
   run?: {
+    diagnosticTime?: string;
     example?: boolean;
     exampleProject?: { repository: string; x: number; y: number; w: number; h: number };
     mode: "deep" | "local" | "comment";

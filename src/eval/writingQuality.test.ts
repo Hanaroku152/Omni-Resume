@@ -124,8 +124,9 @@ it.each(cases)(
       "在推进工作的过程中，经过多次反复的充分沟通，终于完成了以下工作。" + body;
     const issue = review(
       long,
-      [3, 2, 3, 4, 2],
+      [4, 4, 4, 4, 2],
       "开头的铺垫埋没了关键动作，删去铺垫直接写做法。",
+      {editNow:true},
     );
     const withIssue = score(role, long, issue),
       plain = score(role, long);
@@ -263,4 +264,14 @@ it("相同的表达问题覆盖更多正文时，评分和预测使用相同的�
   expect(a.earned).toBeGreaterThan(b.earned);
   expect(a.repairPoints).toBeLessThan(b.repairPoints);
   expect(a.earned+a.repairPoints).toBeCloseTo(b.earned+b.repairPoints,0);
+});
+
+it("措辞不改变表达等级，当天是否可改使用明确判断",()=>{
+  const f=sample(empty);
+  const run=(note:string)=>{
+    const r=evaluate(f,target("后端开发"));
+    r.checks.push(review(empty,[3,2,3,4,2],note,{editNow:false}));
+    return writing(r,f).map(l=>[l.earned,l.repairPoints]);
+  };
+  expect(run("开头的铺垫埋没了关键动作，删去铺垫直接写做法。")).toEqual(run("工作细节分散，读者难以定位成果。"));
 });

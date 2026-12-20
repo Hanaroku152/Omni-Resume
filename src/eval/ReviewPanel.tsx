@@ -91,7 +91,7 @@ export function ReviewPanel({
   input: ResumeDocument & { documentId: string; rememberPDF?: boolean };
   embedded?: boolean; onLocked?: (v:boolean)=>void; extraControl?: React.ReactNode;
   previous?: Session;
-  hidden: boolean; stale: boolean; minimize: () => void; onStatus: (value:string)=>void;
+  hidden?: boolean; stale: boolean; minimize?: () => void; onStatus?: (value:string)=>void;
   onLocate?: LocateReview;
   refresh?: () => Promise<boolean | undefined>;
   done: (s: Session, completed: import("./evaluationStore").Completion) => void;
@@ -235,7 +235,10 @@ export function ReviewPanel({
   const bundle = evidence(packet, outbound ?? [], facts);
   const plan = taskPlan(jd, bundle, true,true);
   const plannedRequests = plan.length + 2 * Number(packet.entries.length > 0) + Number(packet.entries.length > 1) + Number(!!packet.entries.length && !!packet.roles.length);
-  const requestLimit=plannedRequests+Number(packet.entries.length>1)+(retryTransient ? plan.length + plan.filter(t=>t.id.startsWith("B:")).length + Number(packet.entries.length>0) : 0);
+  const baseLimit = plannedRequests + Number(packet.entries.length > 1);
+  const requestLimit = retryTransient
+    ? baseLimit * 2 + plan.filter(t=>t.id.startsWith("B:")).length
+    : baseLimit;
   const send = JSON.stringify(
     {
           ...bundle,
@@ -344,8 +347,8 @@ export function ReviewPanel({
     </div>;
   }
   const progress = busy || comments !== null;
-  const inline = embedded && !progress && !advanced;
-  useLayoutEffect(()=>{onLocked?.(!inline);return ()=>onLocked?.(false)},[inline,onLocked]);
+  const inline = embedded && !advanced;
+  useLayoutEffect(()=>{onLocked?.(!inline || progress);return ()=>onLocked?.(false)},[inline,onLocked,progress]);
   useLayoutEffect(() => {
     const el = dialog.current!;
     if (!hidden && !inline) el.showModal();
@@ -386,7 +389,8 @@ export function ReviewPanel({
       const {report,notes,last,trace}=assembleReport({assessment,input,models:{text:config,vision},mode,jd,goals,comments,previous,synthesis,privateMode,tasks,sheets,packet});
       if(result && runLog.current) {
         const entry=runLog.current;
-        recordDiagnostic({...entry,trace:{projects:entry.trace?.projects ?? [], work:entry.trace?.work ?? [], funnel:trace.funnel ?? [], dimensions:trace.dimensions ?? []}});
+        if(report.run) report.run.diagnosticTime=entry.time;
+        recordDiagnostic({...entry,trace:{scoring:entry.trace?.scoring ?? [], projects:entry.trace?.projects ?? [], work:entry.trace?.work ?? [], funnel:trace.funnel ?? [], dimensions:trace.dimensions ?? []}});
         runLog.current=undefined;
       }
       const progress = createReviewState(input.documentId, notes, input.originals, [target, jd, mode], !preview && (input.rememberPDF ?? true));
@@ -540,7 +544,7 @@ export function ReviewPanel({
   const status = busy ? "评测中 "+Math.min(99,reviewPercent(tasks,total))+"%" :
     tasks.some(blocksScore) ? "重试评测" :
     comments !== null ? "查看报告" : error ? "重试评测" : "";
-  useEffect(()=>onStatus(status),[status,onStatus]);
+  useEffect(()=>onStatus?.(status),[status,onStatus]);
   const dismiss = async () => {
     if (saving || (shouldSave && !(await updateProfile(false)))) return;
     if (embedded && advanced) setAdvanced(false);
@@ -552,7 +556,7 @@ export function ReviewPanel({
       ref={dialog}
       className={progress ? "oe-dialog" : "oe-dialog oe-setup"}
       aria-labelledby="oe-heading"
-      onCancel={e=>{e.preventDefault();if(busy)minimize();else dismiss()}}
+      onCancel={e=>{e.preventDefault();if(busy)minimize?.();else dismiss()}}
       onKeyDown={(e) => e.stopPropagation()}
     >
       {observing && <small>Omni-Eval Loop 已开启。生成报告时会在本机保存简历文本、提示词与回复，可能含个人信息。</small>}

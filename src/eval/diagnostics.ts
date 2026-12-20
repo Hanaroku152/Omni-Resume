@@ -5,7 +5,7 @@ const key = "omni-eval:diagnostics:v1";
 function checks(value: unknown) {
   if (!Array.isArray(value)) return;
   return value.filter((v): v is string => typeof v === "string" &&
-    /^[1-3]:(?:facts:(?:enum|ref|quote|shape|empty|slots|readings|grounding|links)|[0-9]{1,4}:(?:M[1246]|entry):(?:missing|state|point|quote|note|checked|findings|recovered))$/.test(v)).slice(0,80);
+    /^[1-3]:(?:json(?::(?:envelope|empty|escape|string|truncated|bracket|separator|syntax)(?::[0-9]{1,8})?)?|alignment:(?:missing|rejected|absent|recovered):[0-9]{1,3}|synthesis:(?:strength|improvement)|portfolio:(?:lead|index|quote)|facts:(?:repairFailed|enum|ref|quote|shape|empty|slots|readings|grounding|links)|[0-9]{1,4}:(?:M[1246]|entry):(?:missing|state|point|quote|note|checked|findings|project|recovered))$/.test(v)).slice(0,80);
 }
 const issues = {
   shape: "返回格式异常",
@@ -39,13 +39,13 @@ function cause(t: Task) {
   return s ? "未通过检查" : "";
 }
 // No free-form strings from requests, responses, settings or errors.
-export type Trace = { projects?:number[][]; work?:number[][]; funnel?:number[]; dimensions?:number[][] };
+export type Trace = { scoring?:number[][]; projects?:number[][]; work?:number[][]; funnel?:number[]; dimensions?:number[][] };
 function cleanTrace(t?:Trace) {
   if (!t) return;
   const vector = (v:unknown) => Array.isArray(v) ? v.slice(0,20).map(x =>
     Number.isSafeInteger(x) && x>=0 && x<=10000 ? x : 0) : [];
   const table = (v:unknown) => Array.isArray(v) ? v.slice(0,80).map(vector) : [];
-  return {projects:table(t.projects), work:table(t.work), funnel:vector(t.funnel), dimensions:table(t.dimensions)};
+  return {scoring:table(t.scoring), projects:table(t.projects), work:table(t.work), funnel:vector(t.funnel), dimensions:table(t.dimensions)};
 }
 export function diagnostic(
   tasks: Task[],

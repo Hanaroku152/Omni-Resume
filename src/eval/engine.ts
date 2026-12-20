@@ -32,7 +32,9 @@ export function longPoint(e: Pick<Entry, "points" | "pointRows">, i: number) {
   );
   return width > policy.longLine;
 }
+type AlignmentGap = {role:string;name:string;absent:boolean};
 export type Facts = {
+  alignmentGaps?: AlignmentGap[];
   entries: Entry[];
   contact: boolean;
   skills: string;
@@ -73,6 +75,9 @@ export type ReviewComment = {
 };
 export type Decision = {
   responsibility?:number;
+  designDepth?:number;
+  workEvidence?: { fit:number; scope:number; delivery:number; measured:boolean; live:boolean; point:number; quote:string };
+  editNow?:boolean;
   writing?: number[];
   project?: import("./projectReview").ProjectReview;
   visualPasses?: import("./visualRules").RuleId[];
@@ -86,6 +91,7 @@ export type Decision = {
   entry?: number;
   page?: number;
   quote?: string;
+  alignmentGaps?: AlignmentGap[];
   matches?: import("./alignment").Match[];
   comments?: ReviewComment[];
   block?: boolean;
@@ -539,9 +545,11 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
       const isJD=a.sources.includes("JD 要求")||a.sources.includes("JD 加分");
       const test=(text:string)=>literal(text)||(a.sources.includes(role) && aliasHit(a.name,text));
       const namedTech=isJD && !duty && !a.sources.includes(role) && !target.needs.find(n=>n.label===a.name)?.semantic;
-      const reviewed=!language && (!!verdict || (scopedRole && !namedTech));
+      const gap=f.alignmentGaps?.find(g=>g.role===role && g.name===a.name);
+      const reviewed=!language && (!!gap || !!verdict || (scopedRole && !namedTech));
       const sourceLine=verdict && f.entries[verdict.entry]?.points[verdict.point];
       const grade=verdict && sourceLine && (!namedTech || literal(asserted(verdict.quote!))) ? verdict.grade! : 0;
+      const absent=reviewed && !verdict && (gap?.absent || matches.some(m=>m.role===role && m.absent?.includes(a.name)));
       const candidates = reviewed ? [] : f.entries.flatMap((e, entry) =>
         e.points
           .map((quote,point)=>({entry,quote,point,lineId:e.pointIds?.[point]}))
@@ -648,11 +656,11 @@ export function assessAbilities(f: Facts, target: Target, matches: Decision["mat
         language,
         entry:proof?.entry,point:proof?.point,lineId:proof?.lineId,quote:proof?.quote,
         excerpt:proof?.excerpt,rank:proof?.rank,concrete:proof?.concrete,
-        track,duty,scoped:reviewed,
+        track,duty,scoped:reviewed,pending:reviewed && !verdict && !absent && !!gap,
         corroborated: !reviewed && corroborated,
         modelSelected: reviewed ? !!grade : !!selected || !!semantic,
         level,
-        label: reviewed ? grade ? labels[grade] : test(f.skills) ? "仅技能栏" : labels[0] :
+        label: reviewed ? grade ? labels[grade] : absent ? "未见实践证据" : "未核实实践" :
           level === 1
             ? "应用与结果"
             : level === 0.75

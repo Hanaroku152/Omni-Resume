@@ -1,5 +1,7 @@
 import { applicationOptions } from "./applications";
 import { it, expect, vi, afterEach } from "vitest";
+import { readingInput } from "./technicalReading";
+import { extractEvidence } from "./verifiedFacts";
 import { prepare } from "./judge";
 import { perspectives, pitchesOf, portfolioOf, adviceOf, growthOf } from "./perspective";
 import { technicalContext } from "./technical";
@@ -68,6 +70,9 @@ it("投递策略拒绝虚假指标、指令、无来源引用", () => {
     question: "如何处理重复退款请求？",
   };
   expect(adviceOf(advice, packet)).toEqual(advice);
+  const timeline=["将退款结果移到首句。","回放重复退款请求并检查流水。","接手独立模块后跟踪异常处理结果。"];
+  expect(adviceOf({...advice,timeline},packet)?.timeline).toEqual(timeline);
+  expect(adviceOf({...advice,timeline:[...timeline,"额外步骤"]},packet)?.timeline).toBeUndefined();
   for (const action of [
     "吞吐提高了90%。",
     "保证录用这位同学。",
@@ -236,6 +241,23 @@ it("同一项目的多个技能不能挤掉另一段经历，只发有限候选"
   expect(JSON.parse(body.messages.at(-1).content).candidates).toHaveLength(6);
 });
 
+it("只修复拒收行，不让补审替换已核验来源",async()=>{
+  const data=readingInput(packet);
+  data.entries[0].points[0].text="我负责设计订单去重接口，完成开发。";
+  data.entries[1].points[0].text="我负责实现退款回放工具，完成开发。";
+  const input={...data,entries:data.entries.map(e=>({...e,section:"项目",heading:e.heading??""})),extractFacts:true,awards:"",education:"",roles:packet.roles};
+  const good=["0.0","参与","常规","实现","无","工程","设计订单去重接口",""];
+  const fixed=["1.0","参与","常规","实现","无","未证实","实现退款回放工具",""];
+  const send=vi.fn().mockResolvedValueOnce(answer({slots:[],readings:[good,[...fixed.slice(0,6),"错误引文",""]]}))
+    .mockResolvedValueOnce(answer({readings:[fixed,["0.0","他人","无实现","未交付","无","未证实","",""]]}));
+  vi.stubGlobal("fetch",send);
+  const run=perspectives(packet,config,new Map(),new AbortController().signal,()=>{});
+  const result=await run.run("facts","核验","JSON",input,(raw,issue)=>extractEvidence(raw,input,issue),5000,true);
+  expect(result?.readingCount).toBe(2);
+  expect(result?.verified.map(v=>v.i)).toEqual([0,1]);
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
 it("事实结构失败仅补审一次，修复后可以复用", async()=>{
   const send=vi.fn().mockResolvedValueOnce(answer({})).mockResolvedValueOnce(answer({slots:[]}));
   vi.stubGlobal("fetch",send);
@@ -248,4 +270,25 @@ it("事实结构失败仅补审一次，修复后可以复用", async()=>{
   expect(await check()).toEqual([]);
   expect(send).toHaveBeenCalledTimes(2);
   expect(run.tasks[0]).toMatchObject({attempts:2,checks:["1:facts:slots"],state:"完成"});
+});
+
+it("跨经历主引文错误只补审一次，复用已核验结果",async()=>{
+  const send=vi.fn().mockResolvedValueOnce(answer({lead:{...lead,quote:"不在原文里的内容"},projects:[[lead,companion]]}))
+    .mockResolvedValueOnce(answer({lead:{...lead,entry:"0",point:"0"}}));
+  vi.stubGlobal("fetch",send);
+  const cache=new Map();
+  const make=()=>perspectives(packet,config,cache,new AbortController().signal,()=>{},true);
+  const run=make();
+  expect((await run.analyze())?.profile).toMatchObject({lead,projects:[[lead,companion]]});
+  expect(run.tasks[0]).toMatchObject({attempts:2,checks:["1:portfolio:quote"]});
+  await make().analyze();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+it("事实 JSON 修复与结构补审共用两次额度",async()=>{
+  const send=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({choices:[{message:{content:"{"}}]}))).mockResolvedValueOnce(answer({}));
+  vi.stubGlobal("fetch",send);
+  const run=perspectives(packet,config,new Map(),new AbortController().signal,()=>{},true);
+  await run.run("facts","核验","JSON",{},()=>undefined,5000);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(run.tasks[0]).toMatchObject({attempts:2,state:"本地补充",checks:[expect.stringMatching(/^1:json:truncated/)]});
 });

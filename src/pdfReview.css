@@ -602,6 +602,16 @@ footer a:hover {
   background: transparent;
   overflow: visible;
 }
+.pdf-work .oe-progress {
+  display: grid;
+  align-content: center;
+  min-height: min(47vw, 580px, 70dvh);
+  padding-inline: 0;
+  color: var(--progress-ink);
+}
+.pdf-work .oe-progress h2 {
+  font-size: clamp(21px, 2vw, 28px);
+}
 .pdf-work .oe-head {
   display: none;
 }

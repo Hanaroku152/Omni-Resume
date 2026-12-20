@@ -142,7 +142,7 @@ export function careerPlan(
     focusExisting && schedule.label === "日常实习"
       ? "按目标岗位分别准备实例，结合面试反馈调整投递顺序。"
       : schedule.later + (summerPlacement
-        ? " 暑期优先争取大厂核心团队的" + role + "实习，面试时确认能否独立负责一项新任务，以及如何验收。"
+        ? " 暑期优先争取能独立交付的" + role + "实习，面试时确认能否独立负责一项新任务，以及如何验收。"
         : ""),
   ];
   return {

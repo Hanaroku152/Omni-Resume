@@ -101,7 +101,7 @@ export function normalizedTotal(
 }
 
 export {compositeScore} from "./simulation";
-export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options: PlanningOptions = {}, date = new Date(), profile=candidateProfile(r.target,f.education??"",options,date), links?: Portfolio["projects"], growth?: GrowthChoice) {
+export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options: PlanningOptions = {}, date = new Date(), profile=candidateProfile(r.target,f.education??"",options,date), links?: Portfolio["projects"], growth?: GrowthChoice, rotations?: Portfolio["rotations"]) {
   const {sufficient: covered,...base} = reviewCoverage(r, incomplete);
   const source = f;
   const {entries, kept} = attributeEntries(source.entries, r.kinds);
@@ -116,8 +116,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   const directions = r.directions.map(({name,abilities,coverage,byJD}) => {
     const levels = directionLevels(abilities, byJD);
     if (coverage != null) coverage = directionCoverage(abilities, byJD);
-    const parts = abilities.map((a,i)=>row(a.name, a.weight * 100, levels[i] * a.weight * 100,
-      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : a.concrete ? "已有具体实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote));
+    const parts = abilities.flatMap((a,i)=>a.pending ? [] : [row(a.name, a.weight * 100, levels[i] * a.weight * 100,
+      levels[i] > a.level ? a.corroborated ? "多处独立实践，单项效果待验证" : a.concrete ? "已有具体实践，单项效果待验证" : "实际应用 · 同段另有相关交付，单项效果待验证" : a.label, a.excerpt || a.quote)]);
     const fit = parts.length ? [row(byJD ? "必备要求" : "方向实践", sum(parts,"max"),
       sum(parts,"earned"), byJD ? "结合方向实践与岗位必备要求评估" : "按方向核心实践评估", undefined, parts)] : [];
     return { name, abilities, fit, coverage, available: !!parts.length, byJD };
@@ -194,7 +194,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     const fact = evidence[i];
     if (!e.points.length) return;
     const text = fact.body;
-    if (!text.replace(/[，。；、,.\s]/g, "") && !r.checks.some(c=>c.entry===i && c.project)) return;
+    if (!text.replace(/[，。；、,.\s]/g, "") && !r.checks.some(c=>c.entry===i && (c.project || c.workEvidence))) return;
     const title = e.title.split(/[｜|]/)[0].trim() || "经历 " + (i + 1);
     const kind = r.kinds[i];
     // Recheck the surviving tasks locally. A model decision for the original
@@ -209,6 +209,13 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       // A formerly ambiguous quote must not become unique by deleting its source.
       return !source.entries[i].points.some((p,j)=>!retained[j] && p.includes(quote)) &&
         e.points.some(p=>p.includes(quote));
+    }).map(c=>{
+      if (c.id!=="M6") return c;
+      const remap=(point:number)=>retained.slice(0,point).filter(Boolean).length;
+      const w=c.workEvidence;
+      return {...c, workEvidence:w && retained[w.point] ? {...w,point:remap(w.point)} : undefined,
+        comments:c.comments?.map(comment=>({...comment,refs:comment.refs.map(ref=>
+          ref.point==null ? ref : {...ref,point:remap(ref.point)} )}))};
     })] : r.checks;
     const detail = fact.best;
     const scopedLimits = (owner=detail?.index, design=owner, validation=owner) =>
@@ -236,8 +243,8 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
             record.type,
           ),
           row("岗位相关性", 25, record.match, record.summary),
-          row(criteria.delivery,15,credited.output,record.live && record.delivered?"有交付记录，结合验证与指标评分":credited.output>=13?"有对照验证，未确认实际上线或使用情况":"结合实际验证、可量化结果和交付状态评分",proof?.verified?e.points[proof.index]:undefined),
-          row("技术难度", 15, credited.depth, proof?.observational ? "有实现与实际指标，缺少同条件对照" : proof?.verified ? "有实现与验证依据" : proof?.mechanism ? "有实现线索，验证不足" : "尚缺可核验的实现", proof?.depth ? e.points[proof.index] : undefined),
+          row(criteria.delivery,15,credited.output,record.live && record.delivered?"有交付记录，结合验证与指标评分":credited.output>=13?"有对照验证，未确认实际上线或使用情况":"结合实际验证、可量化结果和交付状态评分",record.deliveryQuote ?? (proof?.verified?e.points[proof.index]:undefined)),
+          row("技术难度", 15, credited.depth, record.designQuote ? "根据本人实现与设计取舍评估" : proof?.observational ? "有实现与实际指标，缺少同条件对照" : proof?.verified ? "有实现与验证依据" : proof?.mechanism ? "有实现线索，验证不足" : "尚缺可核验的实现", record.designQuote ?? (proof?.depth ? e.points[proof.index] : undefined)),
         ]),
         entry: i,
         work: record,
@@ -264,7 +271,7 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     Number(b.work?.relevant)-Number(a.work?.relevant) ||
     (b.work?.merit ?? 0)-(a.work?.merit ?? 0) ||
     a.name.localeCompare(b.name) || (a.work?.title ?? "").localeCompare(b.work?.title ?? ""));
-  const placements = placementRepresentatives(work.flatMap(l=>l.work?.merit ? [l.work] : []),f.entries);
+  const placements = placementRepresentatives(work.flatMap(l=>l.work?.merit ? [l.work] : []),f.entries,rotations);
   const allJobs = work.filter(l=>placements.has(l.entry!));
   const history = allJobs.map(l=>l.work!);
   const jobs = allJobs.slice(0,3);
@@ -599,6 +606,14 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
   return {
     career,
     qualityTrace: {
+      // v2: totals in tenths, all candidate jobs before deduplication, then scenario scores.
+      scoring: [
+        [2, Math.round((core ?? 0)*10), Math.round((total ?? 0)*10)],
+        ...work.flatMap(l=>l.work ? [[10,l.entry ?? 0,Number(placements.has(l.entry!)),Number(jobs.includes(l)),
+          l.work.merit,l.work.reviewed?.merit ?? l.work.merit,l.work.depth,Number(l.work.measured),Number(!!l.work.delivered),Number(l.work.modelDepth!=null)]] : []),
+        ...directions.map((d,i)=>[30,i,d.coverage ?? 0,...d.abilities.filter(a=>a.scoped).map(a=>Math.round(a.level*100))]),
+        ...scenarios.map((s,i)=>[20+i,Math.round((s.total ?? 0)*10),...s.scores.map(v=>v??0)]),
+      ],
       // entry, model levels, grounded levels, points
       projects: grades.map(g=>[g.entry,...(g.modelLevels ?? r.checks.find(c=>c.entry===g.entry && c.project)?.project?.levels ?? Array(6).fill(0)),...g.levels,g.value]),
       work: records.map(w=>[w.entry ?? 0, w.responsibility ?? 4,Number(w.owned),w.ownership ?? 0,w.reviewed?.ownership ?? w.ownership ?? 0]),
@@ -651,8 +666,11 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
       });
       return {name:name || "目标岗位", specialties, byJD, hasJD:requirements.length>0, available, scores,
         strengths:names(.75,2), verified:abilities.filter(a=>a.level===1 && !a.scoped).map(a=>a.name),
-        core:abilities.filter(a=>a.scoped && a.level>=.9).map(a=>a.name),transferable:names(.5,.75),
-        applied:names(.75,.9), missing:names(0,.75), requirements, jdMatch};
+        specialized:abilities.filter(a=>a.scoped && a.level===1).map(a=>a.name),
+        core:abilities.filter(a=>a.scoped && a.level>=.9 && a.level<1).map(a=>a.name),transferable:names(.5,.75),
+        applied:names(.75,.9),
+        pending:abilities.filter(a=>a.label==="未核实实践" && !a.track).map(a=>a.name),
+        missing:abilities.filter(a=>a.level<.75 && a.label!=="未核实实践").map(a=>a.name), requirements, jdMatch};
     }),
     scenarios,
     applications, growthOptions,

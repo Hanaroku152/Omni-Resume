@@ -2,18 +2,6 @@ import type { Note } from "./manuscript";
 import { issueCode } from "./proofAdvice";
 import { contradictsBaseline } from "./structure";
 
-const priorities: [RegExp, RegExp][] = [
-  [
-    /agent|智能体/i,
-    /工具调用|任务编排|副作用|失败恢复|调试集|成功率|泛化|评测集/,
-  ],
-  [/后端|服务端/, /并发|幂等|事务|原子性|一致性|压测|故障恢复/],
-  [/前端/, /LCP|INP|首屏|渲染|交互|缓存|网络|无障碍/i],
-  [/infra/i, /显存|硬件|吞吐|尾延迟|批量|并发|TTFT|GPU/i],
-  [/搜广推|推荐|搜索|广告/, /曝光|负采样|特征|预测时|线上收益|A\/B|排序/],
-  [/测试|测开/, /断言|漏报|重试|复现|误报|回归|缺陷/],
-  [/大模型算法|LLM\s*算法/i, /同源|泄漏|泛化|消融|基线|训练集|切分|数据划分/],
-];
 const generic =
   /^(?:建议|请|可以)?(?:进一步)?(?:量化成果|补充技术细节|使用STAR法则|突出个人贡献|补充数据|优化表达|精简内容|已有对照数据|保留负载规模|前后对比清楚)[。！]?$/i;
 const repeated = new Set([
@@ -40,10 +28,7 @@ function protectedNote(n: Note) {
 }
 
 // Select existing objects only. Keep the original anchors, edit and review state together.
-export function curate(notes: Note[], roles: string[], pages = 1, originals?:ReadonlyMap<string,string>, funnel?:number[]) {
-  const focus = roles.map(
-    (r) => priorities.find(([pattern]) => pattern.test(r))?.[1],
-  );
+export function curate(notes: Note[], _roles: string[], pages = 1, originals?:ReadonlyMap<string,string>, funnel?:number[]) {
   const chosen = new Set<Note>();
   const seen = new Set<string>();
   const themes = new Set<string>();
@@ -69,16 +54,15 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
       peer.body.includes(value) && !anchors(n).some(x=>target.includes(x));
   }
   const rows = notes.filter(n=>{
-    if (n.type==="亮点" || n.type==="核对" || n.severity==="优先") return true;
+    if (n.impact || n.type==="亮点" || n.type==="核对" || n.severity==="优先") return true;
     const source = originals?.get(line(n) ?? "") || n.quote;
     return !source || !contradictsBaseline(n.body,source,n.quote);
   }).map(n => {
-    const text = n.title + n.body;
     const topic = issueCode(n);
     const id = line(n);
     const rank =
       (n.impact ? (n.impact==="core" ? 15 : n.impact==="minor" ? -4 : 20)
-        : (focus[0]?.test(text) ? 2 : focus.some((f) => f?.test(text)) ? 1 : 0)) +
+        : 0) +
       (n.edit?.draft ? 4 : n.edit ? 1 : 0) +
       (n.rule === "L2" && n.targets?.some(t=>t.boxes.length) ? 5 : 0) +
       (n.rule==="M4" && n.quote && /拆|前置|先写|合并|删/.test(n.body) ? 3 : 0) -
@@ -96,6 +80,14 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
     if (!line(a) || line(a)!==line(b) || !a.quote || !b.quote ||
         a.type==="核对" || b.type==="核对" || a.type==="亮点" || b.type==="亮点") return false;
     if(displaced(a,b)) return true;
+    // Two reviewers may quote the full sentence and the metric respectively.
+    if (a.rule!==b.rule && [a.rule,b.rule].includes("proof") &&
+        [a,b].every(n=>/样本|评测集|统计口径|统计方式/.test(n.body))) {
+      const shorter = a.quote.length<b.quote.length ? a.quote : b.quote;
+      const metric = shorter.match(/[\u4e00-\u9fff]{1,10}(?:率|准确性)(?:达|为)?\s*(\d+(?:\.\d+)?%)/);
+      if (metric && a.quote.includes(shorter) && b.quote.includes(shorter) &&
+          a.body.includes(metric[1]) && b.body.includes(metric[1])) return true;
+    }
     const x=compact(a.quote), y=compact(b.quote);
     if (Math.min(x.length,y.length)<6 || !(x.includes(y)||y.includes(x))) return false;
     // A batch finding may expand a shorter note with a second quotation.
@@ -135,7 +127,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
     if (topic && repeated.has(topic)) themes.add(topic);
     if (n.entry != null) entries.add(n.entry);
   }
-  for (const row of rows) if (protectedNote(row.n)) take(row);
+  for (const row of rows) if (protectedNote(row.n) || row.n.impact==="core") take(row);
   const room = Math.max(0, budget - chosen.size);
   for (const positive of [false, true]) {
     const represented = new Set<number>();
@@ -143,7 +135,7 @@ export function curate(notes: Note[], roles: string[], pages = 1, originals?:Rea
     const pending = rows.filter(
       ({ n }) =>
         (n.type === "亮点") === positive &&
-        !protectedNote(n) &&
+        !chosen.has(n) && !protectedNote(n) &&
         (n.edit || !generic.test(n.body.replace(/\s/g, ""))),
     );
     const weight = ({ n, rank }: (typeof rows)[number]) =>

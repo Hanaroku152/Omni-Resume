@@ -140,18 +140,8 @@ function readEntry(points: string[], opinion?: Decision) {
   )
     return fallback(points, opinion);
   // Only the anchored concern can produce an edit or a projected gain.
-  const padding =
-    levels[4] === Math.min(...levels) &&
-    levels[4] < 4 &&
-    /铺垫|前半|前文|开头|前段/.test(opinion.note) &&
-    /埋没|后文|后半|重点|直接写|删去|删掉/.test(opinion.note);
-  const focus = padding ? 4 : levels.indexOf(Math.min(...levels));
-  // One removable preamble is one edit. Do not multiply it across the
-  // remaining axes when the review confirms the core action is already there.
-  const independent = padding
-    ? levels.map((n, i) => (i === 4 ? n : Math.max(4, n)))
-    : levels;
-  return independent.map(
+  const focus = levels.indexOf(Math.min(...levels));
+  return levels.map(
     (level, i): Evidence =>
       i === focus && level < 4
         ? {
@@ -159,13 +149,7 @@ function readEntry(points: string[], opinion?: Decision) {
             quote: opinion.quote,
             reason: opinion.note,
             advice: opinion.note,
-            repairable:
-              (i === 0 ||
-                i === 4 ||
-                /删去|删掉|前置|合并重复|拆成|拆分|移到/.test(opinion.note)) &&
-              !/补充|补上|补写|补齐|若有|如果|需核实|核对|确认后/.test(
-                opinion.note,
-              ),
+            repairable: opinion.editNow ?? (i === 0 || i === 4),
           }
         : { level },
   );

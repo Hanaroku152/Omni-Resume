@@ -10,6 +10,11 @@ const note = (id: string, body: string, options: Partial<Note> = {}): Note => ({
   ...options,
 });
 import { contradictsBaseline } from "./structure";
+it("相同统计问题命中整句和子句时只保留一次",()=>{
+  const full=note("a","82.7% 的统计口径待说明",{rule:"M2",quote:"响应时间缩短，数据准确性达82.7%"});
+  const part=note("a","82.7% 缺少样本量",{rule:"proof",quote:"数据准确性达82.7%"});
+  expect(curate([full,part],[])).toHaveLength(1);
+});
 it("单点性能不强求基线，真实改善仍可追问",()=>{
   const ask="未给出对照基线，无法判断变化。";
   expect(contradictsBaseline(ask,"固定负载下 P99 延迟为 50ms")).toBe(true);
@@ -65,7 +70,7 @@ it.each([
   ["测试开发", "补回归断言"],
   ["大模型算法", "说明同源样本切分"],
 ])("%s 的主要技术问题不能被排版建议挤掉", (role, body) => {
-  const key = note("last", body);
+  const key = note("last", body, {impact:"core"});
   const result = curate([...noise, key], [role]);
   expect(result).toContain(key);
   expect(result).toHaveLength(5);

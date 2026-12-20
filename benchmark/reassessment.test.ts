@@ -23,6 +23,7 @@ const model = {baseUrl:"https://mock.invalid/v1",model:"offline",apiKey:""};
 type ReplyInput = {
   entries:{points:string[];entry:number}[];
   pages?:{lines:{text:string}[]}[];
+  roleCriteria?:{role:string;core:string[]}[];
   jd?:string;batchReview?:boolean;technicalReading?:boolean;
   portfolio?:boolean;strategy?:boolean;pointReviews?:unknown;
 };
@@ -39,13 +40,14 @@ function reply(x:ReplyInput) {
     return {strength:"你在「晨风」中"+x.entries[j].points[0]+"。",strengthRefs:[j+".0"],
       improvement:"「晚霞」里的上传重试还没交代怎样处理重复请求。",improvementRefs:[i+".0"]};
   }
-  return {reviews:x.entries.map(({points},entry)=>{
+  const absent=x.roleCriteria?.flatMap(({role,core})=>core.map(name=>({role,name})));
+  return {absent,reviews:x.entries.map(({points},entry)=>{
     const quote=points[0];
     const r={point:0,quote,state:"pass",note:"依据可回查"};
     if(!x.batchReview)return {...r,index:entry};
     const findings=quote.includes("上传重试")?[{title:"说明重试边界",dimension:"语言表达",
       body:"说明上传重试时如何处理重复请求。",refs:[{point:0,quote:"上传重试"}]}]:[];
-    return {entry,M1:r,M2:r,M4:r,M6:r,checked:[0],findings};
+    return {entry,M1:r,M2:r,M4:r,M6:{...r,responsibility:2,designDepth:9,workEvidence:{point:0,quote,fit:18,scope:6,delivery:7,measured:false,live:false}},checked:[0],findings};
   })};
 }
 

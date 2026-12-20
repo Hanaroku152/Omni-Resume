@@ -15,7 +15,7 @@ type Props = {
   error: string;
   stale: boolean;
   refreshing?: boolean;
-  onMinimize: () => void;
+  onMinimize?: () => void;
   onSkipSummary:()=>void;
   onStop: () => void;
   onRetry: () => void;
@@ -242,9 +242,7 @@ export function ReviewProgress({
         {busy ? (
           <>
             {active?.id==="synthesis" ? <button onClick={onSkipSummary}>跳过综合解读</button> : <button onClick={onStop}>停止请求</button>}
-            <button className="oe-background" onClick={onMinimize}>
-              后台运行
-            </button>
+            {onMinimize && <button className="oe-background" onClick={onMinimize}>后台运行</button>}
           </>
         ) : (
           <>

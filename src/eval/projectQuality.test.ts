@@ -106,6 +106,29 @@ const report = (entries: Entry[], rows: Decision[] = [], role = "后端开发") 
     planning: {},
   }).assess(rows, [], true).score.groups[1];
 
+it("同一引文能证明可用功能时，不因验证不足连带清零",()=>{
+  const e=job("设计并实现订单回溯工具，支持按流水号还原订单状态。");
+  const usage=[0,"支持按流水号还原订单状态"];
+  const rows=batch(e,{levels:[2,2,2,2,1,1],method:[0,"设计并实现订单回溯工具"],test:usage,impact:usage}).rows;
+  const trace=beginEvaluation({facts:facts([e]),target,planning:{}}).assess(rows,[],true).score.qualityTrace;
+  expect(trace.projects[0][12]).toBe(1);
+});
+
+it("技术深度随模型判断变化，无法核对的引文不生效",()=>{
+  const point="负责设计离线编辑的合并协议，采用操作日志处理并发冲突。";
+  const e={...job(point),group:"实习经历",title:"示例科技 | 研发实习生"};
+  const packet=prepare([e],target);
+  function trace(designDepth:number,quote="设计离线编辑的合并协议"){
+    const rows=readItem(evidence(packet,[],facts([e])),packet.entries[0],{
+      M6:{point:0,quote,state:"pass",responsibility:2,designDepth,note:"承担合并协议设计"}
+    }).rows;
+    return beginEvaluation({facts:facts([e]),target,planning:{}}).assess(rows,[],true).score.qualityTrace.scoring[1];
+  }
+  expect(trace(12).slice(6)).toEqual([12,0,0,1]);
+  expect(trace(7)[6]).toBe(7);
+  expect(trace(16)[9]).toBe(0);
+  expect(trace(12,"未出现的语句")[9]).toBe(0);
+});
 it("核验后的模块职责参与评分，无效引文回退到原有判断",()=>{
   const point="负责开发订单服务，设计去重协议并实现幂等校验，重放请求验证无重复订单。";
   const e={...job(point),group:"实习经历",title:"示例科技 | 后端开发实习生"};
@@ -426,4 +449,36 @@ it("独立项目不改变两段对口大厂交付的画像和勋章", () => {
   expect(next.groups[0].score).toBe(first.groups[0].score);
   expect(first.extra?.lines.some((x) => x.symbol === "work")).toBe(true);
   expect(next.extra?.earned).toBe(first.extra?.earned);
+});
+
+it("末条多一个闭括号时仅修复结构，拒绝截断、多对象及二次损坏",()=>{
+  const row={entry:0,quote:'内容含 }]} 和 "引号"'};
+  const raw='{"reviews":['+JSON.stringify(row)+'}]}';
+  expect(parseBatchReply(raw)).toEqual({reviews:[row]});
+  for(const invalid of [raw+"{}",raw.slice(0,-1),raw.slice(0,-2)+"}]}"])
+    expect(()=>parseBatchReply(invalid)).toThrow(SyntaxError);
+});
+it("项目与精简协议均提供可解析且同层的完整示例",async()=>{
+  const {batchInstructions}=await import("./batchReview");
+  for(const compact of [true,false]){
+    const prompt=batchInstructions(true,compact);
+    const parsed=JSON.parse(prompt.split("仅输出 JSON ").at(-1)!);
+    expect(parsed.project).toBeUndefined();
+    const [review]=parsed.reviews;
+    expect(review.project.levels).toHaveLength(6);
+    expect(review.M4.writing).toHaveLength(5);
+    expect(review.M6.responsibility).toBe(2);
+    expect(!!review.M1.assessment).toBe(!compact);
+  }
+});
+
+it("已关联的项目引文允许跨小标题，按同一任务的独立验证与收益计分",()=>{
+  const points=["仅参与早期调研，后来独立重写调度逻辑","回放验证：同流量下丢单率降到千分之一","生产观察：已合并并投入使用，每天节约两小时"];
+  const entry={id:"demo",title:"调度平台",group:"项目",points};
+  const raw={sameTask:true,levels:[3,4,3,4,4,3],method:[0,"独立重写调度逻辑"],test:[1,points[1]],impact:[2,points[2]]};
+  const review=projectReview(raw,points)!;
+  expect(assessProject(entry,0,[],entryEvidence(entry),review)?.levels).toEqual(raw.levels);
+  expect(projectReview({...raw,test:null},points)).toBeUndefined();
+  expect(projectReview({...raw,sameTask:false},points)).toBeUndefined();
+  expect(projectReview({...raw,impact:[1,points[2]]},points)).toBeUndefined();
 });

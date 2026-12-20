@@ -1,3 +1,7 @@
+import { readItem } from "./batchReview";
+import { prepare } from "./judge";
+import { evidence } from "./deep";
+import { beginEvaluation } from "./scoring/evaluate";
 import { expect, it } from "vitest";
 import { evaluate, type Entry, type Facts } from "./engine";
 import { scoreReport } from "./competition";
@@ -15,13 +19,28 @@ const bench = [
 function job(role:string, task:string, org="腾讯", id="one"): Entry {
   return {id, group:"实习", title:org+" | "+role+"实习", points:[task]};
 }
-function score(role:string, entries:Entry[], stage="日常实习") {
+function score(role:string, entries:Entry[], stage="日常实习", rotations?:import("./perspective").Portfolio["rotations"]) {
   const f:Facts={entries, skills:"",contact:true,layout:[],placeholders:0,bodyPt:10,
     lineRatio:1.5,boldRatio:8,dateErrors:0,stable:true,education:"大学 本科 计算机科学与技术"};
   const ev=evaluate(f,{roles:[role],stage,needs:[]});
-  const r=scoreReport(ev,f,false,{},new Date(2026,8,1));
+  const r=scoreReport(ev,f,false,{},new Date(2026,8,1),undefined,undefined,undefined,rotations);
   return {w:assessWork(entries[0],ev),work:r.groups[0],report:r,bonus:r.extra?.earned??0};
 }
+
+
+it.each(bench)("%s 相邻任期的不同交付须有双向引文且雇主不重复加分",(role,body)=>{
+  const a=job(role,"独立负责"+body,"腾讯","a");
+  const b=job(role,"负责开发平台接口，完成灰度上线。","腾讯","b");
+  a.heading=a.title+" | A组 | 2025.01 - 2025.04";
+  b.heading=b.title+" | B组 | 2025.05 - 2025.09";
+  for(const stage of ["日常实习","暑期实习","应届校招","社招","转岗"]) {
+    const base=score(role,[a,b],stage);
+    const next=score(role,[a,b],stage,[[{entry:0,point:0,quote:a.points[0].slice(0,10)},{entry:1,point:0,quote:"开发平台接口"}]]);
+    expect(base.report.qualityTrace.work).toHaveLength(1);
+    expect(next.report.qualityTrace.work).toHaveLength(2);
+    expect(next.bonus).toBe(base.bonus);
+  }
+});
 
 it.each(bench)("%s 对照岗位、贡献及尚未执行的计划",(role,body)=>{
   const jobFor=(prefix:string)=>job(role,prefix+body);
@@ -125,4 +144,23 @@ it("岗位名称与实做方向不同时，跨分句识别 Agent 的任务执行
   expect(info.relevant).toBe(true);
   expect(info.owned).toBe(true);
   expect(info.skills).toContain("执行控制");
+});
+it.each(bench)("%s 工作评价以已核实的任务为准，跨五阶段复用评分尺度",(role)=>{
+  const quote="将灰度实例的请求按租户隔离，故障期间只暂停单个租户";
+  const e=job(role,quote);
+  const facts:Facts={entries:[e],skills:"",contact:true,layout:[],placeholders:0,bodyPt:10,
+    lineRatio:1.5,boldRatio:8,dateErrors:0,stable:true};
+  for (const stage of ["日常实习","暑期实习","应届校招","社招","转岗"]) {
+    const target={stage,roles:[role],needs:[]};
+    const packet=prepare([e],target);
+    const M6={point:0,quote,state:"pass",note:"写清了影响范围和实际动作。",responsibility:2,designDepth:12,
+      workEvidence:{point:0,quote,fit:21,scope:8,delivery:10,measured:false,live:false}};
+    const read=(value:typeof M6)=>readItem(evidence(packet,[],facts),packet.entries[0],{M6:value,checked:[0],findings:[]}).rows.find(c=>c.id==="M6")!;
+    const row=read(M6);
+    expect(row.workEvidence).toEqual(M6.workEvidence);
+    const {r}=beginEvaluation({facts,target,planning:{}}).assess([row],[],true);
+    const w=assessWork(e,r,undefined,undefined,0);
+    expect(w).toMatchObject({modelDepth:12,match:21,output:10,owned:true,hasWorkEvidence:true});
+    expect(read({...M6,workEvidence:{...M6.workEvidence,quote:"其他模块的成果"}}).workEvidence).toBeUndefined();
+  }
 });

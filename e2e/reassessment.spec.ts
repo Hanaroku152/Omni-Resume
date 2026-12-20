@@ -16,16 +16,29 @@ for (const pdf of [false, true]) {
       await page.locator(".review-trigger").click();
     }
     let fail = false, batches = 0, visual = 0;
+    let repaired = false;
+    let brokenBatch = "", brokenCalls = 0;
     const panel=page.locator(".oe-dialog");
     await requestStubReview(page, async route=>{
       const data=route.request().postDataJSON().messages[1].content;
       if (Array.isArray(data)) visual++;
       else if (JSON.parse(data).batchReview) {
         batches++;
+        if (batches===1) brokenBatch=data;
+        if (data===brokenBatch && !repaired) {
+          const prompt=route.request().postDataJSON().messages[0].content;
+          brokenCalls++;
+          if (brokenCalls===2) expect(prompt).toContain("完整闭合");
+          if (brokenCalls<=2) return route.fulfill({json:{choices:[{message:{content:'{"reviews":['}}]}});
+          expect(prompt).toContain("精简补审");
+          expect(prompt).toContain("上次 JSON");
+          repaired=true;
+        }
         if (fail) return route.fulfill({status:400,body:"offline"});
       }
       await reviewAnswer(route);
     });
+    await expect(page.locator(pdf ? ".pdf-work .oe-dialog[open]" : ".oe-dialog:modal")).toBeVisible();
     const open=async()=>{
       const tab=page.waitForEvent("popup");
       await panel.getByRole("button",{name:"查看报告"}).click();
@@ -33,6 +46,7 @@ for (const pdf of [false, true]) {
     };
     const first=await open();
     await expect(first.locator(".scoreGauge .center b")).toHaveText(/\d/);
+    expect(repaired).toBe(true);
     await first.close();
     const again=page.getByRole("button",{name:/重新评测/}).first();
     await again.click();

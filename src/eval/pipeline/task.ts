@@ -1,3 +1,4 @@
+import { ReplySyntaxError } from "../ai/gateway";
 import { judgeRules, requiredReview } from "../scoring/policy";
 import type { TokenUsage } from "../ai/usage";
 export type Task = {
@@ -66,4 +67,33 @@ export function fallbackNotice(ids: string[]) {
   ]
     .filter(Boolean)
     .join("。");
+}
+
+// One budget across transport errors, malformed JSON and missing evidence.
+export async function requestJson<T>(
+  task: Task, signal: AbortSignal, limit: number, send: (hint:string)=>Promise<T>,
+) {
+  let hint = "";
+  for (;;) {
+    signal.throwIfAborted();
+    task.attempts = (task.attempts ?? 0) + 1;
+    try {
+      return await send(hint);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof SyntaxError)) throw error;
+      const detail = error instanceof ReplySyntaxError ? error : undefined;
+      const location = detail?.offset == null ? "" : ":"+detail.offset;
+      (task.checks ??= []).push(task.attempts+":json"+(detail ? ":"+detail.kind+location : ""));
+      const fix = {
+        envelope:"接口响应异常。", empty:"上次回复为空。",
+        escape:"转义字符串内的双引号、反斜杠及换行。",
+        string:"检查每个字符串的结束引号。", truncated:"缩短评语，完整闭合所有数组与对象。",
+        bracket:"检查每一层闭括号，尤其是 reviews 数组末尾。",
+        separator:"检查字段间的逗号和键后的冒号。", syntax:"检查字段名与字符串的双引号。"
+      }[detail?.kind ?? "syntax"];
+      if (task.attempts >= limit) throw error;
+      hint = "\n上次 JSON 无法解析"+(detail?.offset == null ? "" : "（字符偏移 "+detail.offset+"）")+"。"+fix+"仅返回一个完整 JSON 对象，不加前言和代码围栏。";
+    }
+  }
 }

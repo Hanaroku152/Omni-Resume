@@ -24,7 +24,7 @@ export function overview(
     if (!related.length) return "目前的工作经历与目标方向联系较少";
     if (!owned.length) return "有对口经历，个人承担的工作还不够清楚";
     if (outcomes.length === work.length)
-      return "各段经历都很对口，个人职责和成果也交代得很清楚";
+      return "对口经历中能看出个人职责和交付记录";
     if (work.some(w=>w.transferable)) return "有直接对口的交付，其他岗位中也有可迁移的工程经验";
     if (related.length < work.length)
       return "有对口经历，其他经历与目标岗位的关联稍弱";

@@ -59,7 +59,7 @@ export async function reviewAnswer(route: Route) {
   const answer = data.pointReview
     ? { checked: data.entries[0].points.map((_:string,i:number)=>i), findings:[] }
     : data.jd ? {requirements:[{label:"Redis",bonus:false}]}
-    : {reviews: (image ? data.pages : data.entries).map((item:any,index:number)=>({
+    : {absent:data.roleCriteria?.flatMap(({role,core}:{role:string;core:string[]})=>core.map(name=>({role,name}))),reviews: (image ? data.pages : data.entries).map((item:any,index:number)=>({
         index, state:"pass", note:"依据可回查",
         assessment:image ? "标题和正文之间有清楚的层次。" : undefined,
         quote:(image ? item.lines.map((l:any)=>l.text) : item.points)

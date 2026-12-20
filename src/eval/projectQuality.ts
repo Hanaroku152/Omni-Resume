@@ -37,6 +37,12 @@ function grounded(
     levels.some((l) => !Number.isInteger(l) || l < 0 || l > 5)
   )
     return;
+  if (review.sameTask) {
+    if ([method,test,impact].some(s=>s && !originalQuote(e.points[s.point]??"",s.quote))) return;
+    if (!levels[3] || (levels[4] && !test) || (levels[5] && !impact)) return;
+    return {levels,method:method.point,test:test?.point,impact:impact?.point};
+  }
+  // Compatibility with saved judgments without task attribution.
   function usable(span: typeof method) {
     const line = e.points[span.point];
     if (!line || pointRole(line) !== "正文" || !originalQuote(line, span.quote))
@@ -84,7 +90,7 @@ function grounded(
     test &&
     (test.quote.includes(impact.quote) || impact.quote.includes(test.quote))
   )
-    levels[5] = levels[4] < 2 ? 0 : Math.min(levels[5], 2);
+    levels[5] = Math.min(levels[5], levels[4] < 2 ? 1 : 2);
   if (
     used &&
     /^(?:仅在本地部署|已部署|已上线)[。！]?$/.test(impact.quote.trim())

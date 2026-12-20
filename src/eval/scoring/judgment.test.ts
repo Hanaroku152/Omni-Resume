@@ -134,6 +134,7 @@ describe("模型举证，代码计分", () => {
                   ],
                 }
               : {
+                  matches:[{role:"后端开发",entry:0,point:0,quote:method,skills:{"服务开发":3}}],
                   reviews: [
                     {
                       index: 0,
