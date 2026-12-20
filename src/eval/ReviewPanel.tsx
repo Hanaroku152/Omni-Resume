@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import {
   defaults, reviewModels, settings,
-  remember, sessionMode,
+  remember,
   privacyCopy,
   type Settings,
 } from "./models";
@@ -150,9 +150,7 @@ export function ReviewPanel({
       if (!live || !profile) return;
       setStored(profile);
       setKeepKeys(true);
-      if (!sessionMode()) {
-        setSettings(profile.settings);
-      }
+      setSettings(profile.settings);
     }).catch(() => {
       if (live) setError("没能读取上次的配置，这次可以手动填写。");
     }).finally(() => { if (live) setLoadingProfile(false); });
@@ -175,9 +173,11 @@ export function ReviewPanel({
         setStored({settings: saved, mode});
         remember(active,mode);
       }
+      return true;
     } catch {
       setKeepKeys(remove);
       setError(remove ? "未能清除，请在浏览器中清除此站点的数据。" : "浏览器无法保存，仍可在本页评测。");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -491,10 +491,16 @@ export function ReviewPanel({
   const savedCurrent = stored?.mode === mode && !stored.needsMigration && stored.settings.shared === settingsValue.shared &&
     savedKey("text") && stored.settings.text.model === config.model &&
     (shared || (savedKey("vision") && stored.settings.vision.model === vision.model));
-  const shouldSave = keepKeys && configured && !savedCurrent;
+  // Remembering credentials is independent of provider availability.
+  const complete = [config, vision].every(c => c.apiKey.trim() && c.baseUrl.trim() && c.model.trim());
+  const changedKey = !savedKey("text") || (!shared && !savedKey("vision"));
+  const shouldSave = keepKeys && !loadingProfile && complete && !savedCurrent && (changedKey || configured);
   useEffect(() => {
-    if (shouldSave && !saving) void updateProfile(false);
-  }, [shouldSave, saving]);
+    if (!shouldSave || saving) return;
+    if (editingKey && (editingKey === "text" ? textCheck : visionCheck).pending) return;
+    const timer = window.setTimeout(() => void updateProfile(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [shouldSave, saving, editingKey, textCheck.pending, visionCheck.pending, settingsValue]);
   const rememberControl = <label className="oe-remember" title="只建议在私人设备上勾选。取消勾选会清除保存的 Key，本页仍可继续使用。">
     <input type="checkbox" checked={keepKeys} disabled={saving} onChange={e=>{
       setKeepKeys(e.target.checked);
@@ -512,7 +518,11 @@ export function ReviewPanel({
     tasks.some(blocksScore) ? "重试评测" :
     comments !== null ? "查看报告" : error ? "重试评测" : "";
   useEffect(()=>onStatus(status),[status,onStatus]);
-  const dismiss = () => embedded && advanced ? setAdvanced(false) : close();
+  const dismiss = async () => {
+    if (saving || (shouldSave && !(await updateProfile(false)))) return;
+    if (embedded && advanced) setAdvanced(false);
+    else close();
+  };
   const content = (
     <dialog
       open={inline || undefined}

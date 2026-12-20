@@ -5,7 +5,8 @@ import { probe } from "./models";
 
 function failure(e: unknown) {
   if (e instanceof ProviderError) {
-    if (e.code === 401 || e.code === 403) return "请检查 Key 和模型权限";
+    if (e.code === 401) return "Key 验证失败，请检查或更换";
+    if (e.code === 403) return "访问被拒绝，请检查模型权限";
     if (e.code === 429) return "请求太频繁，稍后再试";
     if (e.code === 402) return "请检查账户余额";
     if (e.code === 404) return "请检查接口和模型名";

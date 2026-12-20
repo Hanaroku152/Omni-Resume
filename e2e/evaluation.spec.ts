@@ -1176,6 +1176,33 @@ test("视觉故障只补审图片，日志静默保存至本机",async({page})=>
   expect(records[1].tasks).toContainEqual(expect.objectContaining({id:"M3",cause:"限流"}));
 });
 
+test("记住新 Key 后即使试连失败或立即关闭，也不恢复旧 Key", async ({page})=>{
+  const calls=await mockChecks(page);
+  const panel=page.locator(".oe-setup");
+  const key=panel.getByLabel("图文 API Key");
+  const open=async()=>{
+    await page.goto("/");
+    await page.locator(".review-trigger").first().click();
+  };
+  await open();
+  await panel.getByRole("checkbox",{name:/记住我的 Key/}).check();
+  await key.fill("old-test");
+  await expect(panel.locator(".oe-main")).toBeEnabled();
+  await key.fill("denied");
+  await key.blur();
+  await expect(panel.getByText("Key 验证失败，请检查或更换")).toBeVisible();
+  await expect(panel.locator(".oe-main")).toBeDisabled();
+  await open();
+  await expect(panel.getByText("Key 验证失败，请检查或更换")).toBeVisible();
+  calls.length=0;
+  await key.fill("replacement-test");
+  await key.press("Escape");
+  await expect(panel).toBeHidden();
+  await open();
+  await expect(panel.locator(".oe-main")).toBeEnabled();
+  expect(calls).toEqual(["Bearer replacement-test"]);
+});
+
 test("图文共用一个 Key，刷新后仅试连一次，切换服务时清空凭据", async ({page})=>{
   const calls = await mockChecks(page);
   const panel = page.locator(".oe-setup");
@@ -1189,6 +1216,9 @@ test("图文共用一个 Key，刷新后仅试连一次，切换服务时清空�
   await key.fill("shared-test");
   await key.blur();
   await expect(key).toHaveAttribute("placeholder","********");
+  // The saved indicator can now appear before the debounced probe starts.
+  await expect(panel.locator(".oe-main")).toBeEnabled();
+  expect(calls).toEqual(["Bearer shared-test"]);
   await open();
   await expect(panel.locator(".oe-main")).toBeEnabled();
   expect(calls).toEqual(["Bearer shared-test","Bearer shared-test"]);
