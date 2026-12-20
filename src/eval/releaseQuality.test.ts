@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { mask, parseReply } from "./judge";
 import { curate } from "./curate";
-import { comparable } from "./scoreHistory";
+import { chronological } from "./scoreHistory";
 import { scanLoad } from "./scanLoad";
 import { incompleteDraft } from "./proofReading";
 import { readEdits } from "./synthesis";
@@ -27,11 +27,10 @@ test.each(["后端开发","前端开发","测试开发","AI Infra","Agent 开发
   expect(result.some(x=>x.title==="样本独立性")).toBe(true);
 });
 
-test("历史口径缺失时不画趋势，岗位或模型不同不比较",()=>{
-  const point={time:1,score:90};
-  expect(comparable(point,point)).toBe(false);
-  expect(comparable({...point,scope:"a"},{...point,scope:"b"})).toBe(false);
-  expect(comparable({...point,scope:"a"},{...point,scope:"a"})).toBe(true);
+test("不同条件和无指纹的历史记录按时间排列，不改写原始记录",()=>{
+  const points=[{time:3,score:96,scope:"b"},{time:1,score:90},{time:2,score:96.6,scope:"a"}];
+  expect(chronological(points).map(p=>p.score)).toEqual([90,96.6,96]);
+  expect(points[0].time).toBe(3);
 });
 test("连续长段与小字号叠加，缺少实测行数则不推断",()=>{
   const facts={stable:true,entries:[{points:Array(12).fill("一段"),pointRows:Array(12).fill(3)}]};

@@ -29,4 +29,6 @@ export function geometry(points: Point[], width:number, height:number) {
   }));
 }
 
-export function comparable(a?:Point,b?:Point) { return !!a?.scope && a.scope===b?.scope; }
+export function chronological(points: Point[]) {
+  return points.slice().sort((a,b)=>a.time-b.time);
+}
