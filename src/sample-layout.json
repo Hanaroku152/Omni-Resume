@@ -26,7 +26,7 @@
     {
       "id": "sample-5",
       "kind": "entry",
-      "text": ":tju:天津大学（985工程） <span data-resume-role=\"separator\">|</span> 软件工程 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">本科</span> | 2024 - 2028"
+      "text": ":tju:天津大学（985工程） <span data-resume-role=\"separator\">|</span> 软件工程 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">本科</span> | 2024.0X-2028.0X"
     },
     {
       "id": "sample-7",
@@ -41,7 +41,7 @@
     {
       "id": "sample-9",
       "kind": "entry",
-      "text": ":wechat:腾讯 <span data-resume-role=\"separator\">|</span> 滚木事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">AI 应用开发实习生</span> | 2026 - 2027"
+      "text": ":wechat:腾讯 <span data-resume-role=\"separator\">|</span> 滚木事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">AI 应用开发实习生</span> | 2026.0X-2027.0X"
     },
     {
       "id": "sample-10",
@@ -56,7 +56,7 @@
     {
       "id": "sample-12",
       "kind": "entry",
-      "text": ":kuaishou:快手 <span data-resume-role=\"separator\">|</span> 滚木事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">AI 应用开发实习生</span> | 2026 年"
+      "text": ":kuaishou:快手 <span data-resume-role=\"separator\">|</span> 滚木事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">AI 应用开发实习生</span> | 2026.0X-2026.0X"
     },
     {
       "id": "sample-13",
@@ -71,7 +71,7 @@
     {
       "id": "sample-15",
       "kind": "entry",
-      "text": ":bytedance:字节跳动 <span data-resume-role=\"separator\">|</span> 滚木事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发实习生</span> | 2026 年"
+      "text": ":bytedance:字节跳动 <span data-resume-role=\"separator\">|</span> 滚木事业部 <span data-resume-role=\"separator\">|</span> <span data-resume-role=\"secondary\">后端开发实习生</span> | 2026.0X-2026.0X"
     },
     {
       "id": "sample-16",
@@ -116,7 +116,7 @@
     {
       "id": "sample-24",
       "kind": "entry",
-      "text": ":github:EchoFrame <span data-resume-role=\"separator\">|</span> 高并发视频平台 <span data-resume-role=\"separator\">|</span> 个人开源（100+ Stars） | [github.com/Hanaroku152/EchoFrame](https://github.com/Hanaroku152/EchoFrame)"
+      "text": ":bilibili:EchoFrame <span data-resume-role=\"separator\">|</span> 高并发视频平台 <span data-resume-role=\"separator\">|</span> 个人开源（100+ Stars） | [github.com/Hanaroku152/EchoFrame](https://github.com/Hanaroku152/EchoFrame)"
     },
     {
       "id": "sample-25",
