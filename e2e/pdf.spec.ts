@@ -82,9 +82,7 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
     .click();
   const report = await next;
   await expect(report.locator(".roleReading")).toContainText("先说明异常分支的处理方式与验证过程");
-  await expect(report.locator(".interviewPrep")).toContainText(
-    "同一时间戳下如何避免漏读",
-  );
+  await expect(report.locator(".interviewPrep")).toHaveCount(0);
   await expect(report.locator(".scoreParts")).toContainText("基础分");
   await expect(report.locator(".coverMeta")).not.toContainText("PDF · AI 审阅");
   await expect(report.locator(".coverMeta")).not.toContainText("原稿可测项");
@@ -104,9 +102,7 @@ test("独立评测 PDF 原稿，复评不创建编辑器草稿", async ({
   const offline = await context.newPage();
   await offline.goto(pathToFileURL(filePath).href);
   await expect(offline.locator(".roleReading")).toHaveText(await report.locator(".roleReading").innerText(),{useInnerText:true});
-  await expect(offline.locator(".interviewPrep")).toContainText(
-    "同一时间戳下如何避免漏读",
-  );
+  await expect(offline.locator(".interviewPrep")).toHaveCount(0);
   await expect(offline.locator(".proofProgress")).toContainText("已处理 1");
   await review.bringToFront();
   await review.reload();

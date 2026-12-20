@@ -238,11 +238,16 @@ export function writing(r: Evaluation, f: Facts) {
   const source = main?.entry ?? positive?.entry;
   const title = source != null ? f.entries[source].title.trim() : "";
   const lead = title && title.length <= 32 ? "「" + title + "」" : "";
-  const quote = main?.quote ?? positive?.opinion?.quote;
+  const original = main?.quote ?? positive?.opinion?.quote;
+  const fragments = original?.split(/[。！？；]/).map(s=>s.trim()).filter(Boolean) ?? [];
+  const quote = original && original.length > 120
+    ? fragments.find(s=>outcomePattern.test(s)) ?? fragments[0]
+    : original;
   if (
     source != null &&
     quote &&
     quote.length <= 120 &&
+    !original?.includes("[隐藏]") &&
     !quote.includes("[隐藏]")
   )
     lines[0].example = { entry: source, quote };
@@ -255,13 +260,12 @@ export function writing(r: Evaluation, f: Facts) {
 }
 
 // Content only. Reflowing text cannot change the writing grade.
+const outcomePattern = /(?:降低|降至|提高|提升|缩短|成功率|准确率|延迟|耗时|吞吐|转化率|CTR|P95)[^，。；]{0,14}\d/i;
 export function readingLoad(text: string) {
   const width = text.replace(/[\x00-\x7f]{2}/g, "x").length;
   const clauses = text.split(/[，；,。]/).filter((s) => s.trim().length >= 4);
   const terms = new Set(text.match(/[A-Za-z][A-Za-z0-9.+#-]{2,}/g)).size;
-  const outcome = text.search(
-    /(?:降低|降至|提高|提升|缩短|成功率|准确率|延迟|耗时|吞吐|转化率|CTR|P95)[^，。；]{0,14}\d/i,
-  );
+  const outcome = text.search(outcomePattern);
   const buried = width > 85 && outcome > text.length * 0.7;
   const complex = width > 88 && clauses.length >= 5;
   const jargon = width > 85 && terms >= 6 && clauses.length >= 3;
@@ -276,7 +280,7 @@ export function readingLoad(text: string) {
     text,
     cost,
     reason: buried
-      ? "关键结果靠后，先写变化，再交代做法。"
+      ? "读者要读完实现细节才看到结果。把结果和验证条件一起放到这条经历的开头，再解释关键做法。"
       : complex
         ? "一条里有多步操作，建议按任务拆开，保留关键取舍。"
         : jargon

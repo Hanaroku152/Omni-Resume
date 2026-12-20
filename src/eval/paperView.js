@@ -151,22 +151,9 @@ if (report.score) {
         : "本地试算",
   );
   add(hero, "h2", "竞争力分析").dataset.section = "02";
-  const segments = [];
-  const splitScore = add(hero, "div", "", "splitScore");
-  for (const [index,name] of ["履历竞争力","简历呈现"].entries()) {
-    const value=report.score.scenarios[0].segments[index];
-    if (value == null || total == null) continue;
-    const segment = add(splitScore, "div");
-    add(segment, "strong", name);
-    const label = add(segment, "b", value+"%");
-    const track = add(segment, "div", "", "scoreTrack");
-    const bar = add(track, "i");
-    bar.style.width = value+"%";
-    segments.push({label,bar,index});
-  }
   if (total == null)
-    add(splitScore, "p", "还没有足够的依据给出总分，可以先看看逐段批注。");
-  const numbers = reportUI.renderScores(hero, dimensions, i => { pinned = true; selectDimension(i); });
+    add(hero, "p", "还没有足够的依据给出总分，可以先看看逐段批注。");
+  const numbers = reportUI.renderScores(hero, dimensions, i => selectDimension(i));
   const radar = add(hero, "div", "", "radar");
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -298,9 +285,14 @@ if (report.score) {
   const motionLayer=draw("g",{class:"motionLayer"});
   motionLayer.append(plotGroup,halo);
   let lastIndex;
-  let pinned = false;
   function focusFor(stage) {
     const gains = series[stage].map((n,i) => n - series[stage-1][i]);
+    const relevant = dimensions.map((d,i)=>({d,i})).filter(({d})=>{
+      if(stage===1) return ["writing","visual"].includes(d.id) && d.plan?.stages[0].steps.length;
+      if(stage===2) return d.id==="project" && (d.plan?.stages[1].steps.length || report.score.projectExercise);
+      return d.id==="experience" && (d.plan?.stages[2].steps.length || (career?.steps?.[2] && !d.futureOnly));
+    });
+    if(relevant.length) return relevant.sort((a,b)=>gains[b.i]-gains[a.i])[0].i;
     const largest = Math.max(...gains);
     if (largest > 0) return gains.indexOf(largest);
     const suggested = dimensions.findIndex(d => d.plan?.stages[stage-1]?.steps.length);
@@ -356,7 +348,8 @@ if (report.score) {
       badge.querySelector("small").hidden=phase!==3;
       current.textContent="目前按项目评估实践能力。完成首段实习并拿到验收结果后，再单独评估实习表现。";
     }
-    const stages=d.plan?.stages || [];
+    const exercise=d.id==="project" && report.score.projectExercise;
+    const stages=d.plan?.stages || (exercise ? [{title:"",steps:[]},exercise] : []);
     const workPlan=career && d.id==="experience" && phase===3;
     const actions=stages.slice(0,phase).filter(s=>s.steps.length);
     const immediate=["writing","visual"].includes(d.id);
@@ -373,9 +366,17 @@ if (report.score) {
     const period=action ? horizons[stages.indexOf(action)+1] : horizons[phase];
     const heading=add(next,"strong",workPlan?"数月 · "+career.label:immediate?"当天可调整":period+(improved?" · 完成后预估":isFit?" · 方向匹配度":" · 可尝试"));
     if(!isFit && !d.futureOnly && series[phase][index]!==d.score) add(heading,"span",d.score+" → "+series[phase][index]+" 分");
+    if(d.id==="writing"){
+      const example=[...current.querySelectorAll(".readingPoint")].find(el=>el.querySelector("strong")?.textContent==="可以这样写");
+      if(example) next.append(example.cloneNode(true));
+    }
     if(workPlan){
       add(next,"b",career.title);
-      if(!improved) add(next,"p",career.campus ? "实习分保持不变。投递安排见第四章。" : "工作分保持不变。投递安排见第四章。");
+      if(!improved) {
+        if(career.depth && career.decision) add(next,"p",career.decision);
+        if(career.steps?.[2]) add(next,"p",career.steps[2]);
+        add(next,"p",career.campus ? "实习分保持不变。" : "工作分保持不变。");
+      }
       if(improved) {
         add(next,"p",action.steps.join(" "));
       }
@@ -386,6 +387,20 @@ if (report.score) {
     for(const action of (isFit ? actions : actions.slice(-1))){
       if(action.title && !immediate) add(next,"b",(isFit?horizons[stages.indexOf(action)+1]+" · ":"")+action.title);
       for(const text of action.steps) add(next,"p",text);
+    }
+    if(phase===1 && immediate){
+      const other=dimensions.find(item=>item.id===(d.id==="writing"?"visual":"writing"));
+      const steps=other?.plan?.stages[0].steps;
+      if(steps?.length){
+        add(next,"b",other.label);
+        for(const text of steps) add(next,"p",text);
+      } else if(other?.id==="visual"){
+        const checks=report.score.visualReview?.lines.flatMap(l=>l.parts ?? []);
+        if(checks?.length && checks.every(p=>p.level==="通过")) {
+          add(next,"b",other.label);
+          add(next,"p","已检查的排版项均通过。保留现有版式，改完文字后复查换行和分页即可。");
+        }
+      }
     }
   }
   if (!dimensions.some(d=>d.id==="matching") && ev.target.roles.length) {
@@ -461,7 +476,7 @@ if (report.score) {
         dots[i].setAttribute("fill",n>100?"#df9d1c":colors[phase]);
       });
       if(lastIndex!=null) {
-        const index = phase && !pinned ? focusFor(phase) : lastIndex;
+        const index = phase ? focusFor(phase) : lastIndex;
         selectDimension(index, index === lastIndex);
       }
     }
@@ -477,11 +492,7 @@ if (report.score) {
       const write=(node,text)=>{if(node.textContent!==text) node.textContent=text;};
       write(scoreNumber,overall+" 分");
       write(scoreDelta,gain?"+"+gain:phase?"持平":"");
-      segments.forEach(({label,bar,index})=>{
-        const pct=Math.round(mix(a.segments[index],b.segments[index])*10)/10;
-        write(label,pct+"%");
-        bar.style.width=pct+"%";
-      });
+
       series[left].forEach((start,i)=>{
         const n = start+(series[left+1][i]-start)*fraction;
         const [x,y] = pts[i] = xy(i,radiusFor(n));
@@ -1242,7 +1253,7 @@ if (!reduce && "IntersectionObserver" in window) {
     .forEach((row, i) => { if(row instanceof HTMLElement) row.style.setProperty("--lag", i * 45 + "ms"); });
   document
     .querySelectorAll(
-      ".comparison,.splitScore,.scores,.radar,h2[data-section],#checks .panel",
+      ".comparison,.scores,.radar,h2[data-section],#checks .panel",
     )
     .forEach((el) => {
       if (el.getBoundingClientRect().top >= innerHeight)

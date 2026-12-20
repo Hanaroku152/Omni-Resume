@@ -597,6 +597,9 @@ export function scoreReport(r: Evaluation, f: Facts, incomplete = false, options
     dimensions: base.dimensions.map(({ label, ids }) => ({ label, ids })),
     splitReason,
     projectFocus,
+    // Keep the project exercise available even when only a placement is scored.
+    projectExercise: !planned[1].plan && !career?.limited && projectPlan?.stages[1].steps.length
+      ? {title:projectPlan.stages[1].title, steps:projectPlan.stages[1].steps} : undefined,
     groups: planned,
     overview: overview(history, projects, papers),
     // Score repeated evidence once, while still explaining every listed entry.

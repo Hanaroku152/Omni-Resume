@@ -131,6 +131,7 @@ function scoreView(score: Score, legacy: boolean) {
     standing,
     portrait,
     educationHint: score.educationHint,
+    projectExercise: score.projectExercise,
     groups: groups.map(({ id, label, score, lines, plan }) => ({
       id: dimensionOf({id,label}), label,
       score,

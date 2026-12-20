@@ -235,3 +235,14 @@ it("不同经历只重用工具不算重复，复制整句只归精炼", () => {
   f.entries[1].points = [cases[1][1]];
   expect(writing(r, f).some((l) => l.concern)).toBe(false);
 });
+
+it("长段保留含验证条件的结果原句，不展示隐藏信息",()=>{
+  const result="同一组请求下，P95 延迟从 300ms 降至 90ms";
+  const content="订单查询：为减少跨服务查询，先收集本页订单编号，再按商户分组查询，每组限制最大请求数。"+"将返回结果按原顺序合并，保留未查到的订单记录，并为超时请求单独标记状态。".repeat(3)+result+"。";
+  const read=(text:string)=>{
+    const f=sample(text);
+    return writing(evaluate(f,target("后端开发")),f)[0].example;
+  };
+  expect(read(content)?.quote).toBe(result);
+  expect(read("[隐藏]"+content)).toBeUndefined();
+});

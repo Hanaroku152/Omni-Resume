@@ -53,6 +53,10 @@ it("毕业日期只采信明确区间或毕业标记", () => {
 });
 it("同一份简历在暑期准备期与集中投递期得到不同安排", () => {
   const winter = plan();
+  expect(winter.summerSpring).toBe(2027);
+  expect(plan(1).summerSpring).toBe(2026);
+  expect(plan(3).summerSpring).toBeUndefined();
+  expect(plan(12,"暑期实习","2027-06").summerSpring).toBeUndefined();
   expect(winter.asOf).toBe("2026-12-15");
   expect(winter.route).toContain("后端开发");
   expect(winter.route).toContain("Agent 工程");

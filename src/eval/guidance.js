@@ -219,12 +219,13 @@ function roleReading(host, r) {
   const groups = add(layout, "div", "", "roleReading");
   if (plan) {
     const block = add(host,"section","","careerPlan");
-    const context = [plan.asOf,r.target.stage];
-    if(plan.campus) context.push(plan.graduation
+    const context = [r.target.stage];
+    if(plan.summerSpring) context.push((plan.estimated?"预计 ":"")+plan.graduation.slice(0,4)+" 届","建议 "+plan.summerSpring+" 年 3 月前后集中投递");
+    else if(plan.campus) context.push(plan.graduation
       ? (plan.estimated ? "预计 "+plan.graduation.slice(0,4)+" 届" : plan.graduation+" 毕业")
       : "届别待确认");
     if(plan.limited) context.push("近期仅准备投递和面试");
-    else if(plan.campus && plan.graduation && plan.label!==r.target.stage) context.push(r.target.stage==="日常实习" && /暑期|秋招|春招/.test(plan.label) ? "兼顾"+plan.label : plan.label);
+    else if(!plan.summerSpring && plan.campus && plan.graduation && plan.label!==r.target.stage) context.push(r.target.stage==="日常实习" && /暑期|秋招|春招/.test(plan.label) ? "兼顾"+plan.label : plan.label);
     add(block,"div",context.join(" · "),"careerMeta");
     add(block,"h3",plan.title);
     add(block,"p",plan.route);
@@ -241,14 +242,6 @@ function roleReading(host, r) {
     if(plan.campus) add(timeline,"small","招聘批次和截止时间以企业公告为准。");
   }
   host.append(layout);
-  const advice = r.advice;
-  if(plan && advice && entries[advice.ref.entry]?.points[advice.ref.point]?.includes(advice.ref.quote)){
-    const panel=add(host,"section","","interviewPrep");
-    add(panel,"h3","面试追问 · "+short(entries[advice.ref.entry]));
-    add(panel,"p",advice.question);
-    add(panel,"p",advice.action);
-    if(advice.defer && !/刷.{0,8}题|重复刷/.test(advice.defer)) add(panel,"div","可以暂缓 · "+advice.defer,"careerMeta");
-  }
   let collapsed = [];
   window.addEventListener("beforeprint", () => {
     collapsed = [...host.querySelectorAll(".roleReading details:not([open]), .jobMatrix:not([open])")];
@@ -312,19 +305,6 @@ function roleReading(host, r) {
       cells.forEach((value) => add(line, "td", value || "—"));
     }
   }
-  function topicsFor(hits) {
-    const topics = new Map();
-    for (const hit of hits) {
-      const topic = hit.quote?.match(/^([^：:。]{2,20})[：:]/)?.[1] || "";
-      if (!topics.has(topic)) topics.set(topic, []);
-      topics.get(topic).push(hit.name);
-    }
-    return [...topics]
-      .map(([topic, names]) =>
-        topic ? topic + "（" + names.join("、") + "）" : names.join("、"),
-      )
-      .join("、");
-  }
   matrix(
     "岗位要求逐项核对",
     ["岗位要求", "证据强度", "对应原文"],
@@ -339,14 +319,6 @@ function roleReading(host, r) {
           : "暂未找到对应经历",
     ]),
   );
-  if (directions.length>1) {
-    const rows=entries.flatMap((entry,i)=>{
-      const cells=directions.map(([,items])=>topicsFor(items.filter(a=>a.used && a.entry===i)));
-      const supported=cells.filter(Boolean);
-      return new Set(supported).size>1 ? [[short(entry),...cells]] : [];
-    });
-    matrix("同一段经历，投不同方向时突出什么",["经历",...roles],rows);
-  }
   for (const [role, items] of directions) {
     const el = add(groups, "details");
     el.open = directions.length <= 2 || role === roles[0];
@@ -744,13 +716,18 @@ function renderCompetition(root, d) {
     if (writingSummary) {
       quickTake(host,writingSummary.summary);
       const ref=writingSummary.example;
-      if(ref){
+      if(ref && entries[ref.entry]?.points.some(text=>text.includes(ref.quote))){
         const drafts=notesByIndex.filter(({n})=>n.entry===ref.entry && n.edit?.draft &&
           n.edit.original?.includes(ref.quote));
+        if(!writingSummary.summary?.includes(ref.quote)) item("原句摘录",ref.quote);
         if(drafts.length===1) item("可以这样写",drafts[0].n.edit.draft.replace(/\*\*/g,""));
-        else if(ref.quote.length<=90 && !writingSummary.summary?.includes(ref.quote))
-          item("原句摘录",ref.quote);
       }
+      const step=d.plan?.stages[0]?.steps[0];
+      const tip=step?.replace(/^「[^」]+」/,"");
+      if(tip && !writingSummary.summary?.includes(tip)) item("建议调整",step);
+      const keep=ev.checks.find(c=>c.id==="M4" && c.state==="pass" && c.entry!=null &&
+        c.entry!==ref?.entry && c.quote && c.note && entries[c.entry]?.points.some(p=>p.includes(c.quote)));
+      if(keep && !writingSummary.summary?.includes(keep.note)) item("值得保留 · "+short(entries[keep.entry]),keep.note);
       return;
     }
     const names = {"STAR 叙事":"STAR 叙事","具体性":"表达具体性","职责与措辞":"职责与措辞","成果与归因":"成果归因","逻辑与专业表达":"逻辑与指代","精炼与可读性":"精炼程度"};

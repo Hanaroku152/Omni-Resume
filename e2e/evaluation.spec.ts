@@ -170,27 +170,21 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(first.locator(".timePanel small")).toHaveCount(0);
   await expect(outline).toBeHidden();
   const current = await first.locator(".scores b").allTextContents();
-  const initial = await first.locator(".splitScore").textContent();
+  await expect(first.locator(".splitScore")).toHaveCount(0);
+  await first.locator(".scores button").nth(axes.indexOf("教育背景")).click();
   const coverScore = await scene.locator(".center b").textContent();
   await slider.press("ArrowRight");
   await expect(first.locator(".timeSummary")).toContainText("当天");
-  // Day-one focus follows the largest gain, which changes with the measured layout.
+  // Day one prioritizes writing and layout.
   const buttons=first.locator(".scores button");
-  const gains=await buttons.evaluateAll(nodes=>nodes.map(node=>Number(node.getAttribute("aria-label")?.match(/提升 (\d+) 分/)?.[1]??0)));
-  // A day with no measurable gain focuses the first actionable suggestion.
-  if (Math.max(...gains)>0) {
-    await expect(insight.locator("h3")).toContainText(axes[gains.indexOf(Math.max(...gains))]);
-  } else {
-    const label=await first.locator('.scores button[aria-pressed="true"] span').textContent();
-    await expect(insight.locator("h3")).toContainText(label!);
-    await expect(insight.locator(".nextStep")).not.toBeEmpty();
-  }
+  await expect(insight.locator("h3")).toContainText(/表达质量|视觉排版/);
   await buttons.nth(axes.indexOf("视觉排版")).click();
   await expect(insight.locator("h3")).toContainText("视觉排版");
   await expect(insight.locator(".nextStep")).toHaveCount(1);
   await expect.poll(async()=>Number(await first.locator(".scores b").nth(axes.indexOf("视觉排版")).textContent())).toBeGreaterThanOrEqual(Number(current[axes.indexOf("视觉排版")]));
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("2");
+  await expect(insight.locator("h3")).toContainText("项目质量");
   await buttons.nth(axes.indexOf("方向匹配度")).click();
   await expect(insight.locator("h3")).toContainText("方向匹配度");
   await first.locator(".scores button").nth(axes.indexOf("项目质量")).click();
@@ -204,11 +198,9 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
   await expect(first.locator(".timeSummary")).toContainText("数月");
   await first.locator(".scores button").nth(axes.indexOf("实习与工作")).click();
   await expect.poll(()=>first.locator(".scores b").allTextContents()).not.toEqual(current);
-  await expect(first.locator(".splitScore")).not.toHaveText(initial!);
   await expect(insight.locator(".nextStep")).toContainText("实习分保持不变");
   await expect(scene.locator(".center b")).toHaveText(coverScore!);
   await slider.press("Home");
-  await expect(first.locator(".splitScore")).toHaveText(initial!);
   await expect.poll(()=>first.locator(".scores b").allTextContents()).toEqual(current);
   await expect(outline).toBeHidden();
   await expect(first.locator(".radar radialGradient")).toHaveCount(1);
@@ -286,6 +278,8 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
       await expect(insight.locator(".jdCheck")).toContainText("Java 或 Go（必备）");
       await expect(insight.locator(".jdCheck")).toContainText("Redis（优先）有实践");
       await first.locator(".timeLabels button").last().click();
+      await expect(insight.locator("h3")).toContainText("实习与工作");
+      await buttons.nth(i).click();
       await expect(insight.locator(".nextStep .fitLine")).toHaveCount(2);
       await expect(insight.locator(".nextStep .fitTitle b")).toHaveText(scores.map(s=>s[0]===s[3]?s[0]+"%":s[0]+"% → "+s[3]+"%"));
       // The selected project verification is the only investment in this fixture.
@@ -426,6 +420,7 @@ test("one mixed report, stubbed dual review, with comparison and source navigati
     "后端开发",
     "Agent 开发",
   ]);
+  await expect(first.locator(".interviewPrep, .jobMatrix").filter({hasText:/面试追问|同一段经历，投不同方向/})).toHaveCount(0);
   const jd = first.locator(".jobMatrix").filter({hasText:"岗位要求逐项核对"});
   await expect(jd.locator("table")).toBeHidden();
   await jd.locator("summary").click();

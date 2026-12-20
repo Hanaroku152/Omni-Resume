@@ -299,11 +299,14 @@ export function improvement(d: Dimension, r: Evaluation, f: Facts, allowPlacemen
     if (!gaps.length) return;
     const actionable = gaps.filter((l,i)=>
       !gaps.slice(0,i).some(other=>other.entry===l.entry && other.quote===l.quote));
-    const steps = actionable.map(
-      (l) =>
-        (l.entry == null ? "" : "「" + [f.entries[l.entry].title,l.quote?.match(/^([^，。；：:]{2,18})[：:]/)?.[1]].filter(Boolean).join(" · ") + "」") +
-        l.advice,
-    );
+    const steps = actionable.map(l => {
+      if (l.entry == null) return l.advice!;
+      const entry = f.entries[l.entry];
+      const matches = l.quote ? entry.points.filter(p => p.includes(l.quote!)) : [];
+      const point = matches.length === 1 ? matches[0] : l.quote;
+      const topic = point?.replace(/\*\*/g, "").match(/^([^，。；：:]{2,18})[：:]/)?.[1];
+      return "「" + [entry.title, topic].filter(Boolean).join(" · ") + "」" + l.advice;
+    });
     return timeline(
       plan(
         "先改最影响理解的几句",

@@ -146,6 +146,7 @@ export function careerPlan(
         : ""),
   ];
   return {
+    ...(profile.summerSpring ? {summerSpring:profile.summerSpring} : {}),
     asOf,
     graduation,
     ...(profile.estimated ? { estimated: true } : {}),

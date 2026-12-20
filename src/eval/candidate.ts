@@ -237,10 +237,7 @@ export function candidateProfile(
     until === null || until > 4 || (until === 4 && date.getDate() === 1);
   if (schedule.room && !runway) {
     schedule.room = false;
-    schedule.now =
-      "按 " +
-      (summerCycle ? "3 月暑期投递" : "8 月秋招投递") +
-      "倒排，留给入职和交付的时间不足四个月。先整理已有成果，岗位开放即可投递。";
+    schedule.now = summerCycle ? "先整理已有成果，关注提前批，岗位开放即可投递。" : "按 8 月秋招投递倒排，留给入职和交付的时间不足四个月。先整理已有成果，岗位开放即可投递。";
   }
   if (stage==="日常实习" && summerCycle && schedule.label.startsWith("暑期")) {
     schedule.now = "先核对日常岗位的到岗天数和连续实习要求，给暑期投递留出时间。";
@@ -257,6 +254,7 @@ export function candidateProfile(
     schedule.later = "结合面试反馈调整准备重点，能到岗后再确认岗位安排。";
   }
   return {
+    ...(stage==="暑期实习" && graduation && schedule.label==="暑期实习准备期" ? {summerSpring: spring} : {}),
     asOf: year + "-" + pad(month) + "-" + pad(date.getDate()),
     campus,
     graduation,

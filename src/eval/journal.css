@@ -569,13 +569,11 @@ li::marker {
   font-size: 14px;
   margin: 6px 0;
 }
-.careerPlan,.interviewPrep {overflow-wrap:anywhere;margin:24px 0 44px; color:#1d304c; break-inside:avoid}
-.careerPlan .careerMeta,.interviewPrep .careerMeta {font-size:14px;line-height:1.7;color:#596c81}
-.careerPlan h3,.interviewPrep h3 {margin:12px 0;font-size:clamp(20px,2vw,26px)}
-.careerPlan p,.interviewPrep p {font-size:16px;line-height:1.8;color:#435b77;margin:6px 0;max-width:54em}
+.careerPlan{overflow-wrap:anywhere;margin:24px 0 44px; color:#1d304c; break-inside:avoid}
+.careerPlan .careerMeta{font-size:14px;line-height:1.7;color:#596c81}
+.careerPlan h3{margin:12px 0;font-size:clamp(20px,2vw,26px)}
+.careerPlan p{font-size:16px;line-height:1.8;color:#435b77;margin:6px 0;max-width:54em}
 
-.interviewPrep h3 {font-size:18px}
-.interviewPrep p:first-of-type {color:var(--ink);font-weight:600}
 .jobGuide {overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(32px,6vw,84px);margin:30px 0}
 .jobGuide:not(:has(.jobTimeline)),.jobGuide:has(.roleReading:empty){grid-template-columns:1fr}
 .jobGuide .roleReading {display:block;margin:0;min-width:0}
@@ -1198,40 +1196,8 @@ li::marker {
   }
 }
 
-.splitScore {
-  display: grid;
-  grid-column: 1/-1;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px 48px;
-}
-.splitScore > div {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 12px;
-}
-.splitScore p,
-.splitScore .scoreTrack {
-  grid-column: 1/-1;
-}
-.splitScore b,
 .pointRow b {
   font-variant-numeric: tabular-nums;
-}
-.scoreTrack {
-  height: 6px;
-  border-radius: 6px;
-  background: #e4e7e9;
-  overflow: hidden;
-}
-.scoreTrack i {
-  display: block;
-  height: 100%;
-  background: #28466c;
-  border-radius: inherit;
-}
-.splitScore > div:nth-child(2) i {
-  background: var(--gold);
 }
 .scoreHero .scores {
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -1296,10 +1262,6 @@ li::marker {
   }
 }
 @media (max-width: 620px) {
-  .splitScore {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
   .scores .gradeLine b small {
     font-size: 12px;
   }
@@ -1477,13 +1439,6 @@ li::marker {
   .scoreHero .gradeLine:active {
     scale: 0.975;
   }
-  .splitScore.arrive .scoreTrack i {
-    transform-origin: left;
-    animation: scoreGrow 0.8s cubic-bezier(0.2, 0.75, 0.23, 1) both;
-  }
-  .splitScore.arrive > div:nth-child(2) i {
-    animation-delay: 0.1s;
-  }
 
   .marginCard {
     transition:
@@ -1493,14 +1448,6 @@ li::marker {
   }
   .dimensionPage {
     animation: none;
-  }
-  @keyframes scoreGrow {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
   }
   @keyframes traceShape {
     from {
@@ -1777,6 +1724,7 @@ main .questions li strong.keyPhrase {
   border: 0;
   padding: 0;
 }
+.scoreHero .bonusSummary .readingPoint + .readingPoint {border:0;padding:0;margin-top:4px}
 .scoreHero .readingPoint + .readingPoint {
   padding-top: 14px;
   margin-top: 16px;
